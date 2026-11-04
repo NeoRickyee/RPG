@@ -1,0 +1,88 @@
+class_name BalanceConfig
+extends Resource
+## Centralized balancing and tuning configuration for all core game systems.
+## Designed for rapid playtesting iteration in the Godot Inspector (`default_balance.tres`).
+
+@export_group("Mana & Instability Math")
+@export var mana_max: float = 100.0
+@export_range(0.0, 1.0, 0.01) var spell_strain_factor: float = 0.35 ## k slider in spend_mana(M)
+@export_range(0.0, 1.0, 0.01) var peak_total_mana_loss_ratio: float = 0.25 ## x% of current mana_total lost on Peak
+@export_range(0.0, 1.0, 0.01) var peak_max_mana_gain_ratio: float = 0.15 ## y% of mana_max gained on Peak
+@export_range(0.0, 100.0, 0.5) var peak_instability_reset: float = 40.0 ## Instability reset value after Peak
+@export var peak_recovery_cooldown_ticks: int = 6 ## Combat ticks spent in TIER_0_DEPLETED recovery_cooldown
+@export var peak_slg_tick_cost: int = 1 ## 1 SLG tick (30 min) lost when Peaking in combat
+
+@export_group("Outfit Integrity Thresholds (effective_mana_ratio)")
+@export_range(0.0, 1.0, 0.01) var tier_4_intact_min: float = 0.75
+@export_range(0.0, 1.0, 0.01) var tier_3_compromised_min: float = 0.50
+@export_range(0.0, 1.0, 0.01) var tier_2_exposed_min: float = 0.25
+@export_range(0.0, 1.0, 0.01) var tier_1_critical_min: float = 0.01
+
+@export_group("Aura Scent & Suppression (1x1 Logical Tiles)")
+@export var aura_scent_radius_min: float = 3.5 ## Radius in tiles at 0% instability
+@export var aura_scent_radius_max: float = 8.0 ## Radius in tiles at 100% instability
+@export var aura_pulse_interval_ticks: int = 3 ## Emits scent pulse every N combat ticks
+@export_range(0.0, 1.0, 0.05) var camera_light_aura_reduction: float = 0.30 ## -30% inside Wall Camera cone
+@export_range(0.0, 1.0, 0.05) var crouch_aura_reduction: float = 0.20 ## -20% while crouching
+@export var hold_close_instability_per_tick: float = 2.5 ## +2.5 instability/tick during [Hold Close]
+@export var self_suppress_safe_threshold: float = 40.0 ## Safe threshold below which heroine AI self-suppresses
+@export_range(0.0, 1.0, 0.05) var self_suppress_aura_reduction: float = 0.70 ## -70% radius when self-suppressing
+@export var forced_self_suppress_instability_per_tick: float = 4.0 ## Cost if forced above 40% threshold
+@export var peak_bloom_radius_open_tiles: float = 6.0 ## Open Peak bloom radius in tiles
+@export var peak_bloom_radius_muffled_tiles: float = 4.0 ## Muffled [Hold Close] Peak bloom radius in tiles
+@export var peak_bloom_freeze_ticks: int = 3 ## Ticks paused during intentional muffled Peak
+
+@export_group("Diegetic Crystal Telemetry")
+@export var crystal_max_charge: float = 150.0
+@export var crystal_contamination_instability_spike: float = 35.0
+@export var crystal_contact_max_distance_tiles: float = 2.0
+@export var crystal_flicker_min_hz: float = 0.5
+@export var crystal_flicker_max_hz: float = 12.0
+@export var crystal_clean_tint: Color = Color("#00E5FF")
+@export var crystal_contaminated_tint: Color = Color("#D500F9")
+
+@export_group("SLG Daily Schedule & Persistence")
+@export var daytime_instability_decay_per_tick: float = 0.5 ## -0.5% per 30-min daytime tick (-8.0% over 16 ticks)
+@export_range(0.0, 1.0, 0.01) var overnight_instability_retention: float = 0.15 ## Retains 15% (clears 85%) overnight
+@export var morning_commute_ticks: int = 4 ## 07:00 - 09:00
+@export var daytime_ticks: int = 16 ## 09:00 - 17:00
+@export var evening_operations_ticks: int = 8 ## 17:00 - 21:00
+@export var night_home_ticks: int = 6 ## 21:00 - 24:00
+
+@export_group("Step-Tick & Action Energy (100-Point Accumulator)")
+@export var base_tick_energy_threshold: int = 100
+@export var rescue_auto_tick_interval_sec: float = 0.35
+@export var observation_auto_advance_sec: float = 25.0
+@export var protagonist_walk_energy_cost: int = 100 ## 1.0 tile/tick
+@export var protagonist_crouch_energy_cost: int = 150 ## 0.67 tiles/tick
+@export var protagonist_sprint_energy_cost: int = 50 ## 2.0 tiles/tick
+@export var heroine_move_energy_cost: int = 80 ## 1.25 tiles/tick
+@export var enemy_patrol_energy_cost: int = 100 ## 1.0 tile/tick
+@export var enemy_scent_drift_energy_cost: int = 200 ## 0.5 tiles/tick
+@export var enemy_alert_chase_energy_cost: int = 80 ## 1.25 tiles/tick
+
+@export_group("Stealth, Vision & Tactical Gadgets (1x1 Logical Tiles)")
+@export var logical_tile_size_px: int = 32
+@export var vision_cone_angle_deg: float = 145.0
+@export var player_vision_standing_tiles: float = 6.0
+@export var player_vision_crouching_tiles: float = 3.5
+@export var enemy_vision_tiles: float = 5.0
+@export var enemy_alert_broadcast_tiles: float = 8.0
+@export var companion_leash_tiles: float = 2.0
+@export var companion_melee_defense_tiles: float = 1.5
+@export var heroine_dash_range_tiles: float = 6.0
+@export var heroine_dash_mana_cost: float = 5.0
+@export var heroine_dash_cooldown_ticks: int = 8
+@export var heavy_slots_max: int = 2
+@export var player_stamina_max: int = 4
+@export var wall_camera_radius_tiles: float = 7.0
+@export var spinning_camera_cone_tiles: float = 5.0
+@export var spinning_camera_duration_ticks: int = 10
+@export var molotov_size_tiles: int = 3 ## 3x3 tile area
+@export var molotov_duration_ticks: int = 8
+@export var molotov_heroine_shield_mana_cost: float = 15.0
+@export var restraint_trap_pin_ticks: int = 5
+@export var doorbell_noise_radius_tiles: float = 6.0
+@export var stone_throw_range_tiles: float = 6.0
+@export var stone_noise_radius_tiles: float = 4.0
+
