@@ -116,9 +116,6 @@ func receive_mana_scent_pulse(
 	if dist <= aura_radius_tiles + 0.01:
 		state = State.SCENT_DRIFT
 		investigate_target_cell = heroine_cell
-		var delta := Vector2(heroine_cell - cell)
-		if delta.length_squared() > 0.01:
-			facing = _snap_cardinal(delta)
 		grid.add_fog_echo_ping(cell, Color("#D500F9"), "~", 2)
 		return true
 	return false
@@ -182,9 +179,20 @@ func execute_tick_action(
 	if not is_active():
 		return
 
-	if state == State.SUSPICIOUS or state == State.PINNING_HEROINE or state == State.PINNING_PROTAGONIST:
-		# Freezes in place during 1-tick `?` window or while actively pinning
+	if state == State.SUSPICIOUS:
+		# Freezes in place during 1-tick `?` window
 		return
+
+	if state == State.PINNING_HEROINE:
+		if cell == heroine_cell:
+			return
+		# Safety guard: if no longer on heroine's cell, resume ALERT chase!
+		state = State.ALERT
+
+	if state == State.PINNING_PROTAGONIST:
+		if cell == protagonist_cell:
+			return
+		state = State.ALERT
 
 	if state == State.SCENT_DRIFT and aura_is_suppressed:
 		# When player holds `[Hold Her Close / Suppress Aura]` (`aura_scent_radius == 0`),
@@ -203,19 +211,21 @@ func execute_tick_action(
 		State.SCENT_DRIFT:
 			goal_cell = investigate_target_cell if investigate_target_cell.x >= 0 else cell
 		State.ALERT:
-			# Chase the closer target (or heroine if adjacent)
-			var d_heroine: float = grid.grid_distance(cell, heroine_cell)
-			var d_protag: float = grid.grid_distance(cell, protagonist_cell)
-			goal_cell = heroine_cell if d_heroine <= d_protag else protagonist_cell
+			# Alerted enemies pursue the heroine (the mana source)
+			goal_cell = heroine_cell
 			investigate_target_cell = goal_cell
 
-	var path: Array[Vector2i] = grid.get_grid_path(cell, goal_cell, true)
+	var blocked_for_enemy: Dictionary = {}
+	if protagonist_cell != cell and protagonist_cell != goal_cell:
+		blocked_for_enemy[protagonist_cell] = true
+	var path: Array[Vector2i] = grid.get_grid_path_avoiding(cell, goal_cell, blocked_for_enemy, {}, 1.0, true)
 	if path.size() >= 2:
 		var next_cell: Vector2i = path[1]
-		var step_dir := Vector2(next_cell - cell)
-		if step_dir.length_squared() > 0.01:
-			facing = _snap_cardinal(step_dir)
-		cell = next_cell
+		if next_cell != protagonist_cell:
+			var step_dir := Vector2(next_cell - cell)
+			if step_dir.length_squared() > 0.01:
+				facing = _snap_cardinal(step_dir)
+			cell = next_cell
 
 	# Check arrival at waypoint or investigation cell
 	if state == State.PATROL and not patrol_waypoints.is_empty() and cell == goal_cell:

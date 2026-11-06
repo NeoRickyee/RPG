@@ -92,6 +92,11 @@ func test_aura_scent_radius_and_hold_close_muffled_peak() -> void:
 	gs.add_instability(50.0)
 	# lerpf(3.5, 8.0, 0.5) = 5.75 tiles
 	_assert_approx(gs.aura_scent_radius, 5.75, "At 50% instability, aura_scent_radius is 5.75 tiles")
+	gs.is_in_camera_light = true
+	gs._recalculate_invariant_and_telemetry()
+	_assert_approx(gs.aura_scent_radius, 5.75, "Aura ring size must be identical inside and outside camera-lit areas")
+	gs.is_in_camera_light = false
+	gs._recalculate_invariant_and_telemetry()
 	assert_false(
 		gs.can_ai_self_suppress(),
 		"Heroine AI must NOT self-suppress when instability >= 40.0%"

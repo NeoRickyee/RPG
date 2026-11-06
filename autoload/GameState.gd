@@ -248,7 +248,9 @@ func process_combat_tick() -> void:
 		recovery_cooldown_changed.emit(recovery_cooldown)
 		_recalculate_invariant_and_telemetry()
 
-	if is_holding_close:
+	if is_being_harassed:
+		add_instability(balance.pin_instability_per_tick, false)
+	elif is_holding_close:
 		add_instability(balance.hold_close_instability_per_tick, true)
 	elif is_self_suppressing and instability_gauge >= balance.self_suppress_safe_threshold:
 		add_instability(balance.forced_self_suppress_instability_per_tick, false)
@@ -380,7 +382,7 @@ func _recalculate_invariant_and_telemetry() -> void:
 	mana_total = clampf(mana_total, 0.0, mana_max)
 	mana_current = mana_total * (1.0 - instability_gauge / 100.0)
 
-	# Calculate Dynamic Mana Scent Radius (1x1 Logical Tiles)
+	# Calculate Dynamic Mana Scent Radius (1x1 Logical Tiles — standing, crouching, and camera-lit use identical radius)
 	if is_holding_close:
 		aura_scent_radius = 0.0
 	else:
@@ -389,10 +391,6 @@ func _recalculate_invariant_and_telemetry() -> void:
 			balance.aura_scent_radius_max,
 			instability_gauge / 100.0
 		)
-		if is_in_camera_light:
-			radius *= (1.0 - balance.camera_light_aura_reduction)
-		if is_crouching:
-			radius *= (1.0 - balance.crouch_aura_reduction)
 		if is_self_suppressing:
 			radius *= (1.0 - balance.self_suppress_aura_reduction)
 		aura_scent_radius = maxf(0.0, radius)

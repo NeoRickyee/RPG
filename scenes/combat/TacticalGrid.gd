@@ -2,7 +2,7 @@ class_name TacticalGrid
 extends Node2D
 ## 1x1 Logical Tile Grid (`32x32px`), `AStarGrid2D` Pathfinding (`DIAGONAL_MODE_NEVER`),
 ## Line-of-Sight Occlusion (Tall Pillar/Wall vs. Waist-High `Low_Cover`),
-## and Klei (*Invisible, Inc.*) Procedural Tactical Overlay Renderer.
+## and Klei (*Invisible, Inc.*) Dual-Layer Vision + Abandoned Office 3/4 Pixel Art Prop & Tile Renderer.
 
 # ==============================================================================
 # Enums & Constants
@@ -11,14 +11,19 @@ extends Node2D
 enum TileType {
 	FLOOR = 0,
 	WALL = 1, ## Solid wall / border; blocks movement and all sight
-	PILLAR = 2, ## Tall interior pillar; blocks movement and all sight; fades to 45% opacity when occluding behind
-	LOW_COVER = 3, ## Waist-high desk/crate/half-wall; blocks movement; blocks sight ONLY when target or viewer is crouching
+	PILLAR = 2, ## Tall interior pillar / tall rusty cabinet; blocks movement & all sight; fades to 45% opacity when occluding behind
+	LOW_COVER = 3, ## Waist-high locker / filing cabinet / desk; blocks movement; blocks sight ONLY when target or viewer is crouching
 	CONTAMINATED_WATER = 4, ## Walkable floor hazard; contaminates crystal on step
 }
 
 const DEFAULT_WIDTH: int = 21
 const DEFAULT_HEIGHT: int = 15
 const TILE_SIZE: int = 32
+
+const TEX_WALLS: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png")
+const TEX_FURNITURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png")
+const TEX_BATHROOM: Texture2D = preload("res://assets/tilesets/public_bathroom/dirty_publicbathroom_set_withshadow.png")
+const TEX_TERRAIN: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Terrain_32x32.png")
 
 # ==============================================================================
 # Grid & Navigation State
@@ -33,17 +38,28 @@ var floor_layer: TileMapLayer = null
 
 ## Logical tile storage: `Vector2i -> TileType`
 var _tiles: Dictionary = {}
+## Visual variant index per cell for authentic abandoned office variety: `Vector2i -> int`
+var _tile_variants: Dictionary = {}
+## Non-blocking floor clutter decals (scattered papers, puddles, trash): `Vector2i -> Rect2`
+var _floor_decals: Dictionary = {}
 ## Persistent or temporary camera light sources: `Array[Dictionary]`
-## `{ "cell": Vector2i, "radius": float, "facing": Vector2, "is_cone": bool, "cone_deg": float }`
+## `{ "cell": Vector2i, "radius": float }`
 var _camera_sources: Array[Dictionary] = []
 
 ## Cached visual telemetry sets updated every tick/step for `_draw()`
-var watched_enemy_cells: Dictionary = {} ## `Vector2i -> true` (1px crisp Red inner border)
+var watched_enemy_cells: Dictionary = {} ## `Vector2i -> true` (1px crisp Red inner border + hazard hatching)
 var player_lit_cells: Dictionary = {} ## `Vector2i -> true` (subtle Cyan border)
-var camera_lit_cells: Dictionary = {} ## `Vector2i -> true` (subtle Amber/Cyan recon tint)
+var heroine_lit_cells: Dictionary = {} ## `Vector2i -> true` (heroine's own 145° vision cone cells)
+var aura_affected_cells: Dictionary = {} ## `Vector2i -> true` (walkable tiles inside `aura_scent_radius`)
+var camera_lit_cells: Dictionary = {} ## `Vector2i -> true` (subtle Cyan recon tint)
 var faded_pillar_cells: Dictionary = {} ## `Vector2i -> true` (45% opacity fade when unit or red border is behind)
 var intent_arrows: Array[Dictionary] = [] ## `{ "path": Array[Vector2i], "color": Color }`
+var heroine_intent_cells: Array[Vector2i] = [] ## `[heroine_cell, step1]` (1-tile turn) or `[heroine_cell, step1, step2]` (2-tile turn)
 var fog_echo_pings: Array[Dictionary] = [] ## `{ "cell": Vector2i, "color": Color, "label": String, "ttl": int }`
+var active_enemy_cones: Array[Dictionary] = [] ## `{ "origin": Vector2, "poly": PackedVector2Array, "color": Color }`
+var player_vision_poly: PackedVector2Array = PackedVector2Array()
+var heroine_vision_poly: PackedVector2Array = PackedVector2Array()
+var show_heroine_vision_cone: bool = false
 
 ## Current actor positions for rendering and occlusion checks
 var protagonist_cell: Vector2i = Vector2i(2, 7)
@@ -54,16 +70,34 @@ var heroine_facing: Vector2 = Vector2.RIGHT
 var heroine_subtile_offset: Vector2 = Vector2.ZERO
 var dash_target_cell: Vector2i = Vector2i(-1, -1)
 
+## Animation phase (radian / seconds accumulator) for smooth Klei-style radar/scent waves
+var anim_time: float = 0.0
+var scent_pulse_burst_progress: float = 1.0 ## `0.0 -> 1.0` expanding wave triggered every 3 ticks
+
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_setup_tile_map_layer()
 	initialize_grid(grid_width, grid_height)
+
+
+func _process(delta: float) -> void:
+	anim_time += delta
+	if scent_pulse_burst_progress < 1.0:
+		scent_pulse_burst_progress = minf(1.0, scent_pulse_burst_progress + delta * 1.4)
+	queue_redraw()
+
+
+func trigger_scent_pulse_wave() -> void:
+	scent_pulse_burst_progress = 0.0
+	queue_redraw()
 
 
 func _setup_tile_map_layer() -> void:
 	if floor_layer == null:
 		floor_layer = TileMapLayer.new()
 		floor_layer.name = "FloorTileMapLayer"
+		floor_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(floor_layer)
 
 
@@ -72,13 +106,22 @@ func initialize_grid(width: int, height: int) -> void:
 	grid_width = maxi(4, width)
 	grid_height = maxi(4, height)
 	_tiles.clear()
+	_tile_variants.clear()
+	_floor_decals.clear()
 	_camera_sources.clear()
 	watched_enemy_cells.clear()
 	player_lit_cells.clear()
+	heroine_lit_cells.clear()
+	aura_affected_cells.clear()
 	camera_lit_cells.clear()
 	faded_pillar_cells.clear()
 	intent_arrows.clear()
+	heroine_intent_cells.clear()
 	fog_echo_pings.clear()
+	active_enemy_cones.clear()
+	player_vision_poly = PackedVector2Array()
+	heroine_vision_poly = PackedVector2Array()
+	show_heroine_vision_cone = false
 
 	astar.region = Rect2i(0, 0, grid_width, grid_height)
 	astar.cell_size = Vector2(tile_size, tile_size)
@@ -91,17 +134,17 @@ func initialize_grid(width: int, height: int) -> void:
 		for x in range(grid_width):
 			var cell := Vector2i(x, y)
 			var is_border: bool = (x == 0 or y == 0 or x == grid_width - 1 or y == grid_height - 1)
-			set_tile_type(cell, TileType.WALL if is_border else TileType.FLOOR)
+			set_tile_type(cell, TileType.WALL if is_border else TileType.FLOOR, (x * 7 + y * 13) % 5)
 
 	queue_redraw()
 
 
 ## Builds a ready-to-play *Invisible, Inc.* graybox stealth room (`21x15` tiles)
-## with pillars, waist-high `Low_Cover` desks, a contaminated water hazard, and a pre-mounted Wall Camera.
+## dressed with dark, slightly dirty abandoned office & bathroom pixel art assets.
 func build_default_sandbox_room() -> void:
 	initialize_grid(DEFAULT_WIDTH, DEFAULT_HEIGHT)
 
-	# Tall Pillars (Block movement & all sight; fade to 45% when occluding tile behind)
+	# Tall Pillars & Tall Rusted Cabinets (Block movement & all sight; fade to 45% when occluding tile behind)
 	var pillars: Array[Vector2i] = [
 		Vector2i(5, 4), Vector2i(5, 5),
 		Vector2i(5, 9), Vector2i(5, 10),
@@ -109,20 +152,27 @@ func build_default_sandbox_room() -> void:
 		Vector2i(15, 4), Vector2i(15, 5),
 		Vector2i(15, 9), Vector2i(15, 10),
 	]
-	for p in pillars:
-		set_tile_type(p, TileType.PILLAR)
+	for i in range(pillars.size()):
+		set_tile_type(pillars[i], TileType.PILLAR, i % 4)
 
-	# Waist-High Low_Cover Props (Block sight when crouching; standing looks over them)
+	# Waist-High Low_Cover Props: Rusty Lockers, Filing Cabinets, & Overturned Desks
+	# (Block sight when crouching; standing looks over them)
 	var low_covers: Array[Vector2i] = [
 		Vector2i(8, 7), Vector2i(9, 7),
 		Vector2i(12, 6), Vector2i(12, 8),
 	]
-	for lc in low_covers:
-		set_tile_type(lc, TileType.LOW_COVER)
+	for i in range(low_covers.size()):
+		set_tile_type(low_covers[i], TileType.LOW_COVER, i % 4)
 
-	# Contaminated Water Pool
-	set_tile_type(Vector2i(10, 12), TileType.CONTAMINATED_WATER)
-	set_tile_type(Vector2i(11, 12), TileType.CONTAMINATED_WATER)
+	# Contaminated Water Pool (Dirty bathroom puddle + glowing magenta miasma)
+	set_tile_type(Vector2i(10, 12), TileType.CONTAMINATED_WATER, 0)
+	set_tile_type(Vector2i(11, 12), TileType.CONTAMINATED_WATER, 1)
+
+	# Non-blocking abandoned office floor clutter (scattered documents, broken clipboard, trash)
+	_floor_decals[Vector2i(4, 8)] = Rect2(9 * 32, 9 * 32, 32, 32) # Scattered papers 1
+	_floor_decals[Vector2i(11, 5)] = Rect2(10 * 32, 9 * 32, 32, 32) # Scattered papers 2
+	_floor_decals[Vector2i(13, 10)] = Rect2(8 * 32, 9 * 32, 32, 32) # Document sheet
+	_floor_decals[Vector2i(7, 11)] = Rect2(10 * 32, 10 * 32, 32, 32) # Folder / notes
 
 	# Persistent Wall Camera on the East sector North wall (lights 7-tile radius, unlocks [F] Dash-Strike)
 	add_wall_camera(Vector2i(14, 1), 7.0)
@@ -137,10 +187,11 @@ func is_in_bounds(cell: Vector2i) -> bool:
 	return cell.x >= 0 and cell.y >= 0 and cell.x < grid_width and cell.y < grid_height
 
 
-func set_tile_type(cell: Vector2i, type: TileType) -> void:
+func set_tile_type(cell: Vector2i, type: TileType, variant: int = 0) -> void:
 	if not is_in_bounds(cell):
 		return
 	_tiles[cell] = type
+	_tile_variants[cell] = variant
 	var is_solid: bool = (type == TileType.WALL or type == TileType.PILLAR or type == TileType.LOW_COVER)
 	astar.set_point_solid(cell, is_solid)
 
@@ -149,6 +200,10 @@ func get_tile_type(cell: Vector2i) -> TileType:
 	if not is_in_bounds(cell):
 		return TileType.WALL
 	return _tiles.get(cell, TileType.FLOOR) as TileType
+
+
+func get_tile_variant(cell: Vector2i) -> int:
+	return int(_tile_variants.get(cell, 0))
 
 
 func is_walkable(cell: Vector2i) -> bool:
@@ -173,14 +228,50 @@ func cell_to_world_center(cell: Vector2i) -> Vector2:
 	return Vector2(cell.x * tile_size + tile_size * 0.5, cell.y * tile_size + tile_size * 0.5)
 
 
-## Returns a 4-direction cardinal path between `from_cell` and `to_cell`.
 func get_grid_path(from_cell: Vector2i, to_cell: Vector2i, allow_partial: bool = true) -> Array[Vector2i]:
 	if not is_in_bounds(from_cell) or not is_in_bounds(to_cell):
 		return []
 	return astar.get_id_path(from_cell, to_cell, allow_partial)
 
 
-## Checks whether `cell` is adjacent to any cover (Wall, Pillar, or Low_Cover).
+## Computes a cardinal path from `from_cell` to `to_cell` while temporarily marking `solid_cells`
+## (e.g. enemy cells) as impassable and assigning higher traversal weight (`avoid_weight`) to
+## `avoid_cells` (e.g. tiles cardinal-adjacent to enemies) so companion AI skirts around danger.
+func get_grid_path_avoiding(
+	from_cell: Vector2i,
+	to_cell: Vector2i,
+	solid_cells: Dictionary = {},
+	avoid_cells: Dictionary = {},
+	avoid_weight: float = 12.0,
+	allow_partial: bool = true
+) -> Array[Vector2i]:
+	if not is_in_bounds(from_cell) or not is_in_bounds(to_cell):
+		return []
+
+	var temp_solids: Array[Vector2i] = []
+	for raw_c in solid_cells.keys():
+		var c: Vector2i = raw_c as Vector2i
+		if c != from_cell and c != to_cell and is_in_bounds(c) and not astar.is_point_solid(c):
+			astar.set_point_solid(c, true)
+			temp_solids.append(c)
+
+	var temp_weights: Array[Vector2i] = []
+	for raw_ac in avoid_cells.keys():
+		var ac: Vector2i = raw_ac as Vector2i
+		if ac != from_cell and ac != to_cell and is_in_bounds(ac) and not astar.is_point_solid(ac):
+			astar.set_point_weight_scale(ac, avoid_weight)
+			temp_weights.append(ac)
+
+	var path: Array[Vector2i] = astar.get_id_path(from_cell, to_cell, allow_partial)
+
+	for ac in temp_weights:
+		astar.set_point_weight_scale(ac, 1.0)
+	for c in temp_solids:
+		astar.set_point_solid(c, false)
+
+	return path
+
+
 func is_adjacent_to_cover(cell: Vector2i) -> bool:
 	var dirs: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 	for d in dirs:
@@ -191,7 +282,6 @@ func is_adjacent_to_cover(cell: Vector2i) -> bool:
 	return false
 
 
-## Checks whether `cell` is directly adjacent to `Low_Cover` (grants blue `[Hidden]` shield when crouching).
 func is_adjacent_to_low_cover(cell: Vector2i) -> bool:
 	var dirs: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 	for d in dirs:
@@ -204,13 +294,6 @@ func is_adjacent_to_low_cover(cell: Vector2i) -> bool:
 # Vision Cones (`145°`), Raycast Line-of-Sight & Low-Cover Occlusion (Section 5.2)
 # ==============================================================================
 
-## Checks whether `target_cell` is inside a `cone_angle_deg` (`145°`) vision cone of `max_range_tiles`
-## AND has an unobstructed line of sight from `origin_cell`.
-## Rules:
-## - `WALL` and `PILLAR` always block line of sight.
-## - `LOW_COVER` blocks line of sight if `viewer_is_crouching == true` OR if `target_is_crouching == true`
-##   (standing enemies on open floor spot standing and crouching units equally, EXCEPT when the crouching
-##   unit is occluded behind a waist-high `LOW_COVER` prop!).
 func is_cell_in_vision_cone(
 	origin_cell: Vector2i,
 	facing_dir: Vector2,
@@ -240,7 +323,6 @@ func is_cell_in_vision_cone(
 	return has_line_of_sight(origin_cell, target_cell, viewer_is_crouching, target_is_crouching)
 
 
-## Supercover / sample-step grid raycast between cell centers.
 func has_line_of_sight(
 	origin_cell: Vector2i,
 	target_cell: Vector2i,
@@ -270,7 +352,6 @@ func has_line_of_sight(
 	return true
 
 
-## Computes all walkable floor tiles watched by a cone from `origin_cell`.
 func compute_cone_cells(
 	origin_cell: Vector2i,
 	facing_dir: Vector2,
@@ -296,6 +377,46 @@ func compute_cone_cells(
 			):
 				result.append(c)
 	return result
+
+
+func compute_smooth_vision_fan_polygon(
+	origin_cell: Vector2i,
+	facing_dir: Vector2,
+	max_range_tiles: float,
+	cone_angle_deg: float = 145.0,
+	viewer_is_crouching: bool = false,
+	ray_count: int = 48
+) -> PackedVector2Array:
+	var poly := PackedVector2Array()
+	var origin_px: Vector2 = cell_to_world_center(origin_cell)
+	poly.append(origin_px)
+
+	var base_angle: float = facing_dir.angle() if facing_dir.length_squared() > 0.01 else 0.0
+	var half_rad: float = deg_to_rad(cone_angle_deg * 0.5)
+	var max_dist_px: float = max_range_tiles * float(tile_size)
+	var step_px: float = 4.0
+
+	for i in range(ray_count + 1):
+		var ratio: float = float(i) / float(ray_count)
+		var ang: float = base_angle - half_rad + ratio * (half_rad * 2.0)
+		var dir := Vector2.from_angle(ang)
+		var hit_px: Vector2 = origin_px + dir * max_dist_px
+		var d: float = step_px
+		while d <= max_dist_px:
+			var sample_px: Vector2 = origin_px + dir * d
+			var sample_cell := Vector2i(
+				int(floorf(sample_px.x / float(tile_size))),
+				int(floorf(sample_px.y / float(tile_size)))
+			)
+			if sample_cell != origin_cell:
+				var t: TileType = get_tile_type(sample_cell)
+				if t == TileType.WALL or t == TileType.PILLAR or (t == TileType.LOW_COVER and viewer_is_crouching):
+					hit_px = sample_px
+					break
+			d += step_px
+		poly.append(hit_px)
+
+	return poly
 
 
 # ==============================================================================
@@ -354,7 +475,7 @@ func decay_fog_echo_pings() -> void:
 
 
 ## Updates pillar 45% opacity fading (`faded_pillar_cells`):
-## Any tall pillar (`TileType.PILLAR`) whose North tile (`cell + Vector2i.UP`) contains a unit
+## Any tall pillar/cabinet (`TileType.PILLAR`) whose North tile (`cell + Vector2i.UP`) contains a unit
 ## or a Red danger border automatically fades to 45% opacity (`modulate.a = 0.45`).
 func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 	faded_pillar_cells.clear()
@@ -372,70 +493,158 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 
 
 # ==============================================================================
-# Klei (*Invisible, Inc.*) Procedural Tactical Renderer (`_draw()`)
+# Floor Plane & Klei (*Invisible, Inc.*) Tactical Ground Overlay Renderer
+# (Vertical 3/4 Props & Characters are Y-Sorted together in StealthSandboxController!)
 # ==============================================================================
 
 func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
-	var font_size: int = 11
 
-	# 1. Draw Base Floor, Walls, Low_Cover, Contaminated Water, and Pillars
+	# --------------------------------------------------------------------------
+	# PASS 1: Dark Abandoned Office & Bathroom Floor Tiles + Decals
+	# --------------------------------------------------------------------------
 	for y in range(grid_height):
 		for x in range(grid_width):
 			var cell := Vector2i(x, y)
 			var rect := Rect2(x * tile_size, y * tile_size, tile_size, tile_size)
 			var t: TileType = get_tile_type(cell)
 
-			# Base floor fill
-			var is_lit_by_player: bool = player_lit_cells.has(cell)
+			var is_lit_by_player: bool = player_lit_cells.has(cell) or heroine_lit_cells.has(cell)
 			var is_lit_by_cam: bool = camera_lit_cells.has(cell)
-			var floor_color := Color("#161822")
+
+			# Nocturnal lighting tint (dark blue-gray in fog, cool cyan-lit when in sight/camera)
+			var tile_modulate := Color(0.38, 0.41, 0.52, 1.0)
 			if is_lit_by_player:
-				floor_color = Color("#23293A")
+				tile_modulate = Color(0.76, 0.84, 0.96, 1.0)
 			elif is_lit_by_cam:
-				floor_color = Color("#1F2833")
+				tile_modulate = Color(0.62, 0.78, 0.90, 1.0)
 
-			draw_rect(rect, floor_color, true)
-			draw_rect(rect, Color(1.0, 1.0, 1.0, 0.06), false, 1.0)
+			# Draw authentic dirty tile texture from Public Bathroom / Office Walls pack
+			if TEX_BATHROOM != null:
+				# (10, 9) in dirty_publicbathroom_set_withshadow.png is a dark stained 32x32 ceramic floor tile
+				draw_texture_rect_region(
+					TEX_BATHROOM,
+					rect,
+					Rect2(10 * 32, 9 * 32, 32, 32),
+					tile_modulate
+				)
+			else:
+				draw_rect(rect, Color("#151821"), true)
 
-			match t:
-				TileType.WALL:
-					# Cutaway South-wall thin profile vs standard wall block
-					draw_rect(rect, Color("#0D0E14"), true)
-					draw_rect(rect.grow(-1.0), Color("#353849"), false, 1.0)
-				TileType.PILLAR:
-					var alpha: float = 0.45 if faded_pillar_cells.has(cell) else 1.0
-					var pillar_col := Color(0.28, 0.31, 0.42, alpha)
-					var cap_col := Color(0.42, 0.46, 0.60, alpha)
-					draw_rect(rect.grow(-2.0), pillar_col, true)
-					draw_rect(Rect2(rect.position.x + 2, rect.position.y - 6, tile_size - 4, 10), cap_col, true)
-					draw_rect(rect.grow(-2.0), Color(0.7, 0.75, 0.9, alpha * 0.6), false, 1.0)
-				TileType.LOW_COVER:
-					var lc_rect := Rect2(rect.position.x + 3, rect.position.y + 8, tile_size - 6, tile_size - 11)
-					draw_rect(lc_rect, Color("#3D5A80"), true)
-					draw_rect(lc_rect, Color("#98C1D9"), false, 1.0)
-				TileType.CONTAMINATED_WATER:
-					draw_rect(rect.grow(-2.0), Color(0.83, 0.0, 0.97, 0.28), true)
-					draw_rect(rect.grow(-2.0), Color("#D500F9"), false, 1.0)
+			# Occasional cracked concrete / missing floor tile variation from Office_Walls_32x32.png
+			var v: int = get_tile_variant(cell)
+			if is_walkable(cell) and v == 3 and TEX_WALLS != null:
+				draw_texture_rect_region(
+					TEX_WALLS,
+					rect,
+					Rect2(9 * 32, 8 * 32, 32, 32),
+					Color(tile_modulate.r, tile_modulate.g, tile_modulate.b, 0.55)
+				)
 
-			# Camera coverage subtle corner ticks
+			# Non-blocking floor clutter (scattered papers, folders)
+			if _floor_decals.has(cell) and TEX_FURNITURE != null:
+				var src_decal: Rect2 = _floor_decals[cell]
+				draw_texture_rect_region(TEX_FURNITURE, rect, src_decal, tile_modulate)
+
+			# Subtle Klei tactical grid hairlines + intersection "+" ticks
+			draw_rect(rect, Color(0.55, 0.70, 0.90, 0.08), false, 1.0)
+			draw_line(rect.position + Vector2(-2, 0), rect.position + Vector2(2, 0), Color(0.55, 0.70, 0.90, 0.18), 1.0)
+			draw_line(rect.position + Vector2(0, -2), rect.position + Vector2(0, 2), Color(0.55, 0.70, 0.90, 0.18), 1.0)
+
+			# Contaminated water hazard (dirty puddle sprite + glowing magenta miasma ripples)
+			if t == TileType.CONTAMINATED_WATER:
+				var water_rect := rect.grow(-1.0)
+				draw_rect(water_rect, Color(0.68, 0.0, 0.86, 0.30), true)
+				if TEX_BATHROOM != null:
+					draw_texture_rect_region(
+						TEX_BATHROOM,
+						rect,
+						Rect2(6 * 32, 5 * 32, 32, 32),
+						Color(0.88, 0.25, 1.0, 0.85)
+					)
+				draw_rect(water_rect, Color("#D500F9"), false, 1.0)
+				var ripple_r: float = 4.0 + 5.0 * (0.5 + 0.5 * sin(anim_time * 3.0 + float(x + y)))
+				draw_arc(cell_to_world_center(cell), ripple_r, 0.0, TAU, 16, Color(1.0, 0.45, 1.0, 0.60), 1.0)
+
+			# Camera recon grid corner brackets
 			if is_lit_by_cam and is_walkable(cell):
-				draw_rect(rect.grow(-3.0), Color(0.0, 0.90, 1.0, 0.14), false, 1.0)
+				draw_corner_brackets(rect.grow(-2.0), 4.0, Color(0.0, 0.90, 1.0, 0.28), 1.0)
 
-			# Layer 2 Discrete Grid Precision: Crisp 1px Red inner border on every enemy-watched tile
-			if watched_enemy_cells.has(cell):
-				var red_rect := rect.grow(-2.0)
-				draw_rect(red_rect, Color(1.0, 0.15, 0.22, 0.18), true)
-				draw_rect(red_rect, Color("#FF2A3C"), false, 1.5)
+	# --------------------------------------------------------------------------
+	# PASS 2: Layer 1 Smooth Analog 145° Vision Fans (Projected on Floor Plane!)
+	# --------------------------------------------------------------------------
+	if player_vision_poly.size() >= 3:
+		draw_colored_polygon(player_vision_poly, Color(0.0, 0.90, 1.0, 0.09))
+		draw_polyline(player_vision_poly, Color(0.0, 0.90, 1.0, 0.28), 1.0)
 
-	# 2. Draw Heroine Cyan Mana Scent Ring (`aura_scent_radius`)
+	if show_heroine_vision_cone and heroine_vision_poly.size() >= 3:
+		draw_colored_polygon(heroine_vision_poly, Color(0.95, 0.55, 0.85, 0.08))
+		draw_polyline(heroine_vision_poly, Color(0.98, 0.62, 0.88, 0.30), 1.0)
+
+	for cone_info in active_enemy_cones:
+		var poly: PackedVector2Array = cone_info["poly"]
+		var base_col: Color = cone_info["color"]
+		if poly.size() >= 3:
+			draw_colored_polygon(poly, Color(base_col.r, base_col.g, base_col.b, 0.14))
+			draw_polyline(poly, Color(base_col.r, base_col.g, base_col.b, 0.50), 1.2)
+
+	# --------------------------------------------------------------------------
+	# PASS 3: Layer 2 Discrete Grid Precision (*Invisible, Inc.* Red Tile Borders & Hatching)
+	# --------------------------------------------------------------------------
+	for cell_key in watched_enemy_cells.keys():
+		var c: Vector2i = cell_key as Vector2i
+		var rect := Rect2(c.x * tile_size, c.y * tile_size, tile_size, tile_size)
+		var inner := rect.grow(-2.0)
+		draw_rect(inner, Color(1.0, 0.12, 0.20, 0.20), true)
+		_draw_hazard_hatching(inner, Color(1.0, 0.22, 0.30, 0.34))
+		draw_rect(inner, Color("#FF2A3C"), false, 1.5)
+		draw_corner_brackets(inner.grow(-1.5), 4.0, Color(1.0, 0.60, 0.65, 0.90), 1.2)
+
+	# --------------------------------------------------------------------------
+	# PASS 4: Heroine Mana Scent Ring (`aura_scent_radius`) — Static Pinkish Circle + Affected Tile Highlight
+	# --------------------------------------------------------------------------
 	var gs: Node = get_tree().root.get_node_or_null("GameState") if is_inside_tree() else null
-	if gs != null and float(gs.get("aura_scent_radius")) > 0.05:
-		var scent_px: float = float(gs.get("aura_scent_radius")) * float(tile_size)
-		var heroine_center: Vector2 = cell_to_world_center(heroine_cell) + heroine_subtile_offset
-		draw_arc(heroine_center, scent_px, 0.0, TAU, 48, Color(0.0, 0.90, 1.0, 0.35), 1.5)
+	var aura_tiles: float = float(gs.get("aura_scent_radius")) if gs != null else 3.5
+	if aura_tiles > 0.05:
+		var pink_fill := Color(0.96, 0.44, 0.72, 0.10)
+		var pink_tile_border := Color(0.98, 0.50, 0.78, 0.32)
+		var pink_circle := Color(1.0, 0.52, 0.80, 0.72)
 
-	# 3. Draw 3-Tick Dotted Patrol Intention Arrows on Floor
+		# 1. Highlight every walkable tile affected by the aura so tile boundaries are 100% clear
+		for aura_key in aura_affected_cells.keys():
+			var ac: Vector2i = aura_key as Vector2i
+			if watched_enemy_cells.has(ac):
+				continue
+			var a_rect := Rect2(ac.x * tile_size, ac.y * tile_size, tile_size, tile_size).grow(-1.5)
+			draw_rect(a_rect, pink_fill, true)
+			draw_rect(a_rect, pink_tile_border, false, 1.0)
+
+		# 2. Simple static pinkish circle (no bouncing, no spinning segments, no wave bursts)
+		var scent_px: float = aura_tiles * float(tile_size)
+		var heroine_center: Vector2 = cell_to_world_center(heroine_cell) + heroine_subtile_offset
+		draw_arc(heroine_center, scent_px, 0.0, TAU, 64, pink_circle, 1.6)
+
+	# --------------------------------------------------------------------------
+	# PASS 5: 3-Tick Dotted Patrol Intention Arrows & Heroine Next-Turn Step Preview (1 vs. 2 Tiles)
+	# --------------------------------------------------------------------------
+	if heroine_intent_cells.size() >= 2:
+		var h_step_count: int = heroine_intent_cells.size() - 1
+		var h_col := Color("#00E5FF") if h_step_count == 1 else Color("#72EFDD")
+		for idx in range(1, heroine_intent_cells.size()):
+			var step_c: Vector2i = heroine_intent_cells[idx]
+			var step_rect := Rect2(step_c.x * tile_size, step_c.y * tile_size, tile_size, tile_size).grow(-3.0)
+			draw_rect(step_rect, Color(h_col.r, h_col.g, h_col.b, 0.14), true)
+			if idx == heroine_intent_cells.size() - 1:
+				draw_corner_brackets(step_rect, 5.0, h_col, 1.5)
+				if font != null:
+					var tag_txt: String = "1T" if h_step_count == 1 else "2T>>"
+					draw_string(font, step_rect.position + Vector2(2, 9), tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, h_col)
+		for i in range(heroine_intent_cells.size() - 1):
+			var hp0: Vector2 = cell_to_world_center(heroine_intent_cells[i])
+			var hp1: Vector2 = cell_to_world_center(heroine_intent_cells[i + 1])
+			draw_dashed_line(hp0, hp1, h_col, 2.0, 3.5)
+			draw_circle(hp1, 2.8, h_col)
+
 	for arrow in intent_arrows:
 		var path: Array = arrow["path"]
 		var col: Color = arrow["color"]
@@ -443,30 +652,127 @@ func _draw() -> void:
 			var p0: Vector2 = cell_to_world_center(path[i] as Vector2i)
 			var p1: Vector2 = cell_to_world_center(path[i + 1] as Vector2i)
 			draw_dashed_line(p0, p1, col, 2.0, 4.0)
+			draw_circle(p1, 3.0, col)
 			if i == path.size() - 2:
 				var dir: Vector2 = (p1 - p0).normalized()
 				var perp: Vector2 = Vector2(-dir.y, dir.x)
-				draw_line(p1, p1 - dir * 7.0 + perp * 4.0, col, 2.0)
-				draw_line(p1, p1 - dir * 7.0 - perp * 4.0, col, 2.0)
+				var tip_poly := PackedVector2Array([
+					p1 + dir * 3.0,
+					p1 - dir * 6.0 + perp * 4.5,
+					p1 - dir * 6.0 - perp * 4.5,
+				])
+				draw_colored_polygon(tip_poly, col)
 
-	# 4. Draw Wall Camera Mounts
+	# --------------------------------------------------------------------------
+	# PASS 6: Outer Perimeter Walls (North Cracked Plaster Wall + South Cutaway Strip)
+	# (Interior Pillars, Tall Cabinets, and Low_Cover Lockers are Y-Sorted in StealthSandboxController!)
+	# --------------------------------------------------------------------------
+	for y in range(grid_height):
+		for x in range(grid_width):
+			var cell := Vector2i(x, y)
+			if get_tile_type(cell) == TileType.WALL:
+				var rect := Rect2(x * tile_size, y * tile_size, tile_size, tile_size)
+				_draw_perimeter_wall_tile(cell, rect)
+
+	# --------------------------------------------------------------------------
+	# PASS 7: Wall Camera Mounts, Fog Echo Pings (`~`), & `[F]` Dash-Strike Reticle
+	# --------------------------------------------------------------------------
 	for cam in _camera_sources:
 		var cam_pos: Vector2 = cell_to_world_center(cam["cell"] as Vector2i)
-		draw_circle(cam_pos, 5.0, Color("#00E5FF"))
-		draw_circle(cam_pos, 8.0, Color(0.0, 0.9, 1.0, 0.25))
+		draw_circle(cam_pos, 5.5, Color("#0A0C12"))
+		draw_circle(cam_pos, 4.0, Color("#00E5FF"))
+		var pulse_r: float = 7.0 + 2.5 * sin(anim_time * 4.0)
+		draw_arc(cam_pos, pulse_r, 0.0, TAU, 24, Color(0.0, 0.90, 1.0, 0.50), 1.2)
 
-	# 5. Draw Fog Echo Pings (`~` purple scent ping / amber diamond rival ping)
 	for ping in fog_echo_pings:
 		var p_center: Vector2 = cell_to_world_center(ping["cell"] as Vector2i)
 		var p_col: Color = ping["color"]
-		draw_arc(p_center, 11.0, 0.0, TAU, 24, p_col, 2.0)
+		var ring_expand: float = 9.0 + 4.0 * (0.5 + 0.5 * sin(anim_time * 8.0))
+		draw_arc(p_center, ring_expand, 0.0, TAU, 28, p_col, 2.0)
+		draw_arc(p_center, ring_expand + 4.5, 0.0, TAU, 28, Color(p_col.r, p_col.g, p_col.b, 0.45), 1.2)
 		if font != null:
-			draw_string(font, p_center + Vector2(-4, 4), String(ping["label"]), HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, p_col)
+			draw_string(font, p_center + Vector2(-4, 4), String(ping["label"]), HORIZONTAL_ALIGNMENT_CENTER, -1, 11, p_col)
 
-	# 6. Draw Dash Target Reticle (`[F]`) if valid
 	if is_in_bounds(dash_target_cell):
-		var d_rect := Rect2(dash_target_cell.x * tile_size + 2, dash_target_cell.y * tile_size + 2, tile_size - 4, tile_size - 4)
-		draw_rect(d_rect, Color("#00E5FF"), false, 2.0)
+		var d_rect := Rect2(dash_target_cell.x * tile_size + 1, dash_target_cell.y * tile_size + 1, tile_size - 2, tile_size - 2)
+		draw_corner_brackets(d_rect, 7.0, Color("#00E5FF"), 2.0)
 		if font != null:
-			draw_string(font, d_rect.position + Vector2(3, 12), "[F]", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#00E5FF"))
+			draw_string(font, d_rect.position + Vector2(3, 11), "[F] DASH", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#00E5FF"))
 
+
+func _draw_perimeter_wall_tile(cell: Vector2i, rect: Rect2) -> void:
+	if cell.y == grid_height - 1:
+		# Cutaway South wall cross-section strip
+		var cutaway := Rect2(rect.position.x, rect.position.y + tile_size - 10, tile_size, 10)
+		draw_rect(cutaway, Color("#12151E"), true)
+		draw_rect(Rect2(cutaway.position.x, cutaway.position.y, tile_size, 3), Color("#3A4158"), true)
+		return
+
+	if is_walkable(cell + Vector2i.DOWN):
+		# Floor drop shadow below North wall
+		var shadow_rect := Rect2(rect.position.x, rect.position.y + tile_size, tile_size, 8)
+		draw_rect(shadow_rect, Color(0.0, 0.0, 0.0, 0.45), true)
+
+	if cell.y == 0 and cell.x > 0 and cell.x < grid_width - 1 and TEX_WALLS != null:
+		# Draw dark-tinted grungy plaster/brick wall from Office_Walls_32x32.png
+		var v: int = get_tile_variant(cell)
+		var wall_col: int = 6 + (v % 3) # Columns 6, 7, 8 have peeling wallpaper & exposed brick!
+		draw_rect(Rect2(rect.position.x, rect.position.y, tile_size, 10), Color("#0B0D13"), true)
+		draw_texture_rect_region(
+			TEX_WALLS,
+			Rect2(rect.position.x, rect.position.y + 8, tile_size, 24),
+			Rect2(wall_col * 32, 8 * 32 + 8, 32, 24),
+			Color(0.45, 0.48, 0.58, 1.0)
+		)
+		# Broken blinds window on selected North wall segments
+		if cell.x == 5 or cell.x == 16:
+			draw_texture_rect_region(
+				TEX_WALLS,
+				Rect2(rect.position.x, rect.position.y + 4, tile_size, 26),
+				Rect2(10 * 32, 9 * 32, 32, 32),
+				Color(0.55, 0.65, 0.80, 0.90)
+			)
+		draw_rect(rect, Color(0.22, 0.26, 0.36, 0.55), false, 1.0)
+	else:
+		# Side border wall structural column
+		draw_rect(rect, Color("#0D0F17"), true)
+		draw_rect(rect.grow(-2.0), Color("#1E2231"), true)
+		draw_rect(rect, Color(0.25, 0.29, 0.40, 0.50), false, 1.0)
+
+
+func _draw_hazard_hatching(rect: Rect2, col: Color) -> void:
+	var step: float = 7.0
+	var w: float = rect.size.x
+	var h: float = rect.size.y
+	var d: float = -h
+	while d < w:
+		var x0: float = clampf(d, 0.0, w)
+		var y0: float = clampf(-d, 0.0, h)
+		var x1: float = clampf(d + h, 0.0, w)
+		var y1: float = clampf(h - (d + h - w), 0.0, h)
+		draw_line(rect.position + Vector2(x0, y0), rect.position + Vector2(x1, y1), col, 1.0)
+		d += step
+
+
+func draw_corner_brackets(rect: Rect2, len_px: float, col: Color, width: float) -> void:
+	var tl: Vector2 = rect.position
+	var top_right := Vector2(rect.end.x, rect.position.y)
+	var bl := Vector2(rect.position.x, rect.end.y)
+	var br: Vector2 = rect.end
+
+	draw_line(tl, tl + Vector2(len_px, 0), col, width)
+	draw_line(tl, tl + Vector2(0, len_px), col, width)
+	draw_line(top_right, top_right + Vector2(-len_px, 0), col, width)
+	draw_line(top_right, top_right + Vector2(0, len_px), col, width)
+	draw_line(bl, bl + Vector2(len_px, 0), col, width)
+	draw_line(bl, bl + Vector2(0, -len_px), col, width)
+	draw_line(br, br + Vector2(-len_px, 0), col, width)
+	draw_line(br, br + Vector2(0, -len_px), col, width)
+
+
+func _draw_segmented_ring(center: Vector2, radius: float, segments: int, angle_offset: float, col: Color) -> void:
+	var step_ang: float = TAU / float(segments)
+	for i in range(segments):
+		var a0: float = angle_offset + float(i) * step_ang
+		var a1: float = a0 + step_ang * 0.45
+		draw_arc(center, radius, a0, a1, 4, col, 1.2)

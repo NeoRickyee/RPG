@@ -57,6 +57,11 @@ func test_grid_astar_cardinal_pathfinding_and_pillar_fade() -> void:
 		grid.faded_pillar_cells.has(Vector2i(5, 4)),
 		"Pillar at (5,4) must fade to 45% opacity when protagonist is behind it at (5,3)"
 	)
+	assert_gt(
+		grid.player_vision_poly.size(),
+		10,
+		"Layer 1 smooth 145-degree vision fan polygon must be generated for player sight"
+	)
 
 
 func test_vision_cone_145_deg_and_low_cover_crouch_occlusion() -> void:
@@ -85,6 +90,7 @@ func test_vision_cone_145_deg_and_low_cover_crouch_occlusion() -> void:
 
 
 func test_companion_leash_doorway_swap_and_synchronized_crouch() -> void:
+	sandbox.enemies.clear()
 	grid.protagonist_cell = Vector2i(3, 7)
 	grid.heroine_cell = Vector2i(2, 7)
 
@@ -94,24 +100,91 @@ func test_companion_leash_doorway_swap_and_synchronized_crouch() -> void:
 	assert_eq(grid.protagonist_cell, Vector2i(2, 7), "Protagonist moved to (2,7)")
 	assert_eq(grid.heroine_cell, Vector2i(3, 7), "Heroine swapped to (3,7)")
 
-	# 2. Walk RIGHT 3 steps -> Heroine stays within 2-tile PASSIVE_FOLLOW leash
+	# 2. Walk RIGHT 3 steps -> Heroine steps smoothly 1 tile per step (never falls behind or teleports 2 tiles!)
 	sandbox.command_protagonist_move(Vector2i.RIGHT) # swaps back: P=(3,7), H=(2,7)
-	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(4,7), dist to (2,7) is 2.0 <= 2.0 -> H=(2,7)
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(4,7), H steps 1 tile to (3,7)
 	assert_eq(grid.protagonist_cell, Vector2i(4, 7), "Protagonist at (4,7)")
-	assert_eq(grid.heroine_cell, Vector2i(2, 7), "Heroine within 2-tile leash at (2,7)")
+	assert_eq(grid.heroine_cell, Vector2i(3, 7), "Heroine smoothly steps 1 tile to (3,7) without falling behind")
 
-	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(5,7), dist would be 3.0 > 2.0 -> H steps to (4,7)
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(5,7), H steps 1 tile to (4,7)
 	assert_eq(grid.protagonist_cell, Vector2i(5, 7), "Protagonist at (5,7)")
-	assert_true(
-		grid.grid_distance(grid.protagonist_cell, grid.heroine_cell) <= 2.01,
-		"Heroine must follow within 2.0 tiles in PASSIVE_FOLLOW"
-	)
+	assert_eq(grid.heroine_cell, Vector2i(4, 7), "Heroine smoothly steps 1 tile to (4,7)")
 
-	# 3. Synchronized Crouch shrinks friendly vision cone from 6.0 to 3.5 tiles and trims aura by 20%
+	# 3. Synchronized Crouch keeps aura_scent_radius identical to standing AND scales step ticks by x2 (2 ticks/step)
 	var standing_aura: float = gs.aura_scent_radius
+	var tick_before_crouch_step: int = tm.combat_tick_count
 	sandbox.companion.toggle_synchronized_crouch()
 	assert_true(gs.is_crouching, "Crouch toggled on")
-	_assert_approx(gs.aura_scent_radius, standing_aura * 0.80, "Crouching trims aura_scent_radius by 20%")
+	_assert_approx(gs.aura_scent_radius, standing_aura, "Crouching uses the exact same aura_scent_radius as standing")
+
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(6,7), H=(5,7) while crouching
+	assert_eq(
+		tm.combat_tick_count - tick_before_crouch_step,
+		2,
+		"Crouched step must advance 2 combat ticks (0.5 tiles/tick)"
+	)
+	assert_eq(grid.heroine_cell, Vector2i(5, 7), "Heroine stays 1 tile behind protagonist while crouching without teleporting")
+
+
+func test_separated_follow_ai_periodic_glance_los_mode_switch_and_pin_lock() -> void:
+	sandbox.enemies.clear()
+	grid.protagonist_cell = Vector2i(3, 7)
+	grid.heroine_cell = Vector2i(2, 7)
+	grid.heroine_facing = Vector2.RIGHT
+
+	# 1. Switch to HOLD_COVER while adjacent (heroine can see protagonist)
+	var mode_ok: bool = sandbox.toggle_heroine_mode()
+	assert_true(mode_ok, "Mode switch succeeds when adjacent")
+	assert_eq(gs.heroine_stance, GameStateBus.HeroineStance.HOLD_COVER, "Heroine is now in HOLD_COVER")
+
+	# 2. Protagonist walks behind a pillar / out of heroine's vision cone to (2, 4) (above her right-facing cone)
+	grid.protagonist_cell = Vector2i(2, 4)
+	grid.heroine_facing = Vector2.DOWN # Facing away from (2, 4)
+	sandbox.companion.heroine_watch_facing = Vector2.DOWN
+	var blocked_switch: bool = sandbox.toggle_heroine_mode()
+	assert_false(blocked_switch, "Mode switch must be blocked when protagonist is outside heroine's vision cone")
+	assert_eq(gs.heroine_stance, GameStateBus.HeroineStance.HOLD_COVER, "Remains in HOLD_COVER")
+
+	# 3. Periodic Glance: Heroine at (2, 7) has unobstructed LoS to protagonist at (2, 4) (3 tiles North).
+	# On tick multiple of 3, she shifts her vision cone toward the protagonist!
+	sandbox._on_combat_tick_completed(3)
+	assert_true(sandbox.companion.is_glancing_at_protagonist, "Heroine glances toward protagonist in LoS on glance tick")
+	assert_true(
+		sandbox.companion.can_heroine_see_protagonist(grid, grid.protagonist_cell, grid.heroine_cell, grid.heroine_facing),
+		"Protagonist is now inside heroine's shifted vision cone"
+	)
+
+	# 4. Now player can switch mode back to PASSIVE_FOLLOW while she is glancing at him:
+	var mode_back: bool = sandbox.toggle_heroine_mode()
+	assert_true(mode_back, "Mode switch succeeds while protagonist is in heroine's sight")
+	assert_eq(gs.heroine_stance, GameStateBus.HeroineStance.PASSIVE_FOLLOW, "Switched back to PASSIVE_FOLLOW")
+
+	# Verify that at `80 Energy/tile` (`1.25 tiles/tick`, `5 tiles per 4 ticks`), the separated heroine
+	# catches up even while the protagonist walks (`100 Energy/tile = 1.0 tile/tick`)!
+	grid.protagonist_cell = Vector2i(4, 2)
+	grid.heroine_cell = Vector2i(1, 2) # 3 tiles behind (2 tiles separated from adjacent)
+	# Walk protagonist East 8 steps (from (4,2) -> (12,2)) at 1.0 tile/tick:
+	# Heroine at 1.25 tiles/tick gains +0.25 tiles/tick (1 extra tile every 4 ticks) and catches up to adjacent!
+	for _walk_step in range(8):
+		sandbox.command_protagonist_move(Vector2i.RIGHT)
+	assert_eq(
+		grid.manhattan_distance(grid.protagonist_cell, grid.heroine_cell),
+		1,
+		"Heroine (80 Energy/tile = 1.25x) catches up to walking protagonist (100 Energy/tile = 1.0x)"
+	)
+
+	# 5. Pin Lock Verification: When an ALERT enemy pins the heroine, she stays immobilized on her tile when player walks away
+	grid.protagonist_cell = Vector2i(3, 4)
+	grid.heroine_cell = Vector2i(2, 6)
+	var pinner := PatrolEnemy.new(&"pinner", Vector2i(2, 6), Vector2.DOWN)
+	pinner.state = PatrolEnemy.State.ALERT
+	sandbox.enemies.append(pinner)
+	sandbox._check_enemy_pin_or_melee(pinner)
+	assert_true(tm.is_heroine_pinned, "Heroine is pinned")
+
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # Protagonist moves to (4, 4)
+	assert_eq(grid.heroine_cell, Vector2i(2, 6), "Pinned heroine must NOT move with protagonist")
+	assert_true(tm.is_heroine_pinned, "Walking away must NOT cancel heroine pin state")
 
 
 func test_enemy_scent_drift_hold_close_and_1_tick_suspicious_grace() -> void:
@@ -187,7 +260,9 @@ func test_illuminated_dash_assassination_and_zero_knockback_double_enemy_chain()
 
 	# 2. Test Zero-Knockback Peak with 2 adjacent enemies (Chain Encounter during recovery_cooldown):
 	var pin_enemy_1 := PatrolEnemy.new(&"pin_1", Vector2i(14, 5), Vector2.LEFT)
+	pin_enemy_1.state = PatrolEnemy.State.ALERT
 	var pin_enemy_2 := PatrolEnemy.new(&"pin_2", Vector2i(14, 6), Vector2.UP) # Adjacent 2nd enemy!
+	pin_enemy_2.state = PatrolEnemy.State.ALERT
 	sandbox.enemies = [pin_enemy_1, pin_enemy_2]
 
 	sandbox._check_enemy_pin_or_melee(pin_enemy_1)
@@ -210,4 +285,197 @@ func test_illuminated_dash_assassination_and_zero_knockback_double_enemy_chain()
 		"Adjacent Enemy #2 immediately initiates a follow-up encounter during recovery_cooldown (Zero Knockback)"
 	)
 	assert_eq(tm.current_mode, TickManagerBus.TickMode.OBSERVATION_LOOP, "OBSERVATION_LOOP continues for Enemy #2")
+
+
+func test_post_recovery_regroup_strictly_turn_based_and_never_kos_enemies() -> void:
+	# Regression test for post-recovery real-time runaway / auto-KO bug:
+	# Verifies that:
+	# 1. When an ALERT enemy approaches the protagonist and heroine from the protagonist's side,
+	#    `is_protagonist_restrained` / `RESCUE_AUTO_TICK` is NEVER triggered by standard patrol enemies.
+	# 2. After the heroine Peaks (`recovery_cooldown = 6`) and finishes recovering (`recovery_cooldown == 0`),
+	#    running real-time `_process(delta)` frames without player input moves her 0 tiles and advances 0 ticks.
+	# 3. When the player advances turns (`Space` / `WASD`), the recovered heroine moves at most 1 cardinal
+	#    tile per tick, routes around active enemies on the map, and NEVER KOs enemies along the way!
+	sandbox.enemies.clear()
+	grid.protagonist_cell = Vector2i(4, 3)
+	grid.heroine_cell = Vector2i(3, 3)
+
+	# Enemy #1 starts adjacent to PROTAGONIST (5, 3) and chases heroine (3, 3)
+	var pinner := PatrolEnemy.new(&"pinner", Vector2i(5, 3), Vector2.LEFT, [Vector2i(5, 3)])
+	pinner.state = PatrolEnemy.State.ALERT
+	# Enemy #2 patrols far enough not to smell 40% aura at (3,3), positioned at (7, 3) later on her regroup route
+	var blocker_enemy := PatrolEnemy.new(&"blocker", Vector2i(14, 11), Vector2.DOWN, [Vector2i(14, 11)])
+	blocker_enemy.state = PatrolEnemy.State.PATROL
+	sandbox.enemies = [pinner, blocker_enemy]
+	tm.register_actor(pinner.enemy_id, 100)
+	tm.register_actor(blocker_enemy.enemy_id, 100)
+
+	# Step 1: Advance 1 tick so `pinner` at (5,3) routes around protagonist (4,3) -> (5,2) -> (4,2) -> (3,2) and pins heroine at (3,3)
+	tm.request_player_step(false, 1) # pinner -> (5,2)
+	assert_false(tm.is_protagonist_restrained, "Enemy adjacent to protagonist must NOT restrain protagonist")
+	tm.request_player_step(false, 1) # pinner -> (4,2)
+	tm.request_player_step(false, 1) # pinner -> (3,2), pins heroine at (3,3)!
+	assert_true(tm.is_heroine_pinned, "Heroine is pinned at (3,3)")
+	assert_false(tm.is_protagonist_restrained, "Protagonist must NOT be restrained")
+
+	# 2. Protagonist walks East while heroine is pinned:
+	#    Walking advances combat ticks (+15.0 instability/tick) without instantly skipping stages in 2 steps!
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(5,3), +15% instability
+	assert_eq(grid.heroine_cell, Vector2i(3, 3), "Heroine remains pinned at (3,3)")
+	assert_true(tm.is_heroine_pinned, "Heroine is still pinned")
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(6,3), +15% instability (30% total, still pinned!)
+	assert_true(tm.is_heroine_pinned, "Walking 2 steps must NOT instantly trigger Stage 3 Peak at low instability")
+
+	# Advance observation stages explicitly via Space (`request_player_step`) to reach Stage 3 Peak:
+	tm.request_player_step(false, 1) # Stage 2
+	tm.request_player_step(false, 1) # Stage 3 -> Peak!
+
+	assert_false(pinner.is_active(), "Pinning enemy #1 incapacitated by Peak")
+	assert_true(blocker_enemy.is_active(), "Blocker enemy is still active")
+	assert_false(tm.is_heroine_pinned, "Heroine is no longer pinned after Peak")
+	assert_false(tm.is_protagonist_restrained, "Protagonist is NOT restrained after heroine Peak")
+	assert_eq(tm.current_mode, TickManagerBus.TickMode.STEP_DRIVEN, "Mode must be strictly STEP_DRIVEN")
+	assert_eq(gs.recovery_cooldown, 6, "Heroine enters 6-tick recovery_cooldown")
+
+	# 3. Walk protagonist to (10, 3) while heroine ticks down recovery_cooldown (6 ticks)
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(7,3), recovery_cooldown = 5
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(8,3), recovery_cooldown = 4
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(9,3), recovery_cooldown = 3
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(10,3), recovery_cooldown = 2
+	tm.request_player_step(false, 1)                 # wait tick, recovery_cooldown = 1
+	assert_eq(grid.heroine_cell, Vector2i(3, 3), "Heroine must stay collapsed at (3,3) while recovery_cooldown > 0")
+
+	# 6th tick: recovery_cooldown ticks 1 -> 0!
+	tm.request_player_step(false, 1)
+	assert_eq(gs.recovery_cooldown, 0, "Heroine has now recovered (recovery_cooldown == 0)")
+	assert_eq(tm.current_mode, TickManagerBus.TickMode.STEP_DRIVEN, "Mode must remain STEP_DRIVEN after recovery")
+
+	# 4. Simulate 10 seconds of real-time `_process(delta)` with NO player input:
+	#    Heroine must NOT move a single pixel/tile and tick count must NOT advance!
+	var cell_after_recovery: Vector2i = grid.heroine_cell
+	var tick_after_recovery: int = tm.combat_tick_count
+	for _frame in range(40):
+		tm._process(0.25)
+		sandbox._process(0.25)
+	assert_eq(tm.combat_tick_count, tick_after_recovery, "No ticks may advance in _process() without player input")
+	assert_eq(grid.heroine_cell, cell_after_recovery, "Heroine must NOT travel in real-time disregarding game ticks")
+
+	# 5. Place `blocker_enemy` directly on the straight-line corridor at (6, 3) facing away (DOWN)
+	#    and advance player wait ticks (`Space`) so the heroine regroups from (4, 3) to adjacent to (10, 3)
+	#    at her `80 Energy/tile` (`1.25 tiles/tick`, `1–2 tiles/tick`) speed, detouring via row y=1
+	#    around `blocker_enemy` (and its 1-tile grab buffer). Verify:
+	#    - Mode remains strictly `STEP_DRIVEN`
+	#    - She moves at her `1.25 tiles/tick` energy accumulator pace (`step_dist <= 2`, never teleports across the room)
+	#    - She never steps adjacent (`manhattan_distance <= 1`) to `blocker_enemy`
+	#    - `blocker_enemy` is NEVER KO'd!
+	var saved_pulse_interval: int = gs.balance.aura_pulse_interval_ticks
+	gs.balance.aura_pulse_interval_ticks = 999
+	blocker_enemy.cell = Vector2i(6, 3)
+	blocker_enemy.patrol_waypoints = [Vector2i(6, 3)]
+	blocker_enemy.facing = Vector2.DOWN
+	blocker_enemy.state = PatrolEnemy.State.PATROL
+
+	for _step in range(10):
+		var prev_h: Vector2i = grid.heroine_cell
+		tm.request_player_step(false, 1)
+		var step_dist: int = grid.manhattan_distance(prev_h, grid.heroine_cell)
+		assert_eq(tm.current_mode, TickManagerBus.TickMode.STEP_DRIVEN, "Mode must stay STEP_DRIVEN during regroup")
+		assert_true(step_dist <= 2, "Heroine moves at 80 Energy/tile (1.25 tiles/tick: 1 step on 3 ticks, 2 steps on 4th tick)")
+		assert_true(
+			grid.manhattan_distance(grid.heroine_cell, blocker_enemy.cell) > 1,
+			"Heroine must route around active enemy's 1-tile grab zone while regrouping"
+		)
+		assert_true(blocker_enemy.is_active(), "Heroine must NEVER KO enemies along the way while regrouping")
+
+	gs.balance.aura_pulse_interval_ticks = saved_pulse_interval
+	assert_eq(
+		grid.manhattan_distance(grid.heroine_cell, grid.protagonist_cell),
+		1,
+		"Heroine cleanly regroups to an adjacent cell to the protagonist"
+	)
+
+
+func test_fog_of_war_enemy_visibility_heroine_intent_preview_and_2nd_step_cone_brake() -> void:
+	# 1. Verify enemies in unlit Fog of War are NOT visible to the player (`is_enemy_visible_to_player == false`)
+	sandbox.enemies.clear()
+	grid.protagonist_cell = Vector2i(2, 7)
+	grid.protagonist_facing = Vector2.LEFT
+	grid.heroine_cell = Vector2i(1, 7)
+	grid.heroine_facing = Vector2.LEFT
+
+	var fog_enemy := PatrolEnemy.new(&"fog_guard", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
+	var cam_enemy := PatrolEnemy.new(&"cam_guard", Vector2i(14, 3), Vector2.DOWN, [Vector2i(14, 3)])
+	sandbox.enemies = [fog_enemy, cam_enemy]
+	sandbox.refresh_tactical_overlays()
+
+	assert_false(
+		sandbox.is_enemy_visible_to_player(fog_enemy),
+		"Enemy in unlit Fog of War (outside player/heroine sight and camera light) must NOT be displayed"
+	)
+	assert_true(
+		sandbox.is_enemy_visible_to_player(cam_enemy),
+		"Enemy inside Wall Camera light IS displayed"
+	)
+
+	# 2. Verify Heroine Next-Turn Step Preview (`grid.heroine_intent_cells`) distinguishes 1-tile vs. 2-tile turns:
+	sandbox.enemies.clear()
+	grid.heroine_cell = Vector2i(2, 2)
+	grid.protagonist_cell = Vector2i(9, 2)
+	tm.set_actor_energy(&"heroine", 0) # 0 + 100 = 100 -> 1 step (80 cost, 20 leftover)
+	sandbox.refresh_tactical_overlays()
+	assert_eq(
+		grid.heroine_intent_cells.size() - 1,
+		1,
+		"At 0/80 energy, heroine floor intent preview shows a 1-tile move"
+	)
+
+	tm.set_actor_energy(&"heroine", 60) # 60 + 100 = 160 -> 2 steps (2 * 80 cost, 0 leftover)
+	sandbox.refresh_tactical_overlays()
+	assert_eq(
+		grid.heroine_intent_cells.size() - 1,
+		2,
+		"At 60/80 energy (every 4th regroup tick), heroine floor intent preview shows a 2-tile move"
+	)
+
+	# 3. Verify 2nd-Step Vision Cone Brake:
+	#    Create a 1-tile-wide corridor along y=2 (walling off y=1 and y=3 at x=3..4) where:
+	#    - `cone_guard` is at (10, 2) facing LEFT (5.0-tile vision cone covers (9,2)..(5,2))
+	#    - Heroine starts at (3, 2) (distance 7.0, outside cone) with 60/80 energy (scheduled for a 2-tile turn)
+	#    - Step 1 tile (4, 2) is distance 6.0 (safe floor just outside the 5.0-tile vision cone)
+	#    - Step 2 tile (5, 2) is distance 5.0 (inside `cone_guard`'s vision cone, with no detour)
+	#    Verify she steps 1 tile onto (4, 2) and BRAKES before Step 2 so she does NOT stumble into (5, 2)!
+	grid.set_tile_type(Vector2i(2, 2), TacticalGrid.TileType.PILLAR)
+	grid.set_tile_type(Vector2i(3, 1), TacticalGrid.TileType.PILLAR)
+	grid.set_tile_type(Vector2i(3, 3), TacticalGrid.TileType.PILLAR)
+	grid.set_tile_type(Vector2i(4, 1), TacticalGrid.TileType.PILLAR)
+	grid.set_tile_type(Vector2i(4, 3), TacticalGrid.TileType.PILLAR)
+	grid.heroine_cell = Vector2i(3, 2)
+	grid.protagonist_cell = Vector2i(12, 2)
+
+	var cone_guard := PatrolEnemy.new(&"cone_guard", Vector2i(10, 2), Vector2.LEFT, [Vector2i(10, 2)])
+	sandbox.enemies = [cone_guard]
+	tm.register_actor(cone_guard.enemy_id, 100)
+	tm.set_actor_energy(&"heroine", 60) # 2-step turn queued!
+	sandbox.refresh_tactical_overlays()
+
+	# Even though 2 actions are available, the preview and actual execution must brake at (4, 2) (1 tile)!
+	assert_eq(
+		grid.heroine_intent_cells,
+		[Vector2i(3, 2), Vector2i(4, 2)],
+		"Preview brakes after 1 tile at the vision cone boundary instead of showing a 2-tile stumble into the cone"
+	)
+
+	tm.request_player_step(false, 1)
+	assert_eq(
+		grid.heroine_cell,
+		Vector2i(4, 2),
+		"Heroine brakes at (4, 2) after Step 1 instead of using Step 2 to stumble into the enemy vision cone at (5, 2)"
+	)
+	assert_eq(
+		cone_guard.state,
+		PatrolEnemy.State.PATROL,
+		"Guard remains unalerted because heroine braked before entering the vision cone on her 2nd step"
+	)
+
+
 

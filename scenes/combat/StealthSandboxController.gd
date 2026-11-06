@@ -2,7 +2,12 @@ class_name StealthSandboxController
 extends Node2D
 ## Playable Klei (*Invisible, Inc.*) Graybox Stealth Sandbox Controller (Phase 2).
 ## Coordinates `TacticalGrid`, `CompanionController`, `PatrolEnemy` squad,
+## Unified Y-Sorted Orthogonal 3/4 Top-Down Prop & Pawn Rendering (using the Post-Apoc Office & Bathroom packs),
 ## sub-tile offset tweens (`12px` embrace / lunge), and `F1` Developer Telemetry Overlay.
+
+const TEX_FURNITURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png")
+const TEX_BATHROOM: Texture2D = preload("res://assets/tilesets/public_bathroom/dirty_publicbathroom_set_withshadow.png")
+const TEX_WALLS: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png")
 
 var _injected_game_state: GameStateBus = null
 var _injected_tick_manager: TickManagerBus = null
@@ -16,6 +21,8 @@ var pinning_enemy_protagonist: PatrolEnemy = null
 
 var show_debug_telemetry: bool = true
 var _embrace_tween: Tween = null
+var _heroine_stepped_with_protagonist_this_turn: bool = false
+var _heroine_steps_this_tick: int = 0
 
 
 func set_system_overrides(gs: GameStateBus, tm: TickManagerBus) -> void:
@@ -45,7 +52,12 @@ func _tm() -> TickManagerBus:
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_setup_sandbox()
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
 
 
 func _setup_sandbox() -> void:
@@ -55,6 +67,7 @@ func _setup_sandbox() -> void:
 		# Center the 21x15 grid (672x480 -> scaled 2x = 1344x960) inside the Left 70% viewport (1344x1080)
 		grid.scale = Vector2(2.0, 2.0)
 		grid.position = Vector2(0.0, 60.0)
+		grid.z_index = -1
 		add_child(grid)
 		grid.build_default_sandbox_room()
 
@@ -66,10 +79,15 @@ func _setup_sandbox() -> void:
 	grid.protagonist_facing = Vector2.RIGHT
 	grid.heroine_cell = Vector2i(2, 7)
 	grid.heroine_facing = Vector2.RIGHT
+	companion.heroine_watch_facing = Vector2.RIGHT
+	companion.is_glancing_at_protagonist = false
+	companion.last_mode_feedback = "PASSIVE_FOLLOW"
 
 	enemies.clear()
 	pinning_enemy_heroine = null
 	pinning_enemy_protagonist = null
+	_heroine_stepped_with_protagonist_this_turn = false
+	_heroine_steps_this_tick = 0
 
 	# Spawn 2 standard patrol enemies:
 	# Enemy 1 patrols near the center pillar & Low_Cover
@@ -90,6 +108,9 @@ func _setup_sandbox() -> void:
 	enemies.append(e2)
 
 	if tm != null:
+		tm.set_protagonist_restrained(false)
+		if not tm.combat_tick_started.is_connected(_on_combat_tick_started):
+			tm.combat_tick_started.connect(_on_combat_tick_started)
 		if not tm.entity_action_ready.is_connected(_on_entity_action_ready):
 			tm.entity_action_ready.connect(_on_entity_action_ready)
 		if not tm.combat_tick_completed.is_connected(_on_combat_tick_completed):
@@ -108,7 +129,7 @@ func _setup_sandbox() -> void:
 
 
 # ==============================================================================
-# Player Input & Step-Tick Actions (`WASD`, `Space`, `Ctrl/C`, `E`, `F`, `F1`)
+# Player Input & Step-Tick Actions (`WASD`, `Space`, `Ctrl/C`, `Q`, `E`, `F`, `F1`)
 # ==============================================================================
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -120,6 +141,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("crouch_toggle"):
 		companion.toggle_synchronized_crouch()
 		refresh_tactical_overlays()
+		return
+
+	if event.is_action_pressed("stance_toggle"):
+		toggle_heroine_mode()
 		return
 
 	if event.is_action_pressed("hold_close"):
@@ -135,7 +160,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("wait_tick"):
 		var tm: TickManagerBus = _tm()
 		if tm != null:
-			tm.request_player_step(false)
+			_heroine_stepped_with_protagonist_this_turn = false
+			tm.request_player_step(false, 1)
 			refresh_tactical_overlays()
 		return
 
@@ -153,13 +179,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		command_protagonist_move(move_delta)
 
 
-## Moves the protagonist 1 cardinal tile (`move_delta`), handles doorway cell-swapping
-## and `PASSIVE_FOLLOW` leash, and advances 1 `STEP_DRIVEN` tick.
+func toggle_heroine_mode() -> bool:
+	var tm: TickManagerBus = _tm()
+	var is_pinned: bool = tm != null and tm.is_heroine_pinned
+	var res: Dictionary = companion.try_toggle_heroine_mode(
+		grid,
+		grid.protagonist_cell,
+		grid.heroine_cell,
+		grid.heroine_facing,
+		is_pinned
+	)
+	refresh_tactical_overlays()
+	return bool(res.get("changed", false))
+
+
 func command_protagonist_move(move_delta: Vector2i) -> bool:
 	var tm: TickManagerBus = _tm()
 	var gs: GameStateBus = _gs()
 	if tm != null and tm.is_protagonist_restrained:
 		return false
+
+	var is_heroine_pinned: bool = (tm != null and tm.is_heroine_pinned) or (pinning_enemy_heroine != null and pinning_enemy_heroine.is_active())
+	var target_cell: Vector2i = grid.protagonist_cell + move_delta
+
+	# Protagonist Melee Shove Rescue:
+	# If the heroine is currently pinned and the protagonist steps onto her cell (or attacks the pinning enemy),
+	# he shoves/incapacitates the pinning enemy and frees the heroine immediately!
+	if is_heroine_pinned and target_cell == grid.heroine_cell and pinning_enemy_heroine != null:
+		grid.protagonist_facing = Vector2(move_delta)
+		pinning_enemy_heroine.incapacitate()
+		pinning_enemy_heroine = null
+		_heroine_stepped_with_protagonist_this_turn = true
+		if tm != null:
+			tm.request_player_step(true, 1)
+		_heroine_stepped_with_protagonist_this_turn = false
+		refresh_tactical_overlays()
+		return true
 
 	var blocked: Dictionary = {}
 	for enemy in enemies:
@@ -169,7 +224,7 @@ func command_protagonist_move(move_delta: Vector2i) -> bool:
 	var prev_protag: Vector2i = grid.protagonist_cell
 	var prev_heroine: Vector2i = grid.heroine_cell
 	var res: Dictionary = companion.resolve_protagonist_step(
-		grid, prev_protag, prev_heroine, move_delta, blocked
+		grid, prev_protag, prev_heroine, move_delta, blocked, is_heroine_pinned
 	)
 	if not bool(res["moved"]):
 		return false
@@ -178,26 +233,45 @@ func command_protagonist_move(move_delta: Vector2i) -> bool:
 	grid.protagonist_facing = Vector2(move_delta)
 	grid.protagonist_subtile_offset = Vector2.ZERO
 	if res["heroine_cell"] != prev_heroine:
-		grid.heroine_facing = Vector2( (res["heroine_cell"] as Vector2i) - prev_heroine ).normalized()
+		grid.heroine_facing = Vector2((res["heroine_cell"] as Vector2i) - prev_heroine).normalized()
+		companion.heroine_watch_facing = grid.heroine_facing
 	grid.heroine_cell = res["heroine_cell"]
 	grid.heroine_subtile_offset = Vector2.ZERO
 
-	# Check contaminated water hazard on protagonist step
+	_heroine_stepped_with_protagonist_this_turn = bool(res.get("heroine_stepped_with_player", false))
+
 	if gs != null and grid.get_tile_type(grid.protagonist_cell) == TacticalGrid.TileType.CONTAMINATED_WATER:
 		if gs.crystal_charge > 0.0:
 			gs.crystal_is_contaminated = true
 			gs.crystal_state_changed.emit(gs.crystal_charge, gs.crystal_is_contaminated)
 
-	if tm != null:
-		# Moving while heroine is in OBSERVATION_LOOP exits observation so player can rescue her
-		tm.request_player_step(true)
+	# Crouching scales the tick count per step by x2 (`200 Energy / 100 = 2 ticks` per 1-tile crouched step),
+	# so the crouched player moves at 0.5 tiles/tick relative to patrolling enemies!
+	var ticks_for_step: int = 1
+	if gs != null and gs.is_crouching:
+		ticks_for_step = maxi(
+			1,
+			int(roundf(float(gs.balance.protagonist_crouch_energy_cost) / float(maxi(1, gs.balance.base_tick_energy_threshold))))
+		)
 
+	if tm != null:
+		# Note: Walking while the heroine is pinned does NOT cancel the pin (`interrupt = false`),
+		# nor does it skip observation stages in 2 steps — instead it advances combat ticks (`+15.0` pin instability/tick)!
+		if tm.current_mode == TickManagerBus.TickMode.OBSERVATION_LOOP:
+			tm.advance_ticks_while_pinned(ticks_for_step)
+		else:
+			tm.request_player_step(false, ticks_for_step)
+
+	_heroine_stepped_with_protagonist_this_turn = false
 	refresh_tactical_overlays()
 	return true
 
 
-## Toggles `[Hold Her Close / Suppress Aura]` (`[E]`) with a 0.2s `12px` sub-tile embrace offset tween.
 func toggle_hold_close(enabled: bool) -> bool:
+	var tm: TickManagerBus = _tm()
+	if tm != null and tm.is_heroine_pinned:
+		return false
+
 	var offset: Vector2 = companion.set_hold_close(
 		enabled, grid, grid.protagonist_cell, grid.heroine_cell
 	)
@@ -216,8 +290,11 @@ func toggle_hold_close(enabled: bool) -> bool:
 	return active
 
 
-## Executes `[F]` 6-tile Illuminated Dash-Assassination on the best valid target in range.
 func try_dash_assassinate_visible_target() -> bool:
+	var tm: TickManagerBus = _tm()
+	if tm != null and tm.is_heroine_pinned:
+		return false
+
 	var target_enemy: PatrolEnemy = _find_dash_target_enemy()
 	if target_enemy == null:
 		return false
@@ -227,7 +304,8 @@ func try_dash_assassinate_visible_target() -> bool:
 		grid.heroine_cell,
 		target_enemy.cell,
 		target_enemy.is_alerted(),
-		not target_enemy.is_active()
+		not target_enemy.is_active(),
+		tm != null and tm.is_heroine_pinned
 	)
 	if not ok:
 		return false
@@ -235,52 +313,128 @@ func try_dash_assassinate_visible_target() -> bool:
 	var dir := Vector2(target_enemy.cell - grid.heroine_cell)
 	if dir.length_squared() > 0.01:
 		grid.heroine_facing = dir.normalized()
+		companion.heroine_watch_facing = grid.heroine_facing
 	grid.heroine_cell = target_enemy.cell
 	target_enemy.incapacitate()
 
-	var tm: TickManagerBus = _tm()
+	# Prevent the heroine from immediately walking away on the exact same tick as her Dash-Assassination
+	_heroine_stepped_with_protagonist_this_turn = true
 	if tm != null:
-		tm.request_player_step(true)
+		tm.request_player_step(false, 1)
+	_heroine_stepped_with_protagonist_this_turn = false
 
 	refresh_tactical_overlays()
 	return true
 
 
 func _find_dash_target_enemy() -> PatrolEnemy:
+	var tm: TickManagerBus = _tm()
+	var is_pinned: bool = tm != null and tm.is_heroine_pinned
 	for enemy in enemies:
 		if companion.can_execute_dash_strike(
 			grid,
 			grid.heroine_cell,
 			enemy.cell,
 			enemy.is_alerted(),
-			not enemy.is_active()
+			not enemy.is_active(),
+			is_pinned
 		):
 			return enemy
 	return null
 
 
 # ==============================================================================
-# Combat Tick & AI Resolution (`PATROL` -> `SCENT_DRIFT` -> `SUSPICIOUS` -> `ALERT` -> `PINNING`)
+# Combat Tick & AI Resolution
 # ==============================================================================
+
+func _on_combat_tick_started(_tick_index: int) -> void:
+	_heroine_steps_this_tick = 0
+
+
+func _get_all_enemy_vision_cells() -> Dictionary:
+	var danger_cells: Dictionary = grid.watched_enemy_cells.duplicate() if grid != null else {}
+	if grid == null:
+		return danger_cells
+	var gs: GameStateBus = _gs()
+	var e_range: float = gs.balance.enemy_vision_tiles if gs != null else 5.0
+	var cone_deg: float = gs.balance.vision_cone_angle_deg if gs != null else 145.0
+	for enemy in enemies:
+		if not enemy.is_active():
+			continue
+		if enemy.state == PatrolEnemy.State.PINNING_HEROINE or enemy.state == PatrolEnemy.State.PINNING_PROTAGONIST:
+			continue
+		var cells: Array[Vector2i] = grid.compute_cone_cells(enemy.cell, enemy.facing, e_range, cone_deg, false)
+		for c in cells:
+			danger_cells[c] = true
+	return danger_cells
+
 
 func _on_entity_action_ready(actor_id: StringName, _remaining_energy: int) -> void:
 	var gs: GameStateBus = _gs()
 	var tm: TickManagerBus = _tm()
+	var is_heroine_pinned: bool = (tm != null and tm.is_heroine_pinned) or (pinning_enemy_heroine != null and pinning_enemy_heroine.is_active())
 
 	if actor_id == &"heroine":
+		if _heroine_stepped_with_protagonist_this_turn:
+			if tm != null:
+				tm.set_actor_energy(&"heroine", 0)
+			return
+
 		if tm != null and tm.current_mode == TickManagerBus.TickMode.RESCUE_AUTO_TICK:
-			# Charge along shortest AStarGrid2D path to free restrained protagonist!
+			var prev_h: Vector2i = grid.heroine_cell
 			grid.heroine_cell = companion.step_heroine_rescue_toward_protagonist(
 				grid, grid.heroine_cell, grid.protagonist_cell
 			)
+			if grid.heroine_cell != prev_h:
+				grid.heroine_facing = Vector2(grid.heroine_cell - prev_h).normalized()
 			if grid.grid_distance(grid.heroine_cell, grid.protagonist_cell) <= 1.5:
 				if pinning_enemy_protagonist != null:
 					pinning_enemy_protagonist.incapacitate()
 					pinning_enemy_protagonist = null
 				tm.set_protagonist_restrained(false)
+			return
+
+		# When separated in `PASSIVE_FOLLOW` (e.g. after `[F]` Dash-Assassination, after recovering from a pin,
+		# or after switching mode back to `PASSIVE_FOLLOW`), each `80-Energy` action (`1.25 tiles/tick`)
+		# advances the heroine 1 cardinal tile along `AStarGrid2D` toward the protagonist
+		# (with an automatic 2nd-step vision-cone brake so she never stumbles 2 tiles into an enemy cone)!
+		if not is_heroine_pinned and (gs == null or gs.recovery_cooldown <= 0):
+			if gs == null or gs.heroine_stance == GameStateBus.HeroineStance.PASSIVE_FOLLOW:
+				if grid.manhattan_distance(grid.protagonist_cell, grid.heroine_cell) > 1:
+					var blocked: Dictionary = {}
+					for e in enemies:
+						if e.is_active():
+							blocked[e.cell] = true
+					var danger_cones: Dictionary = _get_all_enemy_vision_cells()
+					var prev_cell: Vector2i = grid.heroine_cell
+					var next_cell: Vector2i = companion.step_heroine_follow_ai(
+						grid,
+						prev_cell,
+						grid.protagonist_cell,
+						blocked,
+						is_heroine_pinned,
+						danger_cones,
+						_heroine_steps_this_tick,
+						true
+					)
+					if next_cell != prev_cell:
+						grid.heroine_cell = next_cell
+						grid.heroine_facing = Vector2(next_cell - prev_cell).normalized()
+						companion.heroine_watch_facing = grid.heroine_facing
+						_heroine_steps_this_tick += 1
+						if grid.manhattan_distance(grid.protagonist_cell, grid.heroine_cell) <= 1 and tm != null:
+							tm.set_actor_energy(&"heroine", 0)
+					elif _heroine_steps_this_tick >= 1 and tm != null:
+						# Braked before 2nd step (e.g. at vision cone edge): clear leftover energy
+						tm.set_actor_energy(&"heroine", 0)
+					return
+
+		# When not actively separated & regrouping, keep accumulated energy at 0 so the 1,1,1,2 cadence
+		# always starts predictably from 0 when she becomes separated.
+		if tm != null:
+			tm.set_actor_energy(&"heroine", 0)
 		return
 
-	# Enemy actor step
 	for enemy in enemies:
 		if enemy.enemy_id == actor_id and enemy.is_active():
 			var aura_suppressed: bool = (gs != null and gs.aura_scent_radius <= 0.01)
@@ -295,7 +449,18 @@ func _on_combat_tick_completed(tick_index: int) -> void:
 	var tm: TickManagerBus = _tm()
 	grid.decay_fog_echo_pings()
 
-	# 1. Stage 1 Detection: Mana Scent Ring Pulse every 3 ticks
+	var is_heroine_pinned: bool = (tm != null and tm.is_heroine_pinned) or (pinning_enemy_heroine != null and pinning_enemy_heroine.is_active())
+
+	# Update heroine's periodic Line-of-Sight glance toward the protagonist when operating separately
+	grid.heroine_facing = companion.evaluate_periodic_glance_facing(
+		grid,
+		grid.protagonist_cell,
+		grid.heroine_cell,
+		grid.heroine_facing,
+		tick_index,
+		is_heroine_pinned
+	)
+
 	var pulse_interval: int = gs.balance.aura_pulse_interval_ticks if gs != null else 3
 	if pulse_interval > 0 and (tick_index % pulse_interval == 0):
 		var radius: float = gs.aura_scent_radius if gs != null else 3.5
@@ -303,7 +468,6 @@ func _on_combat_tick_completed(tick_index: int) -> void:
 			if enemy.receive_mana_scent_pulse(grid, grid.heroine_cell, radius) and tm != null and gs != null:
 				tm.set_actor_energy_cost(enemy.enemy_id, enemy.get_action_energy_cost(gs.balance))
 
-	# 2. Stage 2 Detection: 145° Vision Cones (`?` 1-tick freeze -> `!` Alert Broadcast across 8 tiles)
 	var is_crouching: bool = gs.is_crouching if gs != null else false
 	var v_range: float = gs.balance.enemy_vision_tiles if gs != null else 5.0
 	var v_angle: float = gs.balance.vision_cone_angle_deg if gs != null else 145.0
@@ -319,7 +483,6 @@ func _on_combat_tick_completed(tick_index: int) -> void:
 		if tm != null and gs != null:
 			tm.set_actor_energy_cost(enemy.enemy_id, enemy.get_action_energy_cost(gs.balance))
 
-	# 3. Check adjacent pins or melee self-defense
 	for enemy in enemies:
 		if enemy.is_active():
 			_check_enemy_pin_or_melee(enemy)
@@ -344,50 +507,44 @@ func _broadcast_enemy_alert(source_enemy: PatrolEnemy, target_cell: Vector2i, ra
 func _check_enemy_pin_or_melee(enemy: PatrolEnemy) -> void:
 	if not enemy.is_active():
 		return
+	if enemy.state != PatrolEnemy.State.ALERT:
+		# Only fully ALERT (!) enemies can initiate a pin during normal tick resolution
+		# (unalerted PATROL, SCENT_DRIFT, and 1-tick `?` SUSPICIOUS enemies must never insta-pin).
+		return
+
 	var gs: GameStateBus = _gs()
 	var tm: TickManagerBus = _tm()
 
-	var melee_range: float = gs.balance.companion_melee_defense_tiles if gs != null else 1.5
-
-	# Check contact with heroine
-	if grid.grid_distance(enemy.cell, grid.heroine_cell) <= melee_range + 0.01:
-		if enemy.state != PatrolEnemy.State.PINNING_HEROINE:
-			# If heroine is depleted (`TIER_0_DEPLETED` / `recovery_cooldown > 0`) or enemy is ALERT,
-			# enemy pins the heroine and initiates hands-free `OBSERVATION_LOOP`!
+	# Pin triggers when an ALERT enemy steps onto or cardinal-adjacent (`manhattan_distance <= 1`) to the heroine.
+	# Standard patrol enemies target and pin ONLY the heroine (never triggering `RESCUE_AUTO_TICK` on the protagonist).
+	if grid.manhattan_distance(enemy.cell, grid.heroine_cell) <= 1:
+		if pinning_enemy_heroine == null or not pinning_enemy_heroine.is_active():
 			enemy.state = PatrolEnemy.State.PINNING_HEROINE
 			enemy.cell = grid.heroine_cell
 			pinning_enemy_heroine = enemy
-			if tm != null:
+			if gs != null:
+				gs.is_holding_close = false
+				gs._recalculate_invariant_and_telemetry()
+			if tm != null and not tm.is_heroine_pinned:
 				tm.start_observation_loop(3)
-		return
-
-	# Check contact with protagonist
-	if grid.grid_distance(enemy.cell, grid.protagonist_cell) <= 1.05:
-		if enemy.state != PatrolEnemy.State.PINNING_PROTAGONIST:
-			enemy.state = PatrolEnemy.State.PINNING_PROTAGONIST
-			enemy.cell = grid.protagonist_cell
-			pinning_enemy_protagonist = enemy
-			if tm != null:
-				tm.set_protagonist_restrained(true)
 
 
-## Zero Knockback at Peak Rule:
-## Incapacitates ONLY the 1 enemy currently pinning the heroine (`pinning_enemy_heroine`),
-## leaving any 2nd adjacent enemy untouched so it can immediately initiate a follow-up encounter
-## during `recovery_cooldown`!
 func _on_peak_triggered(_is_muffled_hold: bool, _bloom_radius_tiles: float) -> void:
 	if pinning_enemy_heroine != null and pinning_enemy_heroine.is_active():
 		pinning_enemy_heroine.incapacitate()
 		pinning_enemy_heroine = null
+	var tm: TickManagerBus = _tm()
+	if tm != null and tm.is_heroine_pinned:
+		tm.exit_observation_loop(true)
 	refresh_tactical_overlays()
 
 
 func _on_observation_encounter_finished(_resolved_via_peak: bool) -> void:
-	if pinning_enemy_heroine != null and not pinning_enemy_heroine.is_active():
+	if pinning_enemy_heroine != null:
+		if pinning_enemy_heroine.is_active() and pinning_enemy_heroine.state == PatrolEnemy.State.PINNING_HEROINE:
+			pinning_enemy_heroine.state = PatrolEnemy.State.ALERT
 		pinning_enemy_heroine = null
 
-	# If a 2nd active enemy is already adjacent while heroine is in `recovery_cooldown`,
-	# it immediately chains a follow-up encounter (Zero Knockback rule)!
 	var gs: GameStateBus = _gs()
 	var tm: TickManagerBus = _tm()
 	if gs != null and gs.recovery_cooldown > 0:
@@ -403,7 +560,7 @@ func _on_observation_encounter_finished(_resolved_via_peak: bool) -> void:
 
 
 # ==============================================================================
-# Tactical Overlay Synchronization & Entity Graybox Token Rendering
+# Tactical Overlay Synchronization & Unified Y-Sorted 3/4 Prop + Pawn Renderer
 # ==============================================================================
 
 func refresh_tactical_overlays() -> void:
@@ -419,31 +576,76 @@ func refresh_tactical_overlays() -> void:
 	)
 	var e_range: float = gs.balance.enemy_vision_tiles if gs != null else 5.0
 
-	# 1. Compute friendly player vision cells
+	# 1. Protagonist 145° Vision Cone
 	grid.player_lit_cells.clear()
 	var p_cells: Array[Vector2i] = grid.compute_cone_cells(
 		grid.protagonist_cell, grid.protagonist_facing, p_range, cone_deg, is_crouching
 	)
 	for c in p_cells:
 		grid.player_lit_cells[c] = true
+	grid.player_vision_poly = grid.compute_smooth_vision_fan_polygon(
+		grid.protagonist_cell, grid.protagonist_facing, p_range, cone_deg, is_crouching
+	)
 
-	# 2. Compute enemy Red watched borders & 3-tick Camera Patrol Intention Arrows
-	# Strict Unlit Fog vs. Camera Patrol-Arrow Foresight (Section 5.2):
-	# Enemy cones are only visible if the enemy is inside player sight OR inside a Camera cone,
-	# and 3-tick patrol intention arrows are revealed whenever the enemy is inside Camera coverage!
+	# 2. Heroine 145° Vision Cone (shown when operating separately or separated > 1.5 tiles)
+	grid.heroine_lit_cells.clear()
+	var h_cells: Array[Vector2i] = grid.compute_cone_cells(
+		grid.heroine_cell, grid.heroine_facing, p_range, cone_deg, is_crouching
+	)
+	for hc in h_cells:
+		grid.heroine_lit_cells[hc] = true
+	grid.heroine_vision_poly = grid.compute_smooth_vision_fan_polygon(
+		grid.heroine_cell, grid.heroine_facing, p_range, cone_deg, is_crouching
+	)
+	grid.show_heroine_vision_cone = (
+		(gs != null and gs.heroine_stance != GameStateBus.HeroineStance.PASSIVE_FOLLOW)
+		or grid.grid_distance(grid.protagonist_cell, grid.heroine_cell) > 1.5
+	)
+
+	# 3. Discrete Tiles Affected by Heroine's Mana Scent Ring (`aura_scent_radius`)
+	grid.aura_affected_cells.clear()
+	var aura_r: float = gs.aura_scent_radius if gs != null else 3.5
+	if aura_r > 0.05:
+		var r_ceil: int = int(ceilf(aura_r))
+		for dy in range(-r_ceil, r_ceil + 1):
+			for dx in range(-r_ceil, r_ceil + 1):
+				var ac: Vector2i = grid.heroine_cell + Vector2i(dx, dy)
+				if grid.is_in_bounds(ac) and grid.is_walkable(ac):
+					if grid.grid_distance(ac, grid.heroine_cell) <= aura_r + 0.01:
+						grid.aura_affected_cells[ac] = true
+
+	# 4. Enemy Vision Cones & Camera Patrol Arrows
 	grid.watched_enemy_cells.clear()
 	grid.intent_arrows.clear()
+	grid.active_enemy_cones.clear()
 	for enemy in enemies:
 		if not enemy.is_active():
 			continue
 		var in_cam: bool = grid.is_cell_camera_lit(enemy.cell)
-		var in_player_sight: bool = grid.player_lit_cells.has(enemy.cell)
-		if in_cam or in_player_sight:
-			var e_cone: Array[Vector2i] = grid.compute_cone_cells(
-				enemy.cell, enemy.facing, e_range, cone_deg, false
-			)
-			for ec in e_cone:
-				grid.watched_enemy_cells[ec] = true
+		var in_friendly_sight: bool = grid.player_lit_cells.has(enemy.cell) or grid.heroine_lit_cells.has(enemy.cell)
+		if in_cam or in_friendly_sight:
+			if enemy.state != PatrolEnemy.State.PINNING_HEROINE and enemy.state != PatrolEnemy.State.PINNING_PROTAGONIST:
+				var e_cone: Array[Vector2i] = grid.compute_cone_cells(
+					enemy.cell, enemy.facing, e_range, cone_deg, false
+				)
+				for ec in e_cone:
+					grid.watched_enemy_cells[ec] = true
+
+				var fan_col := Color("#FF2A3C")
+				if enemy.state == PatrolEnemy.State.SUSPICIOUS:
+					fan_col = Color("#FFD166")
+				elif enemy.state == PatrolEnemy.State.SCENT_DRIFT:
+					fan_col = Color("#D500F9")
+
+				var e_poly: PackedVector2Array = grid.compute_smooth_vision_fan_polygon(
+					enemy.cell, enemy.facing, e_range, cone_deg, false
+				)
+				grid.active_enemy_cones.append({
+					"origin": grid.cell_to_world_center(enemy.cell),
+					"poly": e_poly,
+					"color": fan_col,
+				})
+
 		if in_cam:
 			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(grid, 3)
 			if preview.size() >= 2:
@@ -452,19 +654,50 @@ func refresh_tactical_overlays() -> void:
 					"color": Color("#FF9E00"),
 				})
 
-	# 3. Update Dash target reticle (`[F]`)
 	var dash_enemy: PatrolEnemy = _find_dash_target_enemy()
 	grid.dash_target_cell = dash_enemy.cell if dash_enemy != null else Vector2i(-1, -1)
 
-	# 4. Update 45% Pillar Opacity Fading when units or Red borders are behind a pillar
-	var occupied: Array[Vector2i] = [grid.protagonist_cell, grid.heroine_cell]
+	# 5. Heroine Next-Turn Step Preview (1 Tile vs. 2 Tiles Floor Intent Path)
+	var tm: TickManagerBus = _tm()
+	var is_heroine_pinned: bool = (tm != null and tm.is_heroine_pinned) or (pinning_enemy_heroine != null and pinning_enemy_heroine.is_active())
+	var blocked_for_preview: Dictionary = {}
 	for enemy in enemies:
 		if enemy.is_active():
+			blocked_for_preview[enemy.cell] = true
+	var actions_next: int = tm.get_actor_actions_next_tick(&"heroine") if tm != null else 1
+	grid.heroine_intent_cells = companion.get_heroine_next_turn_preview_cells(
+		grid,
+		grid.heroine_cell,
+		grid.protagonist_cell,
+		blocked_for_preview,
+		_get_all_enemy_vision_cells(),
+		actions_next,
+		is_heroine_pinned
+	)
+
+	var occupied: Array[Vector2i] = [grid.protagonist_cell, grid.heroine_cell]
+	for enemy in enemies:
+		if enemy.is_active() and is_enemy_visible_to_player(enemy):
 			occupied.append(enemy.cell)
 	grid.update_pillar_occlusion(occupied)
 
 	grid.queue_redraw()
 	queue_redraw()
+
+
+## Returns true ONLY if `enemy` is currently illuminated by the protagonist's vision cone,
+## the heroine's vision cone, a camera light, or is actively pinning the heroine/protagonist.
+## Enemies in unlit Fog of War are completely hidden (only their purple `~` scent echo pings are shown).
+func is_enemy_visible_to_player(enemy: PatrolEnemy) -> bool:
+	if grid == null or enemy == null:
+		return false
+	if enemy.state == PatrolEnemy.State.PINNING_HEROINE or enemy.state == PatrolEnemy.State.PINNING_PROTAGONIST:
+		return true
+	return (
+		grid.player_lit_cells.has(enemy.cell)
+		or grid.heroine_lit_cells.has(enemy.cell)
+		or grid.camera_lit_cells.has(enemy.cell)
+	)
 
 
 func _draw() -> void:
@@ -474,48 +707,91 @@ func _draw() -> void:
 	var gs: GameStateBus = _gs()
 	var tm: TickManagerBus = _tm()
 	var is_crouching: bool = gs.is_crouching if gs != null else false
+	var is_heroine_pinned: bool = (tm != null and tm.is_heroine_pinned) or (pinning_enemy_heroine != null and pinning_enemy_heroine.is_active())
 
-	# Draw entities in screen space matching `grid.scale` and `grid.position`
 	var g_scale: Vector2 = grid.scale
 	var g_pos: Vector2 = grid.position
 
-	# 1. Draw Enemies (if visible in player sight, camera sight, or debug mode)
+	# ==========================================================================
+	# Unified Y-Sort List:
+	# Sorts ALL Tall Pillars/Cabinets (`TileType.PILLAR`), Waist-High Lockers/Desks (`TileType.LOW_COVER`),
+	# and Characters (`Protagonist`, `Heroine`, `Enemies`) by their bottom baseline Y coordinate!
+	# ==========================================================================
+	var draw_list: Array[Dictionary] = []
+
+	for y in range(grid.grid_height):
+		for x in range(grid.grid_width):
+			var c := Vector2i(x, y)
+			var t: TacticalGrid.TileType = grid.get_tile_type(c)
+			if t == TacticalGrid.TileType.PILLAR or t == TacticalGrid.TileType.LOW_COVER:
+				var cell_bottom_y: float = g_pos.y + float((y + 1) * grid.tile_size) * g_scale.y
+				draw_list.append({
+					"y": cell_bottom_y,
+					"kind": "prop",
+					"cell": c,
+					"tile_type": t,
+					"variant": grid.get_tile_variant(c),
+				})
+
 	for enemy in enemies:
+		if not is_enemy_visible_to_player(enemy):
+			continue
 		var e_world: Vector2 = g_pos + grid.cell_to_world_center(enemy.cell) * g_scale
-		var e_col := Color("#FF2A3C") if enemy.is_active() else Color(0.45, 0.45, 0.5, 0.5)
-		if enemy.state == PatrolEnemy.State.SCENT_DRIFT:
-			e_col = Color("#D500F9")
-		elif enemy.state == PatrolEnemy.State.SUSPICIOUS:
-			e_col = Color("#FFD166")
-		draw_rect(Rect2(e_world - Vector2(18, 18), Vector2(36, 36)), e_col, true)
-		draw_line(e_world, e_world + enemy.facing * 22.0, Color.WHITE, 2.5)
-		var badge: String = enemy.get_status_badge()
-		if font != null and not badge.is_empty():
-			draw_string(font, e_world + Vector2(-8, -22), badge, HORIZONTAL_ALIGNMENT_CENTER, -1, 16, Color.WHITE)
+		# Offset enemy slightly when grappling/pinning the heroine so both pawns are clearly visible
+		if enemy.state == PatrolEnemy.State.PINNING_HEROINE:
+			e_world += Vector2(12.0, -4.0)
+		draw_list.append({
+			"y": e_world.y + 14.5,
+			"kind": "enemy",
+			"pos": e_world,
+			"enemy": enemy,
+		})
 
-	# 2. Draw Heroine Token (Cyan/Magenta tier-colored circle + Outfit Tier label)
 	var h_world: Vector2 = g_pos + (grid.cell_to_world_center(grid.heroine_cell) + grid.heroine_subtile_offset) * g_scale
-	var h_col := Color("#00E5FF") if (gs == null or gs.recovery_cooldown <= 0) else Color("#D500F9")
-	draw_circle(h_world, 16.0 if not is_crouching else 13.0, h_col)
-	draw_line(h_world, h_world + grid.heroine_facing * 20.0, Color.WHITE, 2.0)
-	if font != null and gs != null:
-		var tier_label: String = "T%d" % int(gs.outfit_integrity_tier)
-		draw_string(font, h_world + Vector2(-10, 5), tier_label, HORIZONTAL_ALIGNMENT_CENTER, -1, 13, Color("#161822"))
+	if is_heroine_pinned:
+		h_world += Vector2(-8.0, 2.0)
+	draw_list.append({
+		"y": h_world.y + 14.0,
+		"kind": "heroine",
+		"pos": h_world,
+	})
 
-	# 3. Draw Protagonist Token (Blue/Teal square + Blue `[Hidden]` shield when crouching behind Low_Cover)
 	var p_world: Vector2 = g_pos + (grid.cell_to_world_center(grid.protagonist_cell) + grid.protagonist_subtile_offset) * g_scale
-	var p_size: float = 30.0 if not is_crouching else 24.0
-	draw_rect(Rect2(p_world - Vector2(p_size * 0.5, p_size * 0.5), Vector2(p_size, p_size)), Color("#4EA8DE"), true)
-	draw_line(p_world, p_world + grid.protagonist_facing * 20.0, Color.WHITE, 2.0)
-	if is_crouching and grid.is_adjacent_to_low_cover(grid.protagonist_cell) and font != null:
-		draw_string(font, p_world + Vector2(-22, -20), "[Hidden]", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#00E5FF"))
+	draw_list.append({
+		"y": p_world.y + 14.0,
+		"kind": "protagonist",
+		"pos": p_world,
+	})
 
-	# 4. Draw Right 30% Placeholder Dock Frame (`x = 1344..1920`) & F1 Developer Telemetry Overlay
+	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
+
+	for item in draw_list:
+		var kind: String = item["kind"]
+		match kind:
+			"prop":
+				_draw_y_sorted_3_4_prop(
+					item["cell"] as Vector2i,
+					item["tile_type"] as TacticalGrid.TileType,
+					int(item["variant"]),
+					g_pos,
+					g_scale
+				)
+			"enemy":
+				_draw_3_4_enemy_pawn(item["pos"] as Vector2, item["enemy"] as PatrolEnemy, font)
+			"heroine":
+				_draw_3_4_heroine_pawn(item["pos"] as Vector2, is_crouching, is_heroine_pinned, gs, tm, font)
+			"protagonist":
+				_draw_3_4_protagonist_pawn(item["pos"] as Vector2, is_crouching, font)
+
+	# Draw Right 30% Placeholder Dock Frame (`x = 1344..1920`) & F1 Developer Telemetry Overlay
 	var dock_rect := Rect2(1344.0, 0.0, 576.0, 1080.0)
 	draw_rect(dock_rect, Color("#181824"), true)
 	draw_rect(dock_rect.grow(-2.0), Color("#4A4E69"), false, 2.0)
 
 	if show_debug_telemetry and font != null and gs != null and tm != null:
+		var heroine_sees_player: bool = companion.can_heroine_see_protagonist(
+			grid, grid.protagonist_cell, grid.heroine_cell, grid.heroine_facing
+		)
 		var lines: Array[String] = [
 			"=== KLEI STEALTH SANDBOX (F1 TELEMETRY) ===",
 			"Tick: %d | Mode: %s" % [tm.combat_tick_count, TickManagerBus.TickMode.keys()[tm.current_mode]],
@@ -525,13 +801,205 @@ func _draw() -> void:
 				GameStateBus.OutfitIntegrityTier.keys()[gs.outfit_integrity_tier]
 			],
 			"Aura Scent Radius: %.2f tiles | Recovery CD: %d" % [gs.aura_scent_radius, gs.recovery_cooldown],
-			"Crouching [Ctrl/C]: %s | Hold Close [E]: %s" % [str(gs.is_crouching), str(gs.is_holding_close)],
-			"Heroine Dash CD [F]: %d ticks | Crystal Flicker: %.1f Hz" % [gs.heroine_dash_cd, gs.get_crystal_flicker_hz()],
+			"Crouching [Ctrl/C]: %s (2 ticks/step) | Hold Close [E]: %s" % [str(gs.is_crouching), str(gs.is_holding_close)],
+			"Heroine Stance [Q]: %s | Sees Player: %s" % [
+				GameStateBus.HeroineStance.keys()[gs.heroine_stance],
+				str(heroine_sees_player)
+			],
+			"Heroine Pinned: %s (Stage %d/%d) | Dash CD [F]: %d" % [
+				str(is_heroine_pinned),
+				tm.observation_stage,
+				tm.observation_max_stage,
+				gs.heroine_dash_cd
+			],
 			"Protagonist: %s | Heroine: %s" % [str(grid.protagonist_cell), str(grid.heroine_cell)],
-			"Controls: [WASD] Move | [Space] Wait/Next | [C] Crouch | [E] Hold Close | [F] Dash-Strike",
+			"Controls: [WASD] Move | [Space] Wait | [C] Crouch | [Q] Mode | [E] Hold | [F] Dash",
 		]
 		var y_off: float = 40.0
 		for line in lines:
-			draw_string(font, Vector2(1368.0, y_off), line, HORIZONTAL_ALIGNMENT_LEFT, 530, 15, Color("#F2E9E4"))
+			draw_string(font, Vector2(1368.0, y_off), line, HORIZONTAL_ALIGNMENT_LEFT, 530, 14, Color("#F2E9E4"))
 			y_off += 28.0
 
+
+## Renders a Y-Sorted 3/4 Tall Pillar / Rusted Tall Cabinet (`TileType.PILLAR`, 2 tiles high overhanging North)
+## or a Waist-High Locker / Filing Drawer / Desk (`TileType.LOW_COVER`) from `Office_Furniture_32x32_Shadow.png`.
+func _draw_y_sorted_3_4_prop(
+	cell: Vector2i,
+	tile_type: TacticalGrid.TileType,
+	variant: int,
+	g_pos: Vector2,
+	g_scale: Vector2
+) -> void:
+	if TEX_FURNITURE == null:
+		return
+
+	var is_lit: bool = grid.player_lit_cells.has(cell) or grid.heroine_lit_cells.has(cell) or grid.camera_lit_cells.has(cell)
+	var base_tint := Color(0.75, 0.80, 0.92, 1.0) if is_lit else Color(0.46, 0.50, 0.64, 1.0)
+
+	var tile_w: float = float(grid.tile_size) * g_scale.x # 64px on screen
+	var tile_h: float = float(grid.tile_size) * g_scale.y # 64px on screen
+	var screen_tile_pos := Vector2(
+		g_pos.x + float(cell.x * grid.tile_size) * g_scale.x,
+		g_pos.y + float(cell.y * grid.tile_size) * g_scale.y
+	)
+
+	if tile_type == TacticalGrid.TileType.PILLAR:
+		var alpha: float = 0.45 if grid.faded_pillar_cells.has(cell) else 1.0
+		var mod := Color(base_tint.r, base_tint.g, base_tint.b, alpha)
+
+		var src_regions: Array[Rect2] = [
+			Rect2(15 * 32, 4 * 32, 32, 64), # Tall rusted 3-drawer filing cabinet
+			Rect2(8 * 32, 0 * 32, 32, 96),  # Tall rusted metal locker (single column)
+			Rect2(15 * 32, 6 * 32, 32, 64), # Tall oxidized green filing cabinet
+			Rect2(6 * 32, 1 * 32, 32, 64),  # Heavy steel monolith pillar / back cabinet
+		]
+		var src_rect: Rect2 = src_regions[variant % src_regions.size()]
+		var dst_rect := Rect2(
+			screen_tile_pos.x,
+			screen_tile_pos.y - tile_h * 0.65,
+			tile_w,
+			tile_h * 1.65
+		)
+		draw_texture_rect_region(TEX_FURNITURE, dst_rect, src_rect, mod)
+		draw_rect(
+			Rect2(screen_tile_pos.x + 2, screen_tile_pos.y + 2, tile_w - 4, tile_h - 4),
+			Color(0.55, 0.62, 0.80, 0.25 * alpha),
+			false,
+			1.5
+		)
+
+	elif tile_type == TacticalGrid.TileType.LOW_COVER:
+		var low_regions: Array[Rect2] = [
+			Rect2(10 * 32, 4 * 32, 32, 64), # Waist-high grey 2-drawer filing locker
+			Rect2(11 * 32, 4 * 32, 32, 64), # Waist-high rusted 2-drawer locker
+			Rect2(0 * 32, 3 * 32, 64, 64),  # Green grungy waist-high chest (cropped to 1 tile)
+			Rect2(10 * 32, 14 * 32, 32, 64), # Heavy low floor safe / locker
+		]
+		var src_low: Rect2 = low_regions[variant % low_regions.size()]
+		if variant % low_regions.size() == 2:
+			src_low = Rect2(0 * 32, 3 * 32, 32, 64)
+
+		var dst_low := Rect2(
+			screen_tile_pos.x,
+			screen_tile_pos.y - tile_h * 0.30,
+			tile_w,
+			tile_h * 1.30
+		)
+		draw_texture_rect_region(TEX_FURNITURE, dst_low, src_low, base_tint)
+		draw_rect(
+			Rect2(screen_tile_pos.x + 3, screen_tile_pos.y + 3, tile_w - 6, tile_h - 6),
+			Color(0.35, 0.78, 0.95, 0.32),
+			false,
+			1.5
+		)
+
+
+## Renders an Orthogonal 3/4 Top-Down Enemy Pawn (`32x48px` standing silhouette scaled 2x):
+func _draw_3_4_enemy_pawn(foot_center: Vector2, enemy: PatrolEnemy, font: Font) -> void:
+	draw_Set_ellipse(foot_center + Vector2(0, 10), Vector2(20, 8), Color(0, 0, 0, 0.55))
+
+	var body_col := Color("#FF2A3C") if enemy.is_active() else Color(0.42, 0.44, 0.50, 0.55)
+	if enemy.state == PatrolEnemy.State.SCENT_DRIFT:
+		body_col = Color("#D500F9")
+	elif enemy.state == PatrolEnemy.State.SUSPICIOUS:
+		body_col = Color("#FFD166")
+
+	var height_px: float = 52.0 if enemy.is_active() else 22.0
+	var body_rect := Rect2(foot_center.x - 15.0, foot_center.y + 10.0 - height_px, 30.0, height_px - 12.0)
+	var head_center := Vector2(foot_center.x, body_rect.position.y - 6.0)
+
+	draw_rect(Rect2(foot_center.x - 10.0, foot_center.y - 4.0, 8.0, 14.0), Color("#14161F"), true)
+	draw_rect(Rect2(foot_center.x + 2.0, foot_center.y - 4.0, 8.0, 14.0), Color("#14161F"), true)
+	draw_rect(body_rect, body_col.darkened(0.30), true)
+	draw_rect(body_rect, body_col.lightened(0.20), false, 2.0)
+	draw_circle(head_center, 11.0, body_col)
+	draw_line(head_center, head_center + enemy.facing * 18.0, Color.WHITE, 2.5)
+
+	var badge: String = enemy.get_status_badge()
+	if font != null and not badge.is_empty():
+		var badge_pos := head_center + Vector2(-10, -18)
+		draw_rect(Rect2(badge_pos + Vector2(-4, -14), Vector2(32, 18)), Color(0.06, 0.07, 0.11, 0.88), true)
+		draw_string(font, badge_pos, badge, HORIZONTAL_ALIGNMENT_CENTER, 26, 13, body_col.lightened(0.35))
+
+
+## Renders an Orthogonal 3/4 Top-Down Heroine Pawn (`32x48px` standing / `32x32px` crouching):
+func _draw_3_4_heroine_pawn(
+	foot_center: Vector2,
+	is_crouching: bool,
+	is_pinned: bool,
+	gs: GameStateBus,
+	tm: TickManagerBus,
+	font: Font
+) -> void:
+	draw_Set_ellipse(foot_center + Vector2(0, 10), Vector2(18, 7), Color(0, 0, 0, 0.50))
+
+	var is_depleted: bool = (gs != null and gs.recovery_cooldown > 0)
+	var base_col := Color("#00E5FF") if not (is_depleted or is_pinned) else Color("#F72585")
+	var torso_h: float = 24.0 if (is_crouching or is_pinned or is_depleted) else 36.0
+	var torso_rect := Rect2(foot_center.x - 12.0, foot_center.y + 6.0 - torso_h, 24.0, torso_h - 6.0)
+	var head_center := Vector2(foot_center.x, torso_rect.position.y - 7.0)
+
+	if not is_crouching and not is_pinned and not is_depleted:
+		draw_rect(Rect2(foot_center.x - 8.0, foot_center.y - 4.0, 6.0, 12.0), Color("#1A1E2E"), true)
+		draw_rect(Rect2(foot_center.x + 2.0, foot_center.y - 4.0, 6.0, 12.0), Color("#1A1E2E"), true)
+	draw_rect(torso_rect, base_col.darkened(0.22), true)
+	draw_rect(torso_rect, Color.WHITE, false, 1.8)
+	draw_circle(head_center, 10.0, base_col.lightened(0.18))
+	draw_line(head_center, head_center + grid.heroine_facing * 16.0, Color.WHITE, 2.0)
+
+	if font != null and gs != null:
+		var tier_label: String = "T%d" % int(gs.outfit_integrity_tier)
+		draw_string(font, Vector2(torso_rect.position.x + 3, torso_rect.position.y + 15), tier_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#0E1017"))
+
+		if is_pinned and tm != null:
+			var pin_tag := "PINNED [%d/%d]" % [tm.observation_stage, tm.observation_max_stage]
+			var tag_pos := head_center + Vector2(-42, -22)
+			draw_rect(Rect2(tag_pos + Vector2(-4, -13), Vector2(96, 17)), Color(0.28, 0.02, 0.12, 0.92), true)
+			draw_string(font, tag_pos, pin_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#FF8FA3"))
+		elif companion.is_glancing_at_protagonist:
+			var glance_pos := head_center + Vector2(-34, -20)
+			draw_rect(Rect2(glance_pos + Vector2(-4, -12), Vector2(78, 16)), Color(0.08, 0.16, 0.24, 0.90), true)
+			draw_string(font, glance_pos, "[LOOKING - Q]", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#FF99C8"))
+		elif gs.heroine_stance == GameStateBus.HeroineStance.HOLD_COVER:
+			var hold_pos := head_center + Vector2(-24, -20)
+			draw_rect(Rect2(hold_pos + Vector2(-4, -12), Vector2(54, 16)), Color(0.08, 0.12, 0.20, 0.88), true)
+			draw_string(font, hold_pos, "[HOLD]", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#A8DADC"))
+		elif grid.heroine_intent_cells.size() >= 2:
+			var steps_queued: int = grid.heroine_intent_cells.size() - 1
+			var step_tag: String = "[NEXT: %d %s]" % [steps_queued, "TILE" if steps_queued == 1 else "TILES >>"]
+			var step_pos := head_center + Vector2(-42, -20)
+			var badge_col := Color("#00E5FF") if steps_queued == 1 else Color("#72EFDD")
+			draw_rect(Rect2(step_pos + Vector2(-4, -12), Vector2(96, 16)), Color(0.05, 0.14, 0.20, 0.90), true)
+			draw_string(font, step_pos, step_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, badge_col)
+
+
+## Renders an Orthogonal 3/4 Top-Down Protagonist Pawn (`32x48px` standing / `32x32px` crouching)
+func _draw_3_4_protagonist_pawn(foot_center: Vector2, is_crouching: bool, font: Font) -> void:
+	draw_Set_ellipse(foot_center + Vector2(0, 10), Vector2(19, 8), Color(0, 0, 0, 0.50))
+
+	var base_col := Color("#4EA8DE")
+	var torso_h: float = 25.0 if is_crouching else 38.0
+	var torso_rect := Rect2(foot_center.x - 13.0, foot_center.y + 6.0 - torso_h, 26.0, torso_h - 6.0)
+	var head_center := Vector2(foot_center.x, torso_rect.position.y - 7.0)
+
+	if not is_crouching:
+		draw_rect(Rect2(foot_center.x - 9.0, foot_center.y - 4.0, 7.0, 12.0), Color("#161A26"), true)
+		draw_rect(Rect2(foot_center.x + 2.0, foot_center.y - 4.0, 7.0, 12.0), Color("#161A26"), true)
+	draw_rect(torso_rect, base_col.darkened(0.28), true)
+	draw_rect(torso_rect, base_col.lightened(0.30), false, 1.8)
+	draw_circle(head_center, 10.5, base_col)
+	draw_line(head_center, head_center + grid.protagonist_facing * 17.0, Color.WHITE, 2.2)
+
+	if is_crouching and grid.is_adjacent_to_low_cover(grid.protagonist_cell) and font != null:
+		var tag_pos := head_center + Vector2(-28, -16)
+		draw_rect(Rect2(tag_pos + Vector2(-3, -12), Vector2(58, 15)), Color(0.04, 0.12, 0.18, 0.90), true)
+		draw_string(font, tag_pos, "[HIDDEN]", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#00E5FF"))
+
+
+func draw_Set_ellipse(center: Vector2, radii: Vector2, col: Color) -> void:
+	var pts := PackedVector2Array()
+	var steps: int = 20
+	for i in range(steps):
+		var ang: float = TAU * float(i) / float(steps)
+		pts.append(center + Vector2(cos(ang) * radii.x, sin(ang) * radii.y))
+	draw_colored_polygon(pts, col)

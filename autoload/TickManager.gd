@@ -129,6 +129,23 @@ func get_actor_energy(actor_id: StringName) -> int:
 	return int(_actors[actor_id]["energy"])
 
 
+func set_actor_energy(actor_id: StringName, energy: int) -> void:
+	if _actors.has(actor_id):
+		_actors[actor_id]["energy"] = maxi(0, energy)
+
+
+## Returns how many actions (`1` or `2` for an `80-Energy` actor) `actor_id` will execute on the next combat tick.
+func get_actor_actions_next_tick(actor_id: StringName) -> int:
+	if not _actors.has(actor_id):
+		return 0
+	var gs: GameStateBus = _gs()
+	var energy_grant: int = gs.balance.base_tick_energy_threshold if gs != null else 100
+	var entry: Dictionary = _actors[actor_id]
+	var next_energy: int = int(entry["energy"]) + energy_grant
+	var action_cost: int = maxi(1, int(entry["cost"]))
+	return next_energy / action_cost
+
+
 ## Advances 1 discrete combat tick (`+100 Energy Units` to all registered actors).
 func advance_combat_tick() -> void:
 	combat_tick_count += 1
@@ -151,23 +168,51 @@ func advance_combat_tick() -> void:
 			current_energy -= action_cost
 			entry["energy"] = current_energy
 			entity_action_ready.emit(actor_id, current_energy)
+			current_energy = int(entry["energy"])
 		entry["energy"] = current_energy
 
 	combat_tick_completed.emit(combat_tick_count)
 
 
 ## Called when the protagonist moves (`WASD`), uses an item (`1-6`), or waits (`Space`).
-## If currently in `OBSERVATION_LOOP`, moving or using an item to rescue immediately exits observation.
-func request_player_step(interrupt_observation_if_active: bool = false) -> void:
+## - Standing walk advances `1` combat tick (`100` Energy).
+## - Crouching walk advances `2` combat ticks (`200` Energy, i.e., `0.5 tiles/tick`).
+## - If currently in `OBSERVATION_LOOP`:
+##   - `interrupt_observation_if_active == true` (melee rescue or rescue item) exits observation immediately.
+##   - Otherwise, pressing `Space` (`wait_tick`) advances the observation stage (`[Next Stage >>]`).
+func request_player_step(interrupt_observation_if_active: bool = false, ticks_to_advance: int = 1) -> void:
+	var count: int = maxi(1, ticks_to_advance)
 	if current_mode == TickMode.OBSERVATION_LOOP:
 		if interrupt_observation_if_active:
 			exit_observation_loop(false)
+			for _i in range(count):
+				if current_mode == TickMode.STEP_DRIVEN:
+					advance_combat_tick()
+			return
 		else:
 			advance_observation_stage()
 			return
 
 	if current_mode == TickMode.STEP_DRIVEN:
+		for _i in range(count):
+			if current_mode == TickMode.STEP_DRIVEN:
+				advance_combat_tick()
+
+
+## Called when the protagonist moves (`WASD`) while the heroine is pinned in `OBSERVATION_LOOP`:
+## Advances combat ticks (which increments her pin instability by `+15.0/tick` toward `100%` Peak)
+## without instantly skipping observation stages in 2 steps!
+func advance_ticks_while_pinned(ticks_to_advance: int = 1) -> void:
+	var count: int = maxi(1, ticks_to_advance)
+	for _i in range(count):
+		if not is_heroine_pinned:
+			break
 		advance_combat_tick()
+		var gs: GameStateBus = _gs()
+		if gs != null and is_heroine_pinned:
+			if gs.instability_gauge >= 70.0 and observation_stage < 2:
+				observation_stage = 2
+				observation_stage_changed.emit(observation_stage, observation_lock_stage)
 
 
 # ==============================================================================
