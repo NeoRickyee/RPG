@@ -25,6 +25,25 @@ const TEX_FURNITURE: Texture2D = preload("res://assets/tilesets/post_apoc_office
 const TEX_BATHROOM: Texture2D = preload("res://assets/tilesets/public_bathroom/dirty_publicbathroom_set_withshadow.png")
 const TEX_TERRAIN: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Terrain_32x32.png")
 
+## Authoring TileSet custom data layer names (see `tools/build_room_tileset.gd`).
+const DATA_TILE_TYPE: String = "tile_type" ## `TileType` enum value
+const DATA_VARIANT: String = "variant" ## Visual variant index (walls: peeling plaster column)
+const DATA_IS_DECAL: String = "is_decal" ## Non-blocking floor clutter drawn on top of the floor
+
+## Fallback prop sprites used when a room is built in code instead of painted in the editor (`variant % size`).
+const DEFAULT_PILLAR_REGIONS: Array[Rect2] = [
+	Rect2(15 * 32, 4 * 32, 32, 64), # Tall rusted 3-drawer filing cabinet
+	Rect2(8 * 32, 1 * 32, 32, 64),  # Tall rusted metal locker
+	Rect2(15 * 32, 6 * 32, 32, 64), # Tall oxidized green filing cabinet
+	Rect2(6 * 32, 1 * 32, 32, 64),  # Heavy steel monolith pillar
+]
+const DEFAULT_LOW_COVER_REGIONS: Array[Rect2] = [
+	Rect2(10 * 32, 4 * 32, 32, 64),  # Grey 2-drawer filing locker
+	Rect2(11 * 32, 4 * 32, 32, 64),  # Rusted 2-drawer locker
+	Rect2(0 * 32, 3 * 32, 32, 64),   # Green grungy chest
+	Rect2(10 * 32, 14 * 32, 32, 64), # Heavy low floor safe
+]
+
 # ==============================================================================
 # Grid & Navigation State
 # ==============================================================================
@@ -40,8 +59,10 @@ var floor_layer: TileMapLayer = null
 var _tiles: Dictionary = {}
 ## Visual variant index per cell for authentic abandoned office variety: `Vector2i -> int`
 var _tile_variants: Dictionary = {}
-## Non-blocking floor clutter decals (scattered papers, puddles, trash): `Vector2i -> Rect2`
+## Non-blocking floor clutter decals (scattered papers, puddles, trash): `Vector2i -> { "texture": Texture2D, "region": Rect2 }`
 var _floor_decals: Dictionary = {}
+## Sprite of each painted PILLAR / LOW_COVER prop (from the authoring TileSet): `Vector2i -> { "texture": Texture2D, "region": Rect2 }`
+var _prop_sprites: Dictionary = {}
 ## Persistent or temporary camera light sources: `Array[Dictionary]`
 ## `{ "cell": Vector2i, "radius": float }`
 var _camera_sources: Array[Dictionary] = []
@@ -108,6 +129,7 @@ func initialize_grid(width: int, height: int) -> void:
 	_tiles.clear()
 	_tile_variants.clear()
 	_floor_decals.clear()
+	_prop_sprites.clear()
 	_camera_sources.clear()
 	watched_enemy_cells.clear()
 	player_lit_cells.clear()
@@ -169,14 +191,74 @@ func build_default_sandbox_room() -> void:
 	set_tile_type(Vector2i(11, 12), TileType.CONTAMINATED_WATER, 1)
 
 	# Non-blocking abandoned office floor clutter (scattered documents, broken clipboard, trash)
-	_floor_decals[Vector2i(4, 8)] = Rect2(9 * 32, 9 * 32, 32, 32) # Scattered papers 1
-	_floor_decals[Vector2i(11, 5)] = Rect2(10 * 32, 9 * 32, 32, 32) # Scattered papers 2
-	_floor_decals[Vector2i(13, 10)] = Rect2(8 * 32, 9 * 32, 32, 32) # Document sheet
-	_floor_decals[Vector2i(7, 11)] = Rect2(10 * 32, 10 * 32, 32, 32) # Folder / notes
+	_set_decal(Vector2i(4, 8), TEX_FURNITURE, Rect2(9 * 32, 9 * 32, 32, 32)) # Scattered papers 1
+	_set_decal(Vector2i(11, 5), TEX_FURNITURE, Rect2(10 * 32, 9 * 32, 32, 32)) # Scattered papers 2
+	_set_decal(Vector2i(13, 10), TEX_FURNITURE, Rect2(8 * 32, 9 * 32, 32, 32)) # Document sheet
+	_set_decal(Vector2i(7, 11), TEX_FURNITURE, Rect2(10 * 32, 10 * 32, 32, 32)) # Folder / notes
 
 	# Persistent Wall Camera on the East sector North wall (lights 7-tile radius, unlocks [F] Dash-Strike)
 	add_wall_camera(Vector2i(14, 1), 7.0)
 	queue_redraw()
+
+
+## Builds the room from painted `TileMapLayer` authoring layers (`res://assets/tilesets/stealth_room_tileset.tres`).
+## Layers are applied in order (e.g. ground first, props second); room size = bounding box of all painted cells.
+## Each tile's custom data (`tile_type`, `variant`, `is_decal`) defines gameplay; its atlas art defines the look.
+## Returns `false` (leaving the grid untouched) when nothing is painted.
+func load_from_tile_map_layers(layers: Array[TileMapLayer]) -> bool:
+	var bounds := Rect2i()
+	var has_cells: bool = false
+	for layer in layers:
+		var used: Rect2i = layer.get_used_rect()
+		if used.size == Vector2i.ZERO:
+			continue
+		bounds = used if not has_cells else bounds.merge(used)
+		has_cells = true
+	if not has_cells:
+		return false
+
+	initialize_grid(bounds.size.x, bounds.size.y)
+	for layer in layers:
+		for painted_cell in layer.get_used_cells():
+			_apply_painted_cell(layer, painted_cell, painted_cell - bounds.position)
+	queue_redraw()
+	return true
+
+
+func _apply_painted_cell(layer: TileMapLayer, painted_cell: Vector2i, cell: Vector2i) -> void:
+	var data: TileData = layer.get_cell_tile_data(painted_cell)
+	if data == null:
+		return
+	var tile_type: TileType = int(data.get_custom_data(DATA_TILE_TYPE)) as TileType
+	var variant: int = int(data.get_custom_data(DATA_VARIANT))
+	var atlas := layer.tile_set.get_source(layer.get_cell_source_id(painted_cell)) as TileSetAtlasSource
+	var sprite: Dictionary = {}
+	if atlas != null and atlas.texture != null:
+		var region: Rect2i = atlas.get_tile_texture_region(layer.get_cell_atlas_coords(painted_cell))
+		sprite = {"texture": atlas.texture, "region": Rect2(region)}
+
+	if bool(data.get_custom_data(DATA_IS_DECAL)):
+		if not sprite.is_empty():
+			_floor_decals[cell] = sprite
+		return
+	set_tile_type(cell, tile_type, variant)
+	if not sprite.is_empty() and (tile_type == TileType.PILLAR or tile_type == TileType.LOW_COVER):
+		_prop_sprites[cell] = sprite
+
+
+func _set_decal(cell: Vector2i, texture: Texture2D, region: Rect2) -> void:
+	_floor_decals[cell] = {"texture": texture, "region": region}
+
+
+## Sprite (`{ "texture", "region" }`) for the PILLAR / LOW_COVER prop at `cell`.
+## Painted tiles use their TileSet art; code-built rooms fall back to the default regions by variant.
+func get_prop_sprite(cell: Vector2i) -> Dictionary:
+	if _prop_sprites.has(cell):
+		return _prop_sprites[cell]
+	var regions: Array[Rect2] = (
+		DEFAULT_PILLAR_REGIONS if get_tile_type(cell) == TileType.PILLAR else DEFAULT_LOW_COVER_REGIONS
+	)
+	return {"texture": TEX_FURNITURE, "region": regions[get_tile_variant(cell) % regions.size()]}
 
 
 # ==============================================================================
@@ -192,6 +274,7 @@ func set_tile_type(cell: Vector2i, type: TileType, variant: int = 0) -> void:
 		return
 	_tiles[cell] = type
 	_tile_variants[cell] = variant
+	_prop_sprites.erase(cell)
 	var is_solid: bool = (type == TileType.WALL or type == TileType.PILLAR or type == TileType.LOW_COVER)
 	astar.set_point_solid(cell, is_solid)
 
@@ -542,9 +625,9 @@ func _draw() -> void:
 				)
 
 			# Non-blocking floor clutter (scattered papers, folders)
-			if _floor_decals.has(cell) and TEX_FURNITURE != null:
-				var src_decal: Rect2 = _floor_decals[cell]
-				draw_texture_rect_region(TEX_FURNITURE, rect, src_decal, tile_modulate)
+			if _floor_decals.has(cell):
+				var decal: Dictionary = _floor_decals[cell]
+				draw_texture_rect_region(decal["texture"] as Texture2D, rect, decal["region"] as Rect2, tile_modulate)
 
 			# Subtle Klei tactical grid hairlines + intersection "+" ticks
 			draw_rect(rect, Color(0.55, 0.70, 0.90, 0.08), false, 1.0)

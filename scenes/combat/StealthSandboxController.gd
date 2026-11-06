@@ -9,6 +9,12 @@ const TEX_FURNITURE: Texture2D = preload("res://assets/tilesets/post_apoc_office
 const TEX_BATHROOM: Texture2D = preload("res://assets/tilesets/public_bathroom/dirty_publicbathroom_set_withshadow.png")
 const TEX_WALLS: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png")
 
+## Authoring layers (children of this node) painted with `stealth_room_tileset.tres`, applied in this order.
+const ROOM_LAYER_NAMES: Array[StringName] = [&"GroundLayer", &"PropsLayer"]
+
+## Wall camera mounts (cells) for painted rooms; each lights `wall_camera_radius_tiles` around it.
+@export var wall_camera_cells: Array[Vector2i] = [Vector2i(14, 1)]
+
 var _injected_game_state: GameStateBus = null
 var _injected_tick_manager: TickManagerBus = null
 
@@ -60,6 +66,29 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
+## Builds the room from the `GroundLayer` / `PropsLayer` TileMapLayer children painted in the editor
+## (palette: `res://assets/tilesets/stealth_room_tileset.tres`). Returns `false` when no layers are painted,
+## in which case the caller falls back to the code-built default room.
+func _load_painted_room() -> bool:
+	var layers: Array[TileMapLayer] = []
+	for layer_name in ROOM_LAYER_NAMES:
+		var layer := get_node_or_null(NodePath(layer_name)) as TileMapLayer
+		if layer != null:
+			layers.append(layer)
+	if layers.is_empty() or not grid.load_from_tile_map_layers(layers):
+		return false
+	for layer in layers:
+		layer.visible = false # Authoring-only art; the grid renders the room with lighting and Y-sorting
+	for camera_cell in wall_camera_cells:
+		grid.add_wall_camera(camera_cell, _wall_camera_radius())
+	return true
+
+
+func _wall_camera_radius() -> float:
+	var gs: GameStateBus = _gs()
+	return gs.balance.wall_camera_radius_tiles if gs != null else 7.0
+
+
 func _setup_sandbox() -> void:
 	if grid == null:
 		grid = TacticalGrid.new()
@@ -69,7 +98,8 @@ func _setup_sandbox() -> void:
 		grid.position = Vector2(0.0, 60.0)
 		grid.z_index = -1
 		add_child(grid)
-		grid.build_default_sandbox_room()
+		if not _load_painted_room():
+			grid.build_default_sandbox_room()
 
 	var gs: GameStateBus = _gs()
 	var tm: TickManagerBus = _tm()
@@ -826,7 +856,7 @@ func _draw() -> void:
 func _draw_y_sorted_3_4_prop(
 	cell: Vector2i,
 	tile_type: TacticalGrid.TileType,
-	variant: int,
+	_variant: int,
 	g_pos: Vector2,
 	g_scale: Vector2
 ) -> void:
@@ -847,20 +877,12 @@ func _draw_y_sorted_3_4_prop(
 		var alpha: float = 0.45 if grid.faded_pillar_cells.has(cell) else 1.0
 		var mod := Color(base_tint.r, base_tint.g, base_tint.b, alpha)
 
-		var src_regions: Array[Rect2] = [
-			Rect2(15 * 32, 4 * 32, 32, 64), # Tall rusted 3-drawer filing cabinet
-			Rect2(8 * 32, 0 * 32, 32, 96),  # Tall rusted metal locker (single column)
-			Rect2(15 * 32, 6 * 32, 32, 64), # Tall oxidized green filing cabinet
-			Rect2(6 * 32, 1 * 32, 32, 64),  # Heavy steel monolith pillar / back cabinet
-		]
-		var src_rect: Rect2 = src_regions[variant % src_regions.size()]
-		var dst_rect := Rect2(
-			screen_tile_pos.x,
-			screen_tile_pos.y - tile_h * 0.65,
-			tile_w,
-			tile_h * 1.65
-		)
-		draw_texture_rect_region(TEX_FURNITURE, dst_rect, src_rect, mod)
+		# Tall prop: bottom-aligned on its cell, natural aspect ratio, rising upward (e.g. 32x64 art -> 2 tiles tall)
+		var sprite: Dictionary = grid.get_prop_sprite(cell)
+		var src_rect: Rect2 = sprite["region"] as Rect2
+		var tall_h: float = src_rect.size.y * g_scale.y
+		var dst_rect := Rect2(screen_tile_pos.x, screen_tile_pos.y + tile_h - tall_h, tile_w, tall_h)
+		draw_texture_rect_region(sprite["texture"] as Texture2D, dst_rect, src_rect, mod)
 		draw_rect(
 			Rect2(screen_tile_pos.x + 2, screen_tile_pos.y + 2, tile_w - 4, tile_h - 4),
 			Color(0.55, 0.62, 0.80, 0.25 * alpha),
@@ -869,23 +891,12 @@ func _draw_y_sorted_3_4_prop(
 		)
 
 	elif tile_type == TacticalGrid.TileType.LOW_COVER:
-		var low_regions: Array[Rect2] = [
-			Rect2(10 * 32, 4 * 32, 32, 64), # Waist-high grey 2-drawer filing locker
-			Rect2(11 * 32, 4 * 32, 32, 64), # Waist-high rusted 2-drawer locker
-			Rect2(0 * 32, 3 * 32, 64, 64),  # Green grungy waist-high chest (cropped to 1 tile)
-			Rect2(10 * 32, 14 * 32, 32, 64), # Heavy low floor safe / locker
-		]
-		var src_low: Rect2 = low_regions[variant % low_regions.size()]
-		if variant % low_regions.size() == 2:
-			src_low = Rect2(0 * 32, 3 * 32, 32, 64)
-
-		var dst_low := Rect2(
-			screen_tile_pos.x,
-			screen_tile_pos.y - tile_h * 0.30,
-			tile_w,
-			tile_h * 1.30
-		)
-		draw_texture_rect_region(TEX_FURNITURE, dst_low, src_low, base_tint)
+		# Waist-high prop: bottom-aligned, capped at 1.3 tiles tall so it always reads as lower than tall props
+		var low_sprite: Dictionary = grid.get_prop_sprite(cell)
+		var src_low: Rect2 = low_sprite["region"] as Rect2
+		var low_h: float = minf(src_low.size.y * g_scale.y, tile_h * 1.30)
+		var dst_low := Rect2(screen_tile_pos.x, screen_tile_pos.y + tile_h - low_h, tile_w, low_h)
+		draw_texture_rect_region(low_sprite["texture"] as Texture2D, dst_low, src_low, base_tint)
 		draw_rect(
 			Rect2(screen_tile_pos.x + 3, screen_tile_pos.y + 3, tile_w - 6, tile_h - 6),
 			Color(0.35, 0.78, 0.95, 0.32),

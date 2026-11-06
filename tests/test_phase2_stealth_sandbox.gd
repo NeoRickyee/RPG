@@ -479,3 +479,40 @@ func test_fog_of_war_enemy_visibility_heroine_intent_preview_and_2nd_step_cone_b
 
 
 
+func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
+	# The room painted in StealthSandbox.tscn (GroundLayer + PropsLayer) must reproduce the reference
+	# code-built room exactly: same tile types, same prop art, same decals.
+	# (The scene root is a placeholder in the editor test runner, so only its native TileMapLayer children are used.)
+	var packed: PackedScene = load("res://scenes/combat/StealthSandbox.tscn")
+	var scene_root: Node = track(packed.instantiate())
+	var layers: Array[TileMapLayer] = []
+	for layer_name in StealthSandboxController.ROOM_LAYER_NAMES:
+		layers.append(scene_root.get_node(NodePath(layer_name)) as TileMapLayer)
+	var painted_grid := track(TacticalGrid.new()) as TacticalGrid
+	assert_true(painted_grid.load_from_tile_map_layers(layers), "Painted layers load successfully")
+
+	var reference := track(TacticalGrid.new()) as TacticalGrid
+	reference.build_default_sandbox_room()
+
+	assert_eq(painted_grid.grid_width, reference.grid_width, "Painted room width matches the painted bounding box")
+	assert_eq(painted_grid.grid_height, reference.grid_height, "Painted room height matches the painted bounding box")
+
+	var type_mismatches: int = 0
+	var sprite_mismatches: int = 0
+	for y in range(reference.grid_height):
+		for x in range(reference.grid_width):
+			var cell := Vector2i(x, y)
+			if painted_grid.get_tile_type(cell) != reference.get_tile_type(cell):
+				type_mismatches += 1
+			var t: TacticalGrid.TileType = reference.get_tile_type(cell)
+			if t == TacticalGrid.TileType.PILLAR or t == TacticalGrid.TileType.LOW_COVER:
+				var painted_region: Rect2 = painted_grid.get_prop_sprite(cell)["region"]
+				var reference_region: Rect2 = reference.get_prop_sprite(cell)["region"]
+				if painted_region != reference_region:
+					sprite_mismatches += 1
+	assert_eq(type_mismatches, 0, "Every painted tile type matches the reference room")
+	assert_eq(sprite_mismatches, 0, "Every painted prop uses the same sprite region as the reference room")
+	assert_true(painted_grid._floor_decals.has(Vector2i(4, 8)), "Painted floor clutter decal is loaded")
+
+	var no_layers: Array[TileMapLayer] = []
+	assert_false(reference.load_from_tile_map_layers(no_layers), "Nothing painted -> loader reports false (fallback to default room)")
