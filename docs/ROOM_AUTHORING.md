@@ -17,13 +17,39 @@ Rules the loader applies:
 - Room size = bounding box of everything painted on both layers (top-left painted cell becomes grid `(0, 0)`). Paint a full wall border.
 - Unpainted cells inside the box are plain floor.
 - The layers are authoring-only: hidden at runtime. The grid redraws the room with night lighting, fog and Y-sorting.
-- Props are 1 cell wide; a prop's art is stretched to the cell width.
+- Tile props are 1 cell wide (use `RoomProp` scenes below for anything wider).
 - Wall cameras are not tiles: edit `wall_camera_cells` on the `StealthSandbox` root node in the Inspector.
 - Enemy spawns and patrol routes are still in `StealthSandboxController._setup_sandbox()`.
 
-## Adding new props to the palette
+## Multi-cell props (`RoomProp` scenes) — preferred for furniture
 
-Each palette tile carries custom data: `tile_type` (`TacticalGrid.TileType`), `variant`, `is_decal`.
+Anything bigger than one cell (3-tall cabinets, wide cabinets, sideways cabinets, tables with a walkable corner,
+chair rows) should be a prop scene instead of stamped tiles.
+
+1. In `StealthSandbox.tscn` add a plain `Node2D` named **`Props`** under the root (once).
+2. Drag a scene from `res://scenes/combat/props/` into `Props`:
+   `TallCabinet1x2`, `TallCabinet1x3`, `TallCabinet1x3Side` (1x2 base), `DoubleCabinet2x2` (2x1 base),
+   `LowTable2x2OpenCorner` (1 walkable cell), `ChairRowHorizontal`, `ChairRowVertical`.
+3. Move it with grid snap (32px). **`position` = top-left corner of the anchor cell = the bottom-left cell of the art.**
+   The art rises north and extends east from there. The editor preview shows the art; red cells = blocking footprint,
+   green = directional chair-row cells.
+4. Tune in the Inspector: `region` (sprite-sheet rectangle, multiples of 32), `tile_type` (Tall / Low Cover),
+   `pass_axis`, `footprint` (offsets from the anchor, `dy <= 0` is north; empty = whole bottom row),
+   `fade_when_occluding`.
+
+Behaviour: footprint cells block (or squeeze, for chair rows) exactly like tiles. Art cells outside the footprint are
+walkable and, for tall props, form the **behind zone**: a *detected* character (vision, camera or ping) standing in
+any of them fades the whole prop to 45%. Undetected characters never fade anything. Props are Y-sorted with
+characters by the bottom of the anchor row, drawn at native size (no stretching), and hidden at authoring time like the tile layers.
+Props also grow the room bounding box and are applied after the tile layers.
+
+Make a new prop type by duplicating a scene under `scenes/combat/props/` and editing `region` / `footprint`.
+
+The tile palette only holds 1-cell-wide tiles (floors, walls, 1x1 / 1x2 props, decals, single chairs); it has no multi-tile stamps.
+
+## Adding new tiles to the palette
+
+Each palette tile carries custom data: `tile_type` (`TacticalGrid.TileType`), `variant`, `is_decal`, `pass_axis`.
 Add a line to [`tools/build_room_tileset.gd`](../tools/build_room_tileset.gd) and regenerate:
 
 ```powershell

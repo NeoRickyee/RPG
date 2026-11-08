@@ -5,12 +5,11 @@ extends Node2D
 ## Unified Y-Sorted Orthogonal 3/4 Top-Down Prop & Pawn Rendering (using the Post-Apoc Office & Bathroom packs),
 ## sub-tile offset tweens (`12px` embrace / lunge), and `F1` Developer Telemetry Overlay.
 
-const TEX_FURNITURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png")
-const TEX_BATHROOM: Texture2D = preload("res://assets/tilesets/public_bathroom/dirty_publicbathroom_set_withshadow.png")
-const TEX_WALLS: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png")
-
 ## Authoring layers (children of this node) painted with `stealth_room_tileset.tres`, applied in this order.
 const ROOM_LAYER_NAMES: Array[StringName] = [&"GroundLayer", &"PropsLayer"]
+
+## Optional child node holding multi-cell `RoomProp` scenes (tall cabinets, tables, chair rows); see `docs/ROOM_AUTHORING.md`.
+const PROP_CONTAINER_NAME: StringName = &"Props"
 
 ## Wall camera mounts (cells) for painted rooms; each lights `wall_camera_radius_tiles` around it.
 @export var wall_camera_cells: Array[Vector2i] = [Vector2i(14, 1)]
@@ -75,13 +74,26 @@ func _load_painted_room() -> bool:
 		var layer := get_node_or_null(NodePath(layer_name)) as TileMapLayer
 		if layer != null:
 			layers.append(layer)
-	if layers.is_empty() or not grid.load_from_tile_map_layers(layers):
+	var props: Array[RoomProp] = []
+	var prop_container := get_node_or_null(NodePath(PROP_CONTAINER_NAME)) as Node2D
+	if prop_container != null:
+		_collect_room_props(prop_container, props)
+	if (layers.is_empty() and props.is_empty()) or not grid.load_from_tile_map_layers(layers, props):
 		return false
 	for layer in layers:
 		layer.visible = false # Authoring-only art; the grid renders the room with lighting and Y-sorting
+	if prop_container != null:
+		prop_container.visible = false # Authoring-only previews; props are drawn Y-sorted by the grid renderer
 	for camera_cell in wall_camera_cells:
 		grid.add_wall_camera(camera_cell, _wall_camera_radius())
 	return true
+
+
+func _collect_room_props(parent: Node, out: Array[RoomProp]) -> void:
+	for child in parent.get_children():
+		if child is RoomProp:
+			out.append(child as RoomProp)
+		_collect_room_props(child, out)
 
 
 func _wall_camera_radius() -> float:
@@ -707,7 +719,7 @@ func refresh_tactical_overlays() -> void:
 
 	var occupied: Array[Vector2i] = [grid.protagonist_cell, grid.heroine_cell]
 	for enemy in enemies:
-		if enemy.is_active() and is_enemy_visible_to_player(enemy):
+		if enemy.is_active() and is_enemy_detected_by_player(enemy):
 			occupied.append(enemy.cell)
 	grid.update_pillar_occlusion(occupied)
 
@@ -728,6 +740,22 @@ func is_enemy_visible_to_player(enemy: PatrolEnemy) -> bool:
 		or grid.heroine_lit_cells.has(enemy.cell)
 		or grid.camera_lit_cells.has(enemy.cell)
 	)
+
+
+## Returns true if `enemy` is detected by the player in ANY way:
+## - Direct vision cone (`player_lit_cells` or `heroine_lit_cells`)
+## - Camera recon light (`camera_lit_cells`)
+## - Active grapple/pin (`PINNING_HEROINE` / `PINNING_PROTAGONIST`)
+## - Active sound, Mana Scent (`~`), or radar/Inspector ping on `enemy.cell` (`grid.fog_echo_pings`)
+func is_enemy_detected_by_player(enemy: PatrolEnemy) -> bool:
+	if is_enemy_visible_to_player(enemy):
+		return true
+	if grid == null or enemy == null:
+		return false
+	for ping: Dictionary in grid.fog_echo_pings:
+		if ping.has("cell") and (ping["cell"] as Vector2i) == enemy.cell:
+			return true
+	return false
 
 
 func _draw() -> void:
@@ -753,6 +781,8 @@ func _draw() -> void:
 		for x in range(grid.grid_width):
 			var c := Vector2i(x, y)
 			var t: TacticalGrid.TileType = grid.get_tile_type(c)
+			if grid.is_cell_owned_by_prop(c):
+				continue # Drawn once per prop below (multi-cell art at native size)
 			if t == TacticalGrid.TileType.PILLAR or t == TacticalGrid.TileType.LOW_COVER:
 				var cell_bottom_y: float = g_pos.y + float((y + 1) * grid.tile_size) * g_scale.y
 				draw_list.append({
@@ -762,6 +792,15 @@ func _draw() -> void:
 					"tile_type": t,
 					"variant": grid.get_tile_variant(c),
 				})
+
+	var scene_props: Array[Dictionary] = grid.get_props()
+	for prop_index in range(scene_props.size()):
+		var prop_anchor: Vector2i = scene_props[prop_index]["anchor"] as Vector2i
+		draw_list.append({
+			"y": g_pos.y + float((prop_anchor.y + 1) * grid.tile_size) * g_scale.y,
+			"kind": "room_prop",
+			"index": prop_index,
+		})
 
 	for enemy in enemies:
 		if not is_enemy_visible_to_player(enemy):
@@ -806,6 +845,8 @@ func _draw() -> void:
 					g_pos,
 					g_scale
 				)
+			"room_prop":
+				_draw_room_prop(int(item["index"]), g_pos, g_scale)
 			"enemy":
 				_draw_3_4_enemy_pawn(item["pos"] as Vector2, item["enemy"] as PatrolEnemy, font)
 			"heroine":
@@ -851,8 +892,8 @@ func _draw() -> void:
 			y_off += 28.0
 
 
-## Renders a Y-Sorted 3/4 Tall Pillar / Rusted Tall Cabinet (`TileType.PILLAR`, 2 tiles high overhanging North)
-## or a Waist-High Locker / Filing Drawer / Desk (`TileType.LOW_COVER`) from `Office_Furniture_32x32_Shadow.png`.
+## Renders a single-cell tile prop: a Tall Pillar / Rusted Cabinet (`TileType.PILLAR`) or a Waist-High
+## Locker / Filing Drawer / Desk (`TileType.LOW_COVER`) from the cell's authoring-tile art.
 func _draw_y_sorted_3_4_prop(
 	cell: Vector2i,
 	tile_type: TacticalGrid.TileType,
@@ -860,49 +901,69 @@ func _draw_y_sorted_3_4_prop(
 	g_pos: Vector2,
 	g_scale: Vector2
 ) -> void:
-	if TEX_FURNITURE == null:
-		return
-
-	var is_lit: bool = grid.player_lit_cells.has(cell) or grid.heroine_lit_cells.has(cell) or grid.camera_lit_cells.has(cell)
-	var base_tint := Color(0.75, 0.80, 0.92, 1.0) if is_lit else Color(0.46, 0.50, 0.64, 1.0)
-
-	var tile_w: float = float(grid.tile_size) * g_scale.x # 64px on screen
-	var tile_h: float = float(grid.tile_size) * g_scale.y # 64px on screen
-	var screen_tile_pos := Vector2(
-		g_pos.x + float(cell.x * grid.tile_size) * g_scale.x,
-		g_pos.y + float(cell.y * grid.tile_size) * g_scale.y
+	var sprite: Dictionary = grid.get_prop_sprite(cell)
+	var is_tall: bool = tile_type == TacticalGrid.TileType.PILLAR
+	var footprint: Array[Vector2i] = [cell]
+	_draw_prop_art(
+		sprite["texture"] as Texture2D,
+		sprite["region"] as Rect2,
+		cell,
+		footprint,
+		is_tall,
+		is_tall and grid.faded_pillar_cells.has(cell),
+		g_pos,
+		g_scale
 	)
 
-	if tile_type == TacticalGrid.TileType.PILLAR:
-		var alpha: float = 0.45 if grid.faded_pillar_cells.has(cell) else 1.0
-		var mod := Color(base_tint.r, base_tint.g, base_tint.b, alpha)
 
-		# Tall prop: bottom-aligned on its cell, natural aspect ratio, rising upward (e.g. 32x64 art -> 2 tiles tall)
-		var sprite: Dictionary = grid.get_prop_sprite(cell)
-		var src_rect: Rect2 = sprite["region"] as Rect2
-		var tall_h: float = src_rect.size.y * g_scale.y
-		var dst_rect := Rect2(screen_tile_pos.x, screen_tile_pos.y + tile_h - tall_h, tile_w, tall_h)
-		draw_texture_rect_region(sprite["texture"] as Texture2D, dst_rect, src_rect, mod)
-		draw_rect(
-			Rect2(screen_tile_pos.x + 2, screen_tile_pos.y + 2, tile_w - 4, tile_h - 4),
-			Color(0.55, 0.62, 0.80, 0.25 * alpha),
-			false,
-			1.5
-		)
+## Renders one multi-cell scene prop (`RoomProp`); tall props fade while a detected character is in their "behind" cells.
+func _draw_room_prop(prop_index: int, g_pos: Vector2, g_scale: Vector2) -> void:
+	var prop: Dictionary = grid.get_props()[prop_index]
+	_draw_prop_art(
+		prop["texture"] as Texture2D,
+		prop["region"] as Rect2,
+		prop["anchor"] as Vector2i,
+		prop["footprint"] as Array[Vector2i],
+		int(prop["tile_type"]) == TacticalGrid.TileType.PILLAR,
+		grid.faded_props.has(prop_index),
+		g_pos,
+		g_scale
+	)
 
-	elif tile_type == TacticalGrid.TileType.LOW_COVER:
-		# Waist-high prop: bottom-aligned, capped at 1.3 tiles tall so it always reads as lower than tall props
-		var low_sprite: Dictionary = grid.get_prop_sprite(cell)
-		var src_low: Rect2 = low_sprite["region"] as Rect2
-		var low_h: float = minf(src_low.size.y * g_scale.y, tile_h * 1.30)
-		var dst_low := Rect2(screen_tile_pos.x, screen_tile_pos.y + tile_h - low_h, tile_w, low_h)
-		draw_texture_rect_region(low_sprite["texture"] as Texture2D, dst_low, src_low, base_tint)
-		draw_rect(
-			Rect2(screen_tile_pos.x + 3, screen_tile_pos.y + 3, tile_w - 6, tile_h - 6),
-			Color(0.35, 0.78, 0.95, 0.32),
-			false,
-			1.5
-		)
+
+## Draws prop art at native size, bottom-left aligned to `anchor` (rising North, extending East), lit-tinted,
+## at 45% opacity when `faded`, plus a tactical outline on every footprint cell
+## (green = directional chair row, cyan = low cover, grey = tall).
+func _draw_prop_art(
+	texture: Texture2D,
+	region: Rect2,
+	anchor: Vector2i,
+	footprint: Array[Vector2i],
+	is_tall: bool,
+	faded: bool,
+	g_pos: Vector2,
+	g_scale: Vector2
+) -> void:
+	if texture == null:
+		return
+	var is_lit: bool = false
+	for cell in footprint:
+		if grid.player_lit_cells.has(cell) or grid.heroine_lit_cells.has(cell) or grid.camera_lit_cells.has(cell):
+			is_lit = true
+			break
+	var alpha: float = 0.45 if faded else 1.0
+	var tint := Color(0.75, 0.80, 0.92, alpha) if is_lit else Color(0.46, 0.50, 0.64, alpha)
+
+	var cell_px := Vector2(grid.tile_size, grid.tile_size) * g_scale
+	var bottom_left := g_pos + Vector2(anchor.x, anchor.y + 1) * cell_px
+	var dst_size: Vector2 = region.size * g_scale
+	draw_texture_rect_region(texture, Rect2(bottom_left - Vector2(0.0, dst_size.y), dst_size), region, tint)
+
+	for cell in footprint:
+		var outline_col := Color(0.55, 0.62, 0.80, 0.25 * alpha) if is_tall else Color(0.35, 0.78, 0.95, 0.32)
+		if grid.get_cell_pass_axis(cell) != TacticalGrid.PassAxis.ALL:
+			outline_col = Color(0.45, 0.95, 0.72, 0.36)
+		draw_rect(Rect2(g_pos + Vector2(cell) * cell_px + Vector2(3, 3), cell_px - Vector2(6, 6)), outline_col, false, 1.5)
 
 
 ## Renders an Orthogonal 3/4 Top-Down Enemy Pawn (`32x48px` standing silhouette scaled 2x):

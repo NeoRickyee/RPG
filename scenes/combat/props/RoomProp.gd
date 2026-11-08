@@ -1,0 +1,78 @@
+@tool
+class_name RoomProp
+extends Node2D
+## Authoring node for one multi-cell furniture prop (tall cabinet, low table, chair row, ...).
+## Drop a prop scene under the `Props` node of a room (e.g. `StealthSandbox.tscn`) and snap it to the 32px grid.
+##
+## Anchor convention: `position` is the top-left corner of the ANCHOR cell = the bottom-left cell of the sprite.
+## The sprite rises UP and extends RIGHT from the anchor cell, at native size.
+##
+## `footprint` lists the cells that carry gameplay data, as offsets from the anchor cell (`dy <= 0` is north).
+## Empty footprint = the whole bottom row of the sprite. Sprite cells outside the footprint are pure art:
+## walkable, and (for tall props) the "behind" zone where a detected character fades the prop to 45% opacity.
+
+const TILE_PX: int = 32
+const DEFAULT_TEXTURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png")
+
+## Sprite sheet. Defaults to the office furniture sheet.
+@export var texture: Texture2D = DEFAULT_TEXTURE:
+	set(value):
+		texture = value
+		queue_redraw()
+## Source rectangle in pixels (multiples of 32). Size = sprite footprint on screen, e.g. `32x96` = 1 wide, 3 tall.
+@export var region: Rect2 = Rect2(0, 0, 32, 64):
+	set(value):
+		region = value
+		queue_redraw()
+## Gameplay type: 2 = tall (blocks movement and ALL sight, fades when occluding), 3 = low cover (blocks movement, sight only when crouching).
+@export_enum("Tall:2", "Low Cover:3") var tile_type: int = 2:
+	set(value):
+		tile_type = value
+		queue_redraw()
+## Directional passability of footprint cells: 0 = solid, 1 = chair row walkable left/right only, 2 = walkable up/down only.
+@export_enum("Solid:0", "Horizontal Row:1", "Vertical Row:2") var pass_axis: int = 0:
+	set(value):
+		pass_axis = value
+		queue_redraw()
+## Offsets from the anchor cell (`Vector2i(dx, dy)`, `dy <= 0`). Empty = whole bottom row of the sprite.
+@export var footprint: Array[Vector2i] = []:
+	set(value):
+		footprint = value
+		queue_redraw()
+## Tall props only: fade to 45% when a detected character stands in the sprite cells north of the footprint.
+@export var fade_when_occluding: bool = true
+
+
+## Sprite size in cells (`width, height`).
+func get_size_cells() -> Vector2i:
+	return Vector2i(
+		maxi(1, int(roundf(region.size.x / float(TILE_PX)))),
+		maxi(1, int(roundf(region.size.y / float(TILE_PX))))
+	)
+
+
+## Anchor cell (bottom-left cell of the sprite) in the coordinates of the room's authoring layers.
+func get_anchor_cell() -> Vector2i:
+	return Vector2i(floori(position.x / float(TILE_PX)), floori(position.y / float(TILE_PX)))
+
+
+## Footprint as offsets from the anchor (bottom row of the sprite when none is set).
+func get_footprint_offsets() -> Array[Vector2i]:
+	if not footprint.is_empty():
+		return footprint
+	var result: Array[Vector2i] = []
+	for dx in range(get_size_cells().x):
+		result.append(Vector2i(dx, 0))
+	return result
+
+
+func _draw() -> void:
+	if not Engine.is_editor_hint() or texture == null:
+		return
+	var size_cells: Vector2i = get_size_cells()
+	var dst := Rect2(0.0, float(TILE_PX - size_cells.y * TILE_PX), region.size.x, region.size.y)
+	draw_texture_rect_region(texture, dst, region)
+	var tint := Color(0.95, 0.35, 0.25, 0.35) if pass_axis == 0 else Color(0.35, 0.95, 0.60, 0.35)
+	for offset in get_footprint_offsets():
+		draw_rect(Rect2(float(offset.x * TILE_PX), float(offset.y * TILE_PX), TILE_PX, TILE_PX), tint, true)
+

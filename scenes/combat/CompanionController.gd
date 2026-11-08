@@ -215,7 +215,7 @@ func resolve_protagonist_step(
 	is_heroine_pinned: bool = false
 ) -> Dictionary:
 	var target_cell: Vector2i = protagonist_cell + move_delta
-	if not grid.is_walkable(target_cell) or blocked_enemy_cells.has(target_cell):
+	if not grid.can_move_between(protagonist_cell, target_cell) or blocked_enemy_cells.has(target_cell):
 		return {
 			"moved": false,
 			"protagonist_cell": protagonist_cell,
@@ -232,7 +232,7 @@ func resolve_protagonist_step(
 
 	# Rule 1: Zero doorway blocking — stepping onto an unpinned heroine's cell automatically swaps cells!
 	if target_cell == heroine_cell:
-		if not heroine_can_move:
+		if not heroine_can_move or not grid.can_move_between(heroine_cell, protagonist_cell):
 			return {
 				"moved": false,
 				"protagonist_cell": protagonist_cell,
@@ -256,7 +256,7 @@ func resolve_protagonist_step(
 	if heroine_can_move and (gs == null or gs.heroine_stance == GameStateBus.HeroineStance.PASSIVE_FOLLOW):
 		var old_manhattan: int = grid.manhattan_distance(protagonist_cell, heroine_cell)
 		var new_dist: float = grid.grid_distance(target_cell, heroine_cell)
-		if old_manhattan == 1 and new_dist > 1.05:
+		if old_manhattan == 1 and new_dist > 1.05 and grid.can_move_between(heroine_cell, protagonist_cell):
 			new_heroine_cell = protagonist_cell
 			stepped_with_player = true
 
