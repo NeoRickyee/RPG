@@ -21,32 +21,65 @@ Rules the loader applies:
 - Wall cameras are not tiles: edit `wall_camera_cells` on the `StealthSandbox` root node in the Inspector.
 - Enemy spawns and patrol routes are still in `StealthSandboxController._setup_sandbox()`.
 
-## Multi-cell props (`RoomProp` scenes) — preferred for furniture
+## Multi-cell props (`RoomProp` scenes) — for all furniture bigger than one cell
 
-Anything bigger than one cell (3-tall cabinets, wide cabinets, sideways cabinets, tables with a walkable corner,
-chair rows) should be a prop scene instead of stamped tiles.
+Tall/wide/sideways cabinets, tables with a walkable corner and chair rows are **prop scenes**, not tiles.
+A prop is a small scene whose root is a `RoomProp` node. Ready-made props live in `res://scenes/combat/props/`
+(`TallCabinet1x2`, `TallCabinet1x3`, `TallCabinet1x3Side`, `DoubleCabinet2x2`, `LowTable2x2OpenCorner`,
+`ChairRowHorizontal`, `ChairRowVertical`).
 
-1. In `StealthSandbox.tscn` add a plain `Node2D` named **`Props`** under the root (once).
-2. Drag a scene from `res://scenes/combat/props/` into `Props`:
-   `TallCabinet1x2`, `TallCabinet1x3`, `TallCabinet1x3Side` (1x2 base), `DoubleCabinet2x2` (2x1 base),
-   `LowTable2x2OpenCorner` (1 walkable cell), `ChairRowHorizontal`, `ChairRowVertical`.
-3. Move it with grid snap (32px). **`position` = top-left corner of the anchor cell = the bottom-left cell of the art.**
-   The art rises north and extends east from there. The editor preview shows the art; red cells = blocking footprint,
-   green = directional chair-row cells.
-4. Tune in the Inspector: `region` (sprite-sheet rectangle, multiples of 32), `tile_type` (Tall / Low Cover),
-   `pass_axis`, `footprint` (offsets from the anchor, `dy <= 0` is north; empty = whole bottom row),
-   `fade_when_occluding`.
+### A. Create a new prop
 
-Behaviour: footprint cells block (or squeeze, for chair rows) exactly like tiles. Art cells outside the footprint are
-walkable and, for tall props, form the **behind zone**: a *detected* character (vision, camera or ping) standing in
-any of them fades the whole prop to 45%. Undetected characters never fade anything. Props are Y-sorted with
-characters by the bottom of the anchor row, drawn at native size (no stretching), and hidden at authoring time like the tile layers.
-Props also grow the room bounding box and are applied after the tile layers.
+1. **Pick the art.** Open `res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png`
+   in an image viewer. The sheet is a 32px grid. Note the top-left cell `(col, row)` and the size in cells `(w, h)` of the item.
+   Convert to pixels: `x = col*32`, `y = row*32`, `width = w*32`, `height = h*32`.
+   Example: a 1-wide, 3-tall cabinet at col 9, row 0 → `Rect2(288, 0, 32, 96)`.
+2. **Start from a copy (easiest).** In Godot's **FileSystem** dock open `res://scenes/combat/props/`, right-click the closest
+   existing prop (e.g. `TallCabinet1x3.tscn`) → **Duplicate...** → give it a new name → OK. Double-click the copy to open it.
+   *From scratch instead:* **Scene → New Scene → Other Node**, search `RoomProp`, pick it, Create; then **Scene → Save Scene As...**
+   into `res://scenes/combat/props/`.
+3. **Rename the root node** (select it, press `F2`) to match the file name.
+4. **Select the root node and fill in the Inspector:**
+   - `Region` — the `Rect2` from step 1 (Position = x, y; Size = width, height). The art appears in the 2D view.
+   - `Tile Type` — **Tall** (blocks movement and all sight, fades when a detected character is behind it) or
+     **Low Cover** (blocks movement; blocks sight only when crouching; never fades).
+   - `Pass Axis` — **Solid** for normal furniture; **Horizontal Row** / **Vertical Row** for chair rows
+     (walkable only along that direction).
+   - `Footprint` — which cells actually block (or squeeze, for chair rows). Each entry is a `Vector2i(x, y)` offset from the
+     **anchor cell = the bottom-left cell of the art**. `x` grows to the right, `y` is **negative going up**.
+     Leave it empty for "the whole bottom row of the art". Set the array size, then fill each element.
+     Examples: 1x3 cabinet with a 1x1 base → empty; sideways cabinet with a 1x2 base → `(0,0)`, `(0,-1)`;
+     2x2 table whose bottom-left cell is walkable → `(0,-1)`, `(1,-1)`, `(1,0)`.
+   - `Fade When Occluding` — leave on for tall props.
+5. **Check the preview.** Red squares = blocking cells, green = chair-row cells. Every art cell without a square is walkable
+   (for tall props the ones above the footprint are where a detected character fades the prop).
+6. **Save** (`Ctrl+S`). Keep the node's `position` at `(0, 0)` in the prop scene itself.
 
-Make a new prop type by duplicating a scene under `scenes/combat/props/` and editing `region` / `footprint`.
+### B. Put a prop into a room (e.g. `StealthSandbox.tscn`)
 
-The tile palette only holds 1-cell-wide tiles (floors, walls, 1x1 / 1x2 props, decals, single chairs); it has no multi-tile stamps.
+1. **One-time setup — add the `Props` node.** Open `res://scenes/combat/StealthSandbox.tscn`. In the **Scene** dock
+   (top-left) right-click the root node `StealthSandbox` → **Add Child Node...** → choose **Node2D** → **Create**.
+   Select it, press `F2` and rename it exactly **`Props`** (the loader looks for this name). Leave its position at `(0, 0)`
+   and scale at `(1, 1)`. It must be a direct child of the root, next to `GroundLayer` and `PropsLayer`.
+2. **Add the prop.** Drag the prop's `.tscn` from the **FileSystem** dock onto the `Props` node in the Scene dock
+   (or right-click `Props` → **Instantiate Child Scene...**, pick the file).
+3. **Place it on the grid.** Select the new prop node.
+   - Easiest: set **Inspector → Node2D → Transform → Position** to `(cell_x * 32, cell_y * 32)`, where `(cell_x, cell_y)` is the
+     anchor cell (the **bottom-left cell of the art**) in the same cell coordinates the **TileMap** panel shows when you hover a
+     cell on `GroundLayer`. Example: anchor cell `(4, 5)` → Position `(128, 160)`.
+   - Or drag it in the 2D view with snapping on: toolbar **Use Snap** (magnet) + **Configure Snap...** → Grid Step `32 x 32`, Offset `0, 0`.
+   Do not rotate or scale the prop.
+4. **Repeat** for more furniture (duplicate a placed prop with `Ctrl+D`, then change its position).
+5. **Save** (`Ctrl+S`) and press **F5**. Props are hidden in game as authoring previews and are drawn Y-sorted with characters.
+   Keep the whole footprint (and art) inside the room walls; props also expand the room bounds if they stick out.
 
+> [!NOTE]
+> A prop's footprint overrides any tile painted under it, so no need to erase tiles first.
+> Adding props changes the room layout, so `test_painted_room_layers_load_into_grid_with_tileset_art` (which compares the
+> painted room to the code-built reference room) must be updated once you add props to `StealthSandbox.tscn`.
+
+Behaviour: a *detected* character (vision, camera or ping) in any art cell north of a tall prop's footprint fades the whole prop
+to 45%. Undetected characters never fade anything. The tile palette (below) only holds 1-cell-wide tiles; it has no multi-tile stamps.
 ## Adding new tiles to the palette
 
 Each palette tile carries custom data: `tile_type` (`TacticalGrid.TileType`), `variant`, `is_decal`, `pass_axis`.
