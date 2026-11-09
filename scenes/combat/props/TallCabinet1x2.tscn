@@ -4,5 +4,5 @@
 
 [node name="TallCabinet1x2" type="Node2D"]
 script = ExtResource("1_prop")
-region = Rect2(480, 128, 32, 64)
+region = Rect2(15, 4, 1, 2)
 tile_type = 2

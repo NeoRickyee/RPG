@@ -1,121 +1,132 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://cti7bxwtospk5"]
 
-[ext_resource type="Texture2D" path="res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png" id="1_oqokd"]
-[ext_resource type="Texture2D" path="res://assets/tilesets/public_bathroom/dirty_publicbathroom_set_withshadow.png" id="2_dg8xq"]
-[ext_resource type="Texture2D" path="res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png" id="3_6d4hc"]
+[ext_resource type="Texture2D" uid="uid://cg4t85vhvr2aj" path="res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png" id="1_oqokd"]
+[ext_resource type="Texture2D" uid="uid://ci1mtgbnets5l" path="res://assets/tilesets/public_bathroom/dirty_publicbathroom_set_withshadow.png" id="2_dg8xq"]
+[ext_resource type="Texture2D" uid="uid://2r7acherpodn" path="res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png" id="3_6d4hc"]
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_mhgn8"]
+tile_data = PackedInt32Array(0, 0, 1, 1, 65536, 1)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_g62tu"]
+tile_data = PackedInt32Array(0, 131072, 1, 1, 196608, 1)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_ffino"]
+tile_data = PackedInt32Array(0, 393216, 14, 1, 458752, 14)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_gj881"]
+tile_data = PackedInt32Array(0, 589824, 0, 65536, 589824, 2)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_ra461"]
+tile_data = PackedInt32Array(0, 589824, 5, 65536, 589824, 7)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_keaus"]
+tile_data = PackedInt32Array(0, 524288, 13, 65536, 524288, 15)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_g5wge"]
+tile_data = PackedInt32Array(0, 589824, 13, 65536, 589824, 15)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_3rgbi"]
+tile_data = PackedInt32Array(0, 917504, 12, 1, 983040, 12, 65536, 917504, 13, 65537, 983040, 13)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_x1v3d"]
+tile_data = PackedInt32Array(0, 1048576, 12, 1, 1114112, 12, 65536, 1048576, 13, 65537, 1114112, 13)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_pubnj"]
+tile_data = PackedInt32Array(0, 0, 3, 1, 65536, 3)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_w2r0f"]
+tile_data = PackedInt32Array(0, 131072, 3, 1, 196608, 3)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_ucuem"]
+tile_data = PackedInt32Array(0, 262144, 3, 1, 327680, 3)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_kbr0j"]
+tile_data = PackedInt32Array(0, 262144, 1, 1, 327680, 1)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_57cwe"]
+tile_data = PackedInt32Array(0, 393216, 3, 1, 458752, 3)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_q6fuh"]
+tile_data = PackedInt32Array(0, 851968, 0, 1, 917504, 0)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_b6qih"]
+tile_data = PackedInt32Array(0, 983040, 0, 1, 1048576, 0)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_hl4x4"]
+tile_data = PackedInt32Array(0, 1114112, 0, 1, 1179648, 0)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_j1ebj"]
+tile_data = PackedInt32Array(0, 851968, 2, 1, 917504, 2)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_taw3q"]
+tile_data = PackedInt32Array(0, 983040, 2, 1, 1048576, 2)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_kxdcg"]
+tile_data = PackedInt32Array(0, 1114112, 2, 1, 1179648, 2)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_qc0tf"]
+tile_data = PackedInt32Array(0, 720896, 6, 1, 786432, 6)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_bv5sc"]
+tile_data = PackedInt32Array(0, 851968, 6, 1, 917504, 6)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_bl5yo"]
+tile_data = PackedInt32Array(0, 1179648, 12, 1, 1245184, 12)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_gfkby"]
+tile_data = PackedInt32Array(0, 393216, 1, 1, 458752, 1)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_m537j"]
+tile_data = PackedInt32Array(0, 917504, 14, 1, 983040, 14)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_lhsim"]
+tile_data = PackedInt32Array(0, 0, 5, 1, 65536, 5)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_bjio1"]
+tile_data = PackedInt32Array(0, 0, 7, 1, 65536, 7)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_d3xgc"]
+tile_data = PackedInt32Array(0, 131072, 7, 1, 196608, 7)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_a26ra"]
+tile_data = PackedInt32Array(0, 262144, 7, 1, 327680, 7)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_o0rx1"]
+tile_data = PackedInt32Array(0, 262144, 9, 1, 327680, 9)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_csgqr"]
+tile_data = PackedInt32Array(0, 131072, 10, 1, 196608, 10)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_j7c2b"]
+tile_data = PackedInt32Array(0, 262144, 11, 1, 327680, 11)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_hr6fa"]
+tile_data = PackedInt32Array(0, 393216, 10, 65536, 393216, 11)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_0mw12"]
+tile_data = PackedInt32Array(0, 458752, 10, 65536, 458752, 11)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_jyt1p"]
+tile_data = PackedInt32Array(0, 196608, 5, 1, 262144, 5)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_h6amh"]
+tile_data = PackedInt32Array(0, 327680, 5, 1, 393216, 5)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_4pprv"]
+tile_data = PackedInt32Array(0, 458752, 5, 1, 524288, 5)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_w858d"]
+tile_data = PackedInt32Array(0, 0, 14, 1, 65536, 14)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_lfn2g"]
+tile_data = PackedInt32Array(0, 131072, 14, 1, 196608, 14)
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_s8s6b"]
+tile_data = PackedInt32Array(0, 262144, 14, 1, 327680, 14)
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_mhgn8"]
 texture = ExtResource("1_oqokd")
 texture_region_size = Vector2i(32, 32)
-15:4/size_in_atlas = Vector2i(1, 2)
-15:4/0 = 0
-15:4/0/texture_origin = Vector2i(0, 32)
-15:4/0/custom_data_0 = 2
-8:1/size_in_atlas = Vector2i(1, 2)
-8:1/0 = 0
-8:1/0/texture_origin = Vector2i(0, 32)
-8:1/0/custom_data_0 = 2
-8:1/0/custom_data_1 = 1
-15:6/size_in_atlas = Vector2i(1, 2)
-15:6/0 = 0
-15:6/0/texture_origin = Vector2i(0, 32)
-15:6/0/custom_data_0 = 2
-15:6/0/custom_data_1 = 2
-6:1/size_in_atlas = Vector2i(1, 2)
-6:1/0 = 0
-6:1/0/texture_origin = Vector2i(0, 32)
-6:1/0/custom_data_0 = 2
-6:1/0/custom_data_1 = 3
-16:4/size_in_atlas = Vector2i(1, 2)
-16:4/0 = 0
-16:4/0/texture_origin = Vector2i(0, 32)
-16:4/0/custom_data_0 = 2
-16:4/0/custom_data_1 = 4
-17:4/size_in_atlas = Vector2i(1, 2)
-17:4/0 = 0
-17:4/0/texture_origin = Vector2i(0, 32)
-17:4/0/custom_data_0 = 2
-17:4/0/custom_data_1 = 5
-18:4/size_in_atlas = Vector2i(1, 2)
-18:4/0 = 0
-18:4/0/texture_origin = Vector2i(0, 32)
-18:4/0/custom_data_0 = 2
-18:4/0/custom_data_1 = 8
-19:4/size_in_atlas = Vector2i(1, 2)
-19:4/0 = 0
-19:4/0/texture_origin = Vector2i(0, 32)
-19:4/0/custom_data_0 = 2
-19:4/0/custom_data_1 = 9
-16:6/size_in_atlas = Vector2i(1, 2)
-16:6/0 = 0
-16:6/0/texture_origin = Vector2i(0, 32)
-16:6/0/custom_data_0 = 2
-16:6/0/custom_data_1 = 6
-17:6/size_in_atlas = Vector2i(1, 2)
-17:6/0 = 0
-17:6/0/texture_origin = Vector2i(0, 32)
-17:6/0/custom_data_0 = 2
-17:6/0/custom_data_1 = 7
-18:6/size_in_atlas = Vector2i(1, 2)
-18:6/0 = 0
-18:6/0/texture_origin = Vector2i(0, 32)
-18:6/0/custom_data_0 = 2
-18:6/0/custom_data_1 = 10
-19:6/size_in_atlas = Vector2i(1, 2)
-19:6/0 = 0
-19:6/0/texture_origin = Vector2i(0, 32)
-19:6/0/custom_data_0 = 2
-19:6/0/custom_data_1 = 11
-10:4/size_in_atlas = Vector2i(1, 2)
-10:4/0 = 0
-10:4/0/texture_origin = Vector2i(0, 32)
-10:4/0/custom_data_0 = 3
-11:4/size_in_atlas = Vector2i(1, 2)
-11:4/0 = 0
-11:4/0/texture_origin = Vector2i(0, 32)
-11:4/0/custom_data_0 = 3
-11:4/0/custom_data_1 = 1
-0:3/size_in_atlas = Vector2i(1, 2)
-0:3/0 = 0
-0:3/0/texture_origin = Vector2i(0, 32)
-0:3/0/custom_data_0 = 3
-0:3/0/custom_data_1 = 2
-10:14/size_in_atlas = Vector2i(1, 2)
-10:14/0 = 0
-10:14/0/texture_origin = Vector2i(0, 32)
-10:14/0/custom_data_0 = 3
-10:14/0/custom_data_1 = 3
-12:4/size_in_atlas = Vector2i(1, 2)
-12:4/0 = 0
-12:4/0/texture_origin = Vector2i(0, 32)
-12:4/0/custom_data_0 = 3
-12:4/0/custom_data_1 = 4
-13:4/size_in_atlas = Vector2i(1, 2)
-13:4/0 = 0
-13:4/0/texture_origin = Vector2i(0, 32)
-13:4/0/custom_data_0 = 3
-13:4/0/custom_data_1 = 5
-14:4/size_in_atlas = Vector2i(1, 2)
-14:4/0 = 0
-14:4/0/texture_origin = Vector2i(0, 32)
-14:4/0/custom_data_0 = 3
-14:4/0/custom_data_1 = 6
-8:3/size_in_atlas = Vector2i(1, 2)
-8:3/0 = 0
-8:3/0/texture_origin = Vector2i(0, 32)
-8:3/0/custom_data_0 = 3
-9:3/size_in_atlas = Vector2i(1, 2)
-9:3/0 = 0
-9:3/0/texture_origin = Vector2i(0, 32)
-9:3/0/custom_data_0 = 3
-19:0/size_in_atlas = Vector2i(1, 2)
-19:0/0 = 0
-19:0/0/texture_origin = Vector2i(0, 32)
-19:0/0/custom_data_0 = 3
-19:2/size_in_atlas = Vector2i(1, 2)
-19:2/0 = 0
-19:2/0/texture_origin = Vector2i(0, 32)
-19:2/0/custom_data_0 = 3
 10:6/size_in_atlas = Vector2i(1, 2)
 10:6/0 = 0
 10:6/0/texture_origin = Vector2i(0, 32)
@@ -132,30 +143,6 @@ texture_region_size = Vector2i(32, 32)
 12:2/0 = 0
 12:2/0/texture_origin = Vector2i(0, 32)
 12:2/0/custom_data_0 = 3
-12:10/size_in_atlas = Vector2i(1, 2)
-12:10/0 = 0
-12:10/0/texture_origin = Vector2i(0, 32)
-12:10/0/custom_data_0 = 3
-13:10/size_in_atlas = Vector2i(1, 2)
-13:10/0 = 0
-13:10/0/texture_origin = Vector2i(0, 32)
-13:10/0/custom_data_0 = 3
-14:10/size_in_atlas = Vector2i(1, 2)
-14:10/0 = 0
-14:10/0/texture_origin = Vector2i(0, 32)
-14:10/0/custom_data_0 = 3
-11:14/size_in_atlas = Vector2i(1, 2)
-11:14/0 = 0
-11:14/0/texture_origin = Vector2i(0, 32)
-11:14/0/custom_data_0 = 3
-12:14/size_in_atlas = Vector2i(1, 2)
-12:14/0 = 0
-12:14/0/texture_origin = Vector2i(0, 32)
-12:14/0/custom_data_0 = 3
-13:14/size_in_atlas = Vector2i(1, 2)
-13:14/0 = 0
-13:14/0/texture_origin = Vector2i(0, 32)
-13:14/0/custom_data_0 = 3
 16:14/size_in_atlas = Vector2i(1, 2)
 16:14/0 = 0
 16:14/0/texture_origin = Vector2i(0, 32)
@@ -190,8 +177,6 @@ texture_region_size = Vector2i(32, 32)
 12:13/0/custom_data_0 = 3
 13:13/0 = 0
 13:13/0/custom_data_0 = 3
-1:10/0 = 0
-1:10/0/custom_data_0 = 3
 15:10/0 = 0
 15:10/0/custom_data_0 = 3
 15:11/0 = 0
@@ -264,11 +249,6 @@ texture_region_size = Vector2i(32, 32)
 4:13/0/custom_data_2 = true
 5:13/0 = 0
 5:13/0/custom_data_2 = true
-0:10/size_in_atlas = Vector2i(1, 2)
-0:10/0 = 0
-0:10/0/texture_origin = Vector2i(0, 32)
-0:10/0/custom_data_0 = 3
-0:10/0/custom_data_3 = 1
 12:8/size_in_atlas = Vector2i(1, 2)
 12:8/0 = 0
 12:8/0/texture_origin = Vector2i(0, 32)
@@ -289,25 +269,12 @@ texture_region_size = Vector2i(32, 32)
 16:10/0/texture_origin = Vector2i(0, 32)
 16:10/0/custom_data_0 = 3
 16:10/0/custom_data_3 = 1
-1:11/0 = 0
-1:11/0/custom_data_0 = 3
-1:11/0/custom_data_3 = 1
 17:9/0 = 0
 17:9/0/custom_data_0 = 3
 17:9/0/custom_data_3 = 1
 17:11/0 = 0
 17:11/0/custom_data_0 = 3
 17:11/0/custom_data_3 = 1
-8:10/size_in_atlas = Vector2i(1, 2)
-8:10/0 = 0
-8:10/0/texture_origin = Vector2i(0, 32)
-8:10/0/custom_data_0 = 3
-8:10/0/custom_data_3 = 2
-9:10/size_in_atlas = Vector2i(1, 2)
-9:10/0 = 0
-9:10/0/texture_origin = Vector2i(0, 32)
-9:10/0/custom_data_0 = 3
-9:10/0/custom_data_3 = 2
 14:8/size_in_atlas = Vector2i(1, 2)
 14:8/0 = 0
 14:8/0/texture_origin = Vector2i(0, 32)
@@ -342,23 +309,31 @@ texture_region_size = Vector2i(32, 32)
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_g62tu"]
 texture = ExtResource("2_dg8xq")
 texture_region_size = Vector2i(32, 32)
-10:9/0 = 0
 6:5/0 = 0
 6:5/0/custom_data_0 = 4
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_ffino"]
 texture = ExtResource("3_6d4hc")
 texture_region_size = Vector2i(32, 32)
-9:8/0 = 0
-9:8/0/custom_data_1 = 3
+9:1/0 = 0
+11:7/size_in_atlas = Vector2i(1, 2)
+11:7/0 = 0
+12:7/size_in_atlas = Vector2i(1, 2)
+12:7/0 = 0
+6:7/size_in_atlas = Vector2i(1, 2)
 6:7/0 = 0
-6:7/0/custom_data_0 = 1
+7:7/size_in_atlas = Vector2i(1, 2)
 7:7/0 = 0
-7:7/0/custom_data_0 = 1
-7:7/0/custom_data_1 = 1
+8:7/size_in_atlas = Vector2i(1, 2)
 8:7/0 = 0
-8:7/0/custom_data_0 = 1
-8:7/0/custom_data_1 = 2
+4:1/0 = 0
+4:2/0 = 0
+5:1/0 = 0
+5:2/0 = 0
+1:1/0 = 0
+2:2/0 = 0
+3:1/0 = 0
+2:0/0 = 0
 
 [resource]
 tile_size = Vector2i(32, 32)
@@ -373,3 +348,43 @@ custom_data_layer_3/type = 2
 sources/1 = SubResource("TileSetAtlasSource_g62tu")
 sources/2 = SubResource("TileSetAtlasSource_ffino")
 sources/0 = SubResource("TileSetAtlasSource_mhgn8")
+pattern_0 = SubResource("TileMapPattern_mhgn8")
+pattern_1 = SubResource("TileMapPattern_g62tu")
+pattern_2 = SubResource("TileMapPattern_kbr0j")
+pattern_3 = SubResource("TileMapPattern_gfkby")
+pattern_4 = SubResource("TileMapPattern_jyt1p")
+pattern_5 = SubResource("TileMapPattern_h6amh")
+pattern_6 = SubResource("TileMapPattern_4pprv")
+pattern_7 = SubResource("TileMapPattern_w858d")
+pattern_8 = SubResource("TileMapPattern_lfn2g")
+pattern_9 = SubResource("TileMapPattern_s8s6b")
+pattern_10 = SubResource("TileMapPattern_ffino")
+pattern_11 = SubResource("TileMapPattern_gj881")
+pattern_12 = SubResource("TileMapPattern_ra461")
+pattern_13 = SubResource("TileMapPattern_keaus")
+pattern_14 = SubResource("TileMapPattern_g5wge")
+pattern_15 = SubResource("TileMapPattern_3rgbi")
+pattern_16 = SubResource("TileMapPattern_x1v3d")
+pattern_17 = SubResource("TileMapPattern_pubnj")
+pattern_18 = SubResource("TileMapPattern_w2r0f")
+pattern_19 = SubResource("TileMapPattern_ucuem")
+pattern_20 = SubResource("TileMapPattern_57cwe")
+pattern_21 = SubResource("TileMapPattern_q6fuh")
+pattern_22 = SubResource("TileMapPattern_b6qih")
+pattern_23 = SubResource("TileMapPattern_hl4x4")
+pattern_24 = SubResource("TileMapPattern_j1ebj")
+pattern_25 = SubResource("TileMapPattern_taw3q")
+pattern_26 = SubResource("TileMapPattern_kxdcg")
+pattern_27 = SubResource("TileMapPattern_qc0tf")
+pattern_28 = SubResource("TileMapPattern_bv5sc")
+pattern_29 = SubResource("TileMapPattern_bl5yo")
+pattern_30 = SubResource("TileMapPattern_m537j")
+pattern_31 = SubResource("TileMapPattern_lhsim")
+pattern_32 = SubResource("TileMapPattern_bjio1")
+pattern_33 = SubResource("TileMapPattern_d3xgc")
+pattern_34 = SubResource("TileMapPattern_a26ra")
+pattern_35 = SubResource("TileMapPattern_o0rx1")
+pattern_36 = SubResource("TileMapPattern_csgqr")
+pattern_37 = SubResource("TileMapPattern_j7c2b")
+pattern_38 = SubResource("TileMapPattern_hr6fa")
+pattern_39 = SubResource("TileMapPattern_0mw12")

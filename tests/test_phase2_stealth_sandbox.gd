@@ -479,9 +479,8 @@ func test_fog_of_war_enemy_visibility_heroine_intent_preview_and_2nd_step_cone_b
 
 
 func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
-	# The room painted in StealthSandbox.tscn (GroundLayer + PropsLayer) must reproduce the reference
-	# code-built room exactly: same tile types, same prop art, same decals.
-	# (The scene root is a placeholder in the editor test runner, so only its native TileMapLayer children are used.)
+	# The room painted in StealthSandbox.tscn (GroundLayer + PropsLayer + Props) must reproduce the reference
+	# code-built room: same tile types, same scene props, same decals.
 	var fresh_tileset: TileSet = ResourceLoader.load(
 		"res://assets/tilesets/stealth_room_tileset.tres",
 		"TileSet",
@@ -498,32 +497,29 @@ func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
 		var l := scene_root.get_node(NodePath(layer_name)) as TileMapLayer
 		l.tile_set = fresh_tileset
 		layers.append(l)
+	var props: Array[RoomProp] = []
+	var prop_container := scene_root.get_node_or_null(NodePath(StealthSandboxController.PROP_CONTAINER_NAME)) as Node2D
+	if prop_container != null:
+		for child in prop_container.get_children():
+			if child is RoomProp:
+				props.append(child as RoomProp)
 	var painted_grid := track(TacticalGrid.new()) as TacticalGrid
-	assert_true(painted_grid.load_from_tile_map_layers(layers), "Painted layers load successfully")
+	assert_true(painted_grid.load_from_tile_map_layers(layers, props), "Painted layers and RoomProp nodes load successfully")
 
 	var reference := track(TacticalGrid.new()) as TacticalGrid
 	reference.build_default_sandbox_room()
 
 	assert_eq(painted_grid.grid_width, reference.grid_width, "Painted room width matches the painted bounding box")
 	assert_eq(painted_grid.grid_height, reference.grid_height, "Painted room height matches the painted bounding box")
+	assert_eq(painted_grid.get_props().size(), reference.get_props().size(), "Scene prop count matches the reference room")
 
 	var type_mismatches: int = 0
-	var sprite_mismatches: int = 0
-	var mismatch_info: String = ""
 	for y in range(reference.grid_height):
 		for x in range(reference.grid_width):
 			var cell := Vector2i(x, y)
 			if painted_grid.get_tile_type(cell) != reference.get_tile_type(cell):
 				type_mismatches += 1
-			var t: TacticalGrid.TileType = reference.get_tile_type(cell)
-			if t == TacticalGrid.TileType.PILLAR or t == TacticalGrid.TileType.LOW_COVER:
-				var painted_region: Rect2 = painted_grid.get_prop_sprite(cell)["region"]
-				var reference_region: Rect2 = reference.get_prop_sprite(cell)["region"]
-				if painted_region != reference_region:
-					sprite_mismatches += 1
-					mismatch_info += " cell=%s painted=%s ref=%s;" % [str(cell), str(painted_region), str(reference_region)]
-	assert_eq(type_mismatches, 0, "Every painted tile type matches the reference room")
-	assert_eq(sprite_mismatches, 0, "Every painted prop uses the same sprite region as the reference room:" + mismatch_info)
+	assert_eq(type_mismatches, 0, "Every painted/prop tile type matches the reference room")
 	assert_true(painted_grid._floor_decals.has(Vector2i(4, 8)), "Painted floor clutter decal is loaded")
 
 	var no_layers: Array[TileMapLayer] = []
@@ -539,7 +535,7 @@ func _make_prop_grid() -> TacticalGrid:
 func test_scene_prop_tall_1x3_fades_from_every_cell_behind_it() -> void:
 	var g: TacticalGrid = _make_prop_grid()
 	# 1x3 cabinet, 1x1 base at (3, 8); sprite covers (3, 6..8)
-	g.register_prop(Vector2i(3, 8), RoomProp.DEFAULT_TEXTURE, Rect2(288, 0, 32, 96), TacticalGrid.TileType.PILLAR, 0, [Vector2i(0, 0)] as Array[Vector2i])
+	g.register_prop(Vector2i(3, 8), RoomProp.DEFAULT_TEXTURE, Rect2(9, 0, 1, 3), TacticalGrid.TileType.PILLAR, 0, [Vector2i(0, 0)] as Array[Vector2i])
 	assert_false(g.is_walkable(Vector2i(3, 8)), "1x3 cabinet base blocks movement")
 	assert_true(g.is_walkable(Vector2i(3, 7)), "Cells covered only by the art stay walkable")
 	assert_true(g.is_walkable(Vector2i(3, 6)), "Top art cell stays walkable")
@@ -558,7 +554,7 @@ func test_scene_prop_tall_1x3_fades_from_every_cell_behind_it() -> void:
 func test_scene_prop_wide_and_sideways_footprints() -> void:
 	var g: TacticalGrid = _make_prop_grid()
 	# Wide 2x2 cabinet (2x1 base) at anchor (4, 5): art (4..5, 4..5)
-	g.register_prop(Vector2i(4, 5), RoomProp.DEFAULT_TEXTURE, Rect2(0, 32, 64, 64), TacticalGrid.TileType.PILLAR, 0, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
+	g.register_prop(Vector2i(4, 5), RoomProp.DEFAULT_TEXTURE, Rect2(0, 1, 2, 2), TacticalGrid.TileType.PILLAR, 0, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
 	for behind_x in [4, 5]:
 		g.update_pillar_occlusion([Vector2i(behind_x, 4)] as Array[Vector2i])
 		assert_true(g.faded_props.has(0), "Character behind either half of the wide cabinet fades the whole prop (x=%d)" % behind_x)
@@ -566,7 +562,7 @@ func test_scene_prop_wide_and_sideways_footprints() -> void:
 	assert_false(g.faded_props.has(0), "Character beside the wide cabinet does not fade it")
 
 	# Sideways 1x3 cabinet, 1x2 base, anchor (9, 9): base (9,9) + (9,8); art (9, 7..9)
-	var side: int = g.register_prop(Vector2i(9, 9), RoomProp.DEFAULT_TEXTURE, Rect2(288, 160, 32, 96), TacticalGrid.TileType.PILLAR, 0, [Vector2i(0, 0), Vector2i(0, -1)] as Array[Vector2i])
+	var side: int = g.register_prop(Vector2i(9, 9), RoomProp.DEFAULT_TEXTURE, Rect2(9, 5, 1, 3), TacticalGrid.TileType.PILLAR, 0, [Vector2i(0, 0), Vector2i(0, -1)] as Array[Vector2i])
 	assert_false(g.is_walkable(Vector2i(9, 9)), "Sideways cabinet base cell 1 blocks")
 	assert_false(g.is_walkable(Vector2i(9, 8)), "Sideways cabinet base cell 2 blocks")
 	assert_true(g.is_walkable(Vector2i(9, 7)), "Sideways cabinet top art cell is walkable")
@@ -579,7 +575,7 @@ func test_scene_prop_wide_and_sideways_footprints() -> void:
 func test_scene_prop_low_table_open_corner_and_chair_rows() -> void:
 	var g: TacticalGrid = _make_prop_grid()
 	# Low 2x2 table with the bottom-left cell walkable, anchor (2, 3)
-	g.register_prop(Vector2i(2, 3), RoomProp.DEFAULT_TEXTURE, Rect2(448, 384, 64, 64), TacticalGrid.TileType.LOW_COVER, 0, [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0)] as Array[Vector2i])
+	g.register_prop(Vector2i(2, 3), RoomProp.DEFAULT_TEXTURE, Rect2(14, 12, 2, 2), TacticalGrid.TileType.LOW_COVER, 0, [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0)] as Array[Vector2i])
 	assert_true(g.is_walkable(Vector2i(2, 3)), "Table open corner is walkable")
 	assert_false(g.is_walkable(Vector2i(2, 2)), "Table top-left blocks")
 	assert_false(g.is_walkable(Vector2i(3, 2)), "Table top-right blocks")
@@ -588,8 +584,8 @@ func test_scene_prop_low_table_open_corner_and_chair_rows() -> void:
 	assert_true(g.faded_props.is_empty(), "Low props never fade")
 
 	# Horizontal chair row (2 cells) and vertical chair row (2 cells)
-	g.register_prop(Vector2i(6, 8), RoomProp.DEFAULT_TEXTURE, Rect2(64, 320, 64, 64), TacticalGrid.TileType.LOW_COVER, TacticalGrid.PassAxis.HORIZONTAL, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
-	g.register_prop(Vector2i(10, 8), RoomProp.DEFAULT_TEXTURE, Rect2(192, 320, 32, 64), TacticalGrid.TileType.LOW_COVER, TacticalGrid.PassAxis.VERTICAL, [Vector2i(0, 0), Vector2i(0, -1)] as Array[Vector2i])
+	g.register_prop(Vector2i(6, 8), RoomProp.DEFAULT_TEXTURE, Rect2(2, 10, 2, 2), TacticalGrid.TileType.LOW_COVER, TacticalGrid.PassAxis.HORIZONTAL, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
+	g.register_prop(Vector2i(10, 8), RoomProp.DEFAULT_TEXTURE, Rect2(6, 10, 1, 2), TacticalGrid.TileType.LOW_COVER, TacticalGrid.PassAxis.VERTICAL, [Vector2i(0, 0), Vector2i(0, -1)] as Array[Vector2i])
 	assert_true(g.can_move_between(Vector2i(5, 8), Vector2i(6, 8)), "Horizontal chair row allows left/right entry")
 	assert_false(g.can_move_between(Vector2i(6, 7), Vector2i(6, 8)), "Horizontal chair row blocks vertical entry")
 	assert_true(g.can_move_between(Vector2i(10, 9), Vector2i(10, 8)), "Vertical chair row allows up/down entry")
@@ -610,7 +606,7 @@ func test_room_props_load_through_tile_map_loader_and_share_bounds() -> void:
 			if x == 0 or y == 0 or x == 9 or y == 7:
 				layer.set_cell(Vector2i(x, y), 2, Vector2i(6, 7))
 	var prop := track(RoomProp.new()) as RoomProp
-	prop.region = Rect2(288, 0, 32, 96)
+	prop.region = Rect2(9, 0, 1, 3)
 	var footprint: Array[Vector2i] = [Vector2i(0, 0)]
 	prop.footprint = footprint
 	prop.position = Vector2(4 * 32, 5 * 32)
@@ -625,7 +621,7 @@ func test_room_props_load_through_tile_map_loader_and_share_bounds() -> void:
 
 func test_protagonist_step_respects_directional_chair_rows() -> void:
 	var g: TacticalGrid = _make_prop_grid()
-	g.register_prop(Vector2i(5, 5), RoomProp.DEFAULT_TEXTURE, Rect2(64, 320, 64, 64), TacticalGrid.TileType.LOW_COVER, TacticalGrid.PassAxis.HORIZONTAL, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
+	g.register_prop(Vector2i(5, 5), RoomProp.DEFAULT_TEXTURE, Rect2(2, 10, 2, 2), TacticalGrid.TileType.LOW_COVER, TacticalGrid.PassAxis.HORIZONTAL, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
 	var blocked: Dictionary = sandbox.companion.resolve_protagonist_step(g, Vector2i(5, 4), Vector2i(1, 1), Vector2i.DOWN)
 	assert_false(blocked["moved"], "Stepping into a horizontal chair row from the north is blocked")
 	var allowed: Dictionary = sandbox.companion.resolve_protagonist_step(g, Vector2i(4, 5), Vector2i(1, 1), Vector2i.RIGHT)

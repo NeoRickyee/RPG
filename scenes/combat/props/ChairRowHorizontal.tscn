@@ -4,7 +4,7 @@
 
 [node name="ChairRowHorizontal" type="Node2D"]
 script = ExtResource("1_prop")
-region = Rect2(64, 320, 64, 64)
+region = Rect2(2, 10, 2, 2)
 tile_type = 3
 pass_axis = 1
 footprint = Array[Vector2i]([Vector2i(0, 0), Vector2i(1, 0)])

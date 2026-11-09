@@ -247,4 +247,3 @@ func _snap_cardinal(dir: Vector2) -> Vector2:
 	if absf(dir.x) >= absf(dir.y):
 		return Vector2.RIGHT if dir.x >= 0.0 else Vector2.LEFT
 	return Vector2.DOWN if dir.y >= 0.0 else Vector2.UP
-

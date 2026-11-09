@@ -14,33 +14,31 @@ Rooms are painted in the Godot editor, not coded. The painted data lives in
 4. Save (`Ctrl+S`) and press **F5**. No code changes needed.
 
 Rules the loader applies:
-- Room size = bounding box of everything painted on both layers (top-left painted cell becomes grid `(0, 0)`). Paint a full wall border.
+- Room size = bounding box of everything painted on both layers and placed under `Props` (top-left cell becomes grid `(0, 0)`). Paint a full wall border.
 - Unpainted cells inside the box are plain floor.
-- The layers are authoring-only: hidden at runtime. The grid redraws the room with night lighting, fog and Y-sorting.
-- Tile props are 1 cell wide (use `RoomProp` scenes below for anything wider).
+- The layers and `Props` container are authoring-only: hidden at runtime. The grid redraws the room with night lighting, fog and Y-sorting.
+- All standing furniture (including 1x2 cabinets and lockers) is placed as `RoomProp` scenes under `Props`.
 - Wall cameras are not tiles: edit `wall_camera_cells` on the `StealthSandbox` root node in the Inspector.
 - Enemy spawns and patrol routes are still in `StealthSandboxController._setup_sandbox()`.
 
-## Multi-cell props (`RoomProp` scenes) — for all furniture bigger than one cell
+## Furniture props (`RoomProp` scenes) — for all standing furniture
 
-Tall/wide/sideways cabinets, tables with a walkable corner and chair rows are **prop scenes**, not tiles.
+All cabinets, lockers, tables and chair rows are **prop scenes**, not TileMap tiles.
 A prop is a small scene whose root is a `RoomProp` node. Ready-made props live in `res://scenes/combat/props/`
-(`TallCabinet1x2`, `TallCabinet1x3`, `TallCabinet1x3Side`, `DoubleCabinet2x2`, `LowTable2x2OpenCorner`,
-`ChairRowHorizontal`, `ChairRowVertical`).
+(`TallCabinet1x2`, `LowLocker1x2`, etc.).
 
 ### A. Create a new prop
 
 1. **Pick the art.** Open `res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png`
    in an image viewer. The sheet is a 32px grid. Note the top-left cell `(col, row)` and the size in cells `(w, h)` of the item.
-   Convert to pixels: `x = col*32`, `y = row*32`, `width = w*32`, `height = h*32`.
-   Example: a 1-wide, 3-tall cabinet at col 9, row 0 → `Rect2(288, 0, 32, 96)`.
+   Example: a 1-wide, 3-tall cabinet at col 9, row 0 → `Rect2(9, 0, 1, 3)`.
 2. **Start from a copy (easiest).** In Godot's **FileSystem** dock open `res://scenes/combat/props/`, right-click the closest
    existing prop (e.g. `TallCabinet1x3.tscn`) → **Duplicate...** → give it a new name → OK. Double-click the copy to open it.
    *From scratch instead:* **Scene → New Scene → Other Node**, search `RoomProp`, pick it, Create; then **Scene → Save Scene As...**
    into `res://scenes/combat/props/`.
-3. **Rename the root node** (select it, press `F2`) to match the file name.
+3. **Root node name auto-syncs:** Opening or saving (`Ctrl+S`) a duplicated prop scene automatically renames its root `RoomProp` node to match the `.tscn` filename (or press `F2` on the root node to rename it manually).
 4. **Select the root node and fill in the Inspector:**
-   - `Region` — the `Rect2` from step 1 (Position = x, y; Size = width, height). The art appears in the 2D view.
+   - `Region` — the `Rect2` in 32px grid cells from step 1 (`Position = col, row`; `Size = w, h`). The art appears in the 2D view.
    - `Tile Type` — **Tall** (blocks movement and all sight, fades when a detected character is behind it) or
      **Low Cover** (blocks movement; blocks sight only when crouching; never fades).
    - `Pass Axis` — **Solid** for normal furniture; **Horizontal Row** / **Vertical Row** for chair rows

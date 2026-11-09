@@ -1,0 +1,9 @@
+[gd_scene format=3 uid="uid://577cbyubu163"]
+
+[ext_resource type="Script" uid="uid://dlhsj4qymsr36" path="res://scenes/combat/props/RoomProp.gd" id="1_prop"]
+
+[node name="Table2x1Var1" type="Node2D" unique_id=1822240751]
+script = ExtResource("1_prop")
+region = Rect2(15, 2, 2, 2)
+tile_type = 3
+fade_when_occluding = false

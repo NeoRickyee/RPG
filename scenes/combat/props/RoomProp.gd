@@ -19,8 +19,9 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://assets/tilesets/post_apoc_offi
 	set(value):
 		texture = value
 		queue_redraw()
-## Source rectangle in pixels (multiples of 32). Size = sprite footprint on screen, e.g. `32x96` = 1 wide, 3 tall.
-@export var region: Rect2 = Rect2(0, 0, 32, 64):
+## Source rectangle in 32px grid cells on the sprite sheet (`x = col, y = row, w = width_cells, h = height_cells`).
+## Example: `Rect2(9, 0, 1, 3)` = column 9, row 0, 1 cell wide, 3 cells tall.
+@export var region: Rect2 = Rect2(0, 0, 1, 2):
 	set(value):
 		region = value
 		queue_redraw()
@@ -43,12 +44,36 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://assets/tilesets/post_apoc_offi
 @export var fade_when_occluding: bool = true
 
 
+func _ready() -> void:
+	_sync_root_name_to_file()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EDITOR_PRE_SAVE:
+		_sync_root_name_to_file()
+
+
+## Keeps the root node name matched to the `.tscn` file name when a prop scene is duplicated in the editor.
+func _sync_root_name_to_file() -> void:
+	if not Engine.is_editor_hint() or scene_file_path.is_empty():
+		return
+	if get_tree() != null and get_tree().edited_scene_root == self:
+		var expected_name: String = scene_file_path.get_file().get_basename()
+		if not expected_name.is_empty() and name != expected_name:
+			name = expected_name
+
+
 ## Sprite size in cells (`width, height`).
 func get_size_cells() -> Vector2i:
 	return Vector2i(
-		maxi(1, int(roundf(region.size.x / float(TILE_PX)))),
-		maxi(1, int(roundf(region.size.y / float(TILE_PX))))
+		maxi(1, int(roundf(region.size.x))),
+		maxi(1, int(roundf(region.size.y)))
 	)
+
+
+## Source rectangle converted from grid cells to pixels (`region * 32`).
+func get_pixel_region() -> Rect2:
+	return Rect2(region.position * float(TILE_PX), region.size * float(TILE_PX))
 
 
 ## Anchor cell (bottom-left cell of the sprite) in the coordinates of the room's authoring layers.
@@ -70,9 +95,9 @@ func _draw() -> void:
 	if not Engine.is_editor_hint() or texture == null:
 		return
 	var size_cells: Vector2i = get_size_cells()
-	var dst := Rect2(0.0, float(TILE_PX - size_cells.y * TILE_PX), region.size.x, region.size.y)
-	draw_texture_rect_region(texture, dst, region)
+	var px_region: Rect2 = get_pixel_region()
+	var dst := Rect2(0.0, float(TILE_PX - size_cells.y * TILE_PX), px_region.size.x, px_region.size.y)
+	draw_texture_rect_region(texture, dst, px_region)
 	var tint := Color(0.95, 0.35, 0.25, 0.35) if pass_axis == 0 else Color(0.35, 0.95, 0.60, 0.35)
 	for offset in get_footprint_offsets():
 		draw_rect(Rect2(float(offset.x * TILE_PX), float(offset.y * TILE_PX), TILE_PX, TILE_PX), tint, true)
-

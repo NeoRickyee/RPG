@@ -24,7 +24,7 @@ var enemies: Array[PatrolEnemy] = []
 var pinning_enemy_heroine: PatrolEnemy = null
 var pinning_enemy_protagonist: PatrolEnemy = null
 
-var show_debug_telemetry: bool = true
+var show_debug_telemetry: bool = false
 var _embrace_tween: Tween = null
 var _heroine_stepped_with_protagonist_this_turn: bool = false
 var _heroine_steps_this_tick: int = 0
@@ -772,26 +772,10 @@ func _draw() -> void:
 
 	# ==========================================================================
 	# Unified Y-Sort List:
-	# Sorts ALL Tall Pillars/Cabinets (`TileType.PILLAR`), Waist-High Lockers/Desks (`TileType.LOW_COVER`),
-	# and Characters (`Protagonist`, `Heroine`, `Enemies`) by their bottom baseline Y coordinate!
+	# Sorts ALL Scene Props (`RoomProp`) and Characters (`Protagonist`, `Heroine`, `Enemies`)
+	# by their bottom baseline Y coordinate!
 	# ==========================================================================
 	var draw_list: Array[Dictionary] = []
-
-	for y in range(grid.grid_height):
-		for x in range(grid.grid_width):
-			var c := Vector2i(x, y)
-			var t: TacticalGrid.TileType = grid.get_tile_type(c)
-			if grid.is_cell_owned_by_prop(c):
-				continue # Drawn once per prop below (multi-cell art at native size)
-			if t == TacticalGrid.TileType.PILLAR or t == TacticalGrid.TileType.LOW_COVER:
-				var cell_bottom_y: float = g_pos.y + float((y + 1) * grid.tile_size) * g_scale.y
-				draw_list.append({
-					"y": cell_bottom_y,
-					"kind": "prop",
-					"cell": c,
-					"tile_type": t,
-					"variant": grid.get_tile_variant(c),
-				})
 
 	var scene_props: Array[Dictionary] = grid.get_props()
 	for prop_index in range(scene_props.size()):
@@ -837,14 +821,6 @@ func _draw() -> void:
 	for item in draw_list:
 		var kind: String = item["kind"]
 		match kind:
-			"prop":
-				_draw_y_sorted_3_4_prop(
-					item["cell"] as Vector2i,
-					item["tile_type"] as TacticalGrid.TileType,
-					int(item["variant"]),
-					g_pos,
-					g_scale
-				)
 			"room_prop":
 				_draw_room_prop(int(item["index"]), g_pos, g_scale)
 			"enemy":
@@ -892,30 +868,6 @@ func _draw() -> void:
 			y_off += 28.0
 
 
-## Renders a single-cell tile prop: a Tall Pillar / Rusted Cabinet (`TileType.PILLAR`) or a Waist-High
-## Locker / Filing Drawer / Desk (`TileType.LOW_COVER`) from the cell's authoring-tile art.
-func _draw_y_sorted_3_4_prop(
-	cell: Vector2i,
-	tile_type: TacticalGrid.TileType,
-	_variant: int,
-	g_pos: Vector2,
-	g_scale: Vector2
-) -> void:
-	var sprite: Dictionary = grid.get_prop_sprite(cell)
-	var is_tall: bool = tile_type == TacticalGrid.TileType.PILLAR
-	var footprint: Array[Vector2i] = [cell]
-	_draw_prop_art(
-		sprite["texture"] as Texture2D,
-		sprite["region"] as Rect2,
-		cell,
-		footprint,
-		is_tall,
-		is_tall and grid.faded_pillar_cells.has(cell),
-		g_pos,
-		g_scale
-	)
-
-
 ## Renders one multi-cell scene prop (`RoomProp`); tall props fade while a detected character is in their "behind" cells.
 func _draw_room_prop(prop_index: int, g_pos: Vector2, g_scale: Vector2) -> void:
 	var prop: Dictionary = grid.get_props()[prop_index]
@@ -959,11 +911,12 @@ func _draw_prop_art(
 	var dst_size: Vector2 = region.size * g_scale
 	draw_texture_rect_region(texture, Rect2(bottom_left - Vector2(0.0, dst_size.y), dst_size), region, tint)
 
-	for cell in footprint:
-		var outline_col := Color(0.55, 0.62, 0.80, 0.25 * alpha) if is_tall else Color(0.35, 0.78, 0.95, 0.32)
-		if grid.get_cell_pass_axis(cell) != TacticalGrid.PassAxis.ALL:
-			outline_col = Color(0.45, 0.95, 0.72, 0.36)
-		draw_rect(Rect2(g_pos + Vector2(cell) * cell_px + Vector2(3, 3), cell_px - Vector2(6, 6)), outline_col, false, 1.5)
+	if show_debug_telemetry:
+		for cell in footprint:
+			var outline_col := Color(0.55, 0.62, 0.80, 0.25 * alpha) if is_tall else Color(0.35, 0.78, 0.95, 0.32)
+			if grid.get_cell_pass_axis(cell) != TacticalGrid.PassAxis.ALL:
+				outline_col = Color(0.45, 0.95, 0.72, 0.36)
+			draw_rect(Rect2(g_pos + Vector2(cell) * cell_px + Vector2(3, 3), cell_px - Vector2(6, 6)), outline_col, false, 1.5)
 
 
 ## Renders an Orthogonal 3/4 Top-Down Enemy Pawn (`32x48px` standing silhouette scaled 2x):

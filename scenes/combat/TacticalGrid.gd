@@ -38,19 +38,8 @@ const DATA_VARIANT: String = "variant" ## Visual variant index (walls: peeling p
 const DATA_IS_DECAL: String = "is_decal" ## Non-blocking floor clutter drawn on top of the floor
 const DATA_PASS_AXIS: String = "pass_axis" ## `PassAxis` enum value (directional chair row walkability)
 
-## Fallback prop sprites used when a room is built in code instead of painted in the editor (`variant % size`).
-const DEFAULT_PILLAR_REGIONS: Array[Rect2] = [
-	Rect2(15 * 32, 4 * 32, 32, 64), # Tall rusted 3-drawer filing cabinet
-	Rect2(8 * 32, 1 * 32, 32, 64),  # Tall rusted metal locker
-	Rect2(15 * 32, 6 * 32, 32, 64), # Tall oxidized green filing cabinet
-	Rect2(6 * 32, 1 * 32, 32, 64),  # Heavy steel monolith pillar
-]
-const DEFAULT_LOW_COVER_REGIONS: Array[Rect2] = [
-	Rect2(10 * 32, 4 * 32, 32, 64),  # Grey 2-drawer filing locker
-	Rect2(11 * 32, 4 * 32, 32, 64),  # Rusted 2-drawer locker
-	Rect2(0 * 32, 3 * 32, 32, 64),   # Green grungy chest
-	Rect2(10 * 32, 14 * 32, 32, 64), # Heavy low floor safe
-]
+## 2-tile-high wall atlas columns (`row = 7..8`) in `Office_Walls_32x32.png`:
+const WALL_ATLAS_COLS: Array[int] = [6, 7, 8, 11, 12]
 
 # ==============================================================================
 # Grid & Navigation State
@@ -73,9 +62,7 @@ var _tile_variants: Dictionary = {}
 var _cell_pass_axis: Dictionary = {}
 ## Non-blocking floor clutter decals (scattered papers, puddles, trash): `Vector2i -> { "texture": Texture2D, "region": Rect2 }`
 var _floor_decals: Dictionary = {}
-## Sprite of each painted PILLAR / LOW_COVER prop (from the authoring TileSet): `Vector2i -> { "texture": Texture2D, "region": Rect2 }`
-var _prop_sprites: Dictionary = {}
-## Multi-cell scene props (`RoomProp` nodes): `Array[Dictionary]`
+## Multi-cell / scene props (`RoomProp` nodes): `Array[Dictionary]`
 ## `{ "anchor": Vector2i, "texture": Texture2D, "region": Rect2, "tile_type": int, "footprint": Array[Vector2i], "fade_cells": Array[Vector2i] }`
 ## `anchor` = bottom-left cell of the sprite; `fade_cells` = sprite cells north of the footprint ("behind" zone).
 var _props: Array[Dictionary] = []
@@ -141,7 +128,6 @@ func initialize_grid(width: int, height: int) -> void:
 	_tile_variants.clear()
 	_cell_pass_axis.clear()
 	_floor_decals.clear()
-	_prop_sprites.clear()
 	_props.clear()
 	_prop_cells.clear()
 	faded_props.clear()
@@ -172,7 +158,7 @@ func initialize_grid(width: int, height: int) -> void:
 		for x in range(grid_width):
 			var cell := Vector2i(x, y)
 			var is_border: bool = (x == 0 or y == 0 or x == grid_width - 1 or y == grid_height - 1)
-			set_tile_type(cell, TileType.WALL if is_border else TileType.FLOOR, (x * 7 + y * 13) % 5)
+			set_tile_type(cell, TileType.WALL if is_border else TileType.FLOOR, (x * 7 + y * 13) % 5 if is_border else 0)
 
 	queue_redraw()
 
@@ -182,7 +168,7 @@ func initialize_grid(width: int, height: int) -> void:
 func build_default_sandbox_room() -> void:
 	initialize_grid(DEFAULT_WIDTH, DEFAULT_HEIGHT)
 
-	# Tall Pillars & Tall Rusted Cabinets (Block movement & all sight; fade to 45% when occluding tile behind)
+	# Tall Pillars & Tall Rusted Cabinets (`TallCabinet1x2.tscn`: `Rect2(15, 4, 1, 2)`)
 	var pillars: Array[Vector2i] = [
 		Vector2i(5, 4), Vector2i(5, 5),
 		Vector2i(5, 9), Vector2i(5, 10),
@@ -190,21 +176,20 @@ func build_default_sandbox_room() -> void:
 		Vector2i(15, 4), Vector2i(15, 5),
 		Vector2i(15, 9), Vector2i(15, 10),
 	]
-	for i in range(pillars.size()):
-		set_tile_type(pillars[i], TileType.PILLAR, i % 4)
+	for p_cell in pillars:
+		register_prop(p_cell, TEX_FURNITURE, Rect2(15, 4, 1, 2), TileType.PILLAR, PassAxis.ALL, [Vector2i(0, 0)] as Array[Vector2i], true)
 
-	# Waist-High Low_Cover Props: Rusty Lockers, Filing Cabinets, & Overturned Desks
-	# (Block sight when crouching; standing looks over them)
+	# Waist-High Low_Cover Lockers (`LowLocker1x2.tscn`: `Rect2(10, 4, 1, 2)`)
 	var low_covers: Array[Vector2i] = [
 		Vector2i(8, 7), Vector2i(9, 7),
 		Vector2i(12, 6), Vector2i(12, 8),
 	]
-	for i in range(low_covers.size()):
-		set_tile_type(low_covers[i], TileType.LOW_COVER, i % 4)
+	for lc_cell in low_covers:
+		register_prop(lc_cell, TEX_FURNITURE, Rect2(10, 4, 1, 2), TileType.LOW_COVER, PassAxis.ALL, [Vector2i(0, 0)] as Array[Vector2i], false)
 
 	# Contaminated Water Pool (Dirty bathroom puddle + glowing magenta miasma)
 	set_tile_type(Vector2i(10, 12), TileType.CONTAMINATED_WATER, 0)
-	set_tile_type(Vector2i(11, 12), TileType.CONTAMINATED_WATER, 1)
+	set_tile_type(Vector2i(11, 12), TileType.CONTAMINATED_WATER, 0)
 
 	# Non-blocking abandoned office floor clutter (scattered documents, broken clipboard, trash)
 	_set_decal(Vector2i(4, 8), TEX_FURNITURE, Rect2(9 * 32, 9 * 32, 32, 32)) # Scattered papers 1
@@ -259,9 +244,10 @@ func load_from_tile_map_layers(layers: Array[TileMapLayer], props: Array[RoomPro
 	return true
 
 
-## Registers one multi-cell prop. `anchor` = bottom-left cell of the sprite; `footprint_offsets` are cells relative
-## to it (`dy <= 0` is north) that block movement / sight per `tile_type` and `pass_axis`. Sprite cells outside the
-## footprint stay walkable; for tall props (`TileType.PILLAR`) the ones north of the footprint become the fade zone.
+## Registers one multi-cell prop. `anchor` = bottom-left cell of the sprite; `region` is in 32px grid cells
+## (`col, row, width_cells, height_cells`); `footprint_offsets` are cells relative to `anchor` (`dy <= 0` is north)
+## that block movement / sight per `tile_type` and `pass_axis`. Sprite cells outside the footprint stay walkable;
+## for tall props (`TileType.PILLAR`) the ones north of the footprint become the fade zone.
 ## Returns the prop index, or `-1` if no footprint cell is inside the grid.
 func register_prop(
 	anchor: Vector2i,
@@ -273,9 +259,10 @@ func register_prop(
 	fade_enabled: bool = true
 ) -> int:
 	var size_cells := Vector2i(
-		maxi(1, roundi(region.size.x / float(tile_size))),
-		maxi(1, roundi(region.size.y / float(tile_size)))
+		maxi(1, roundi(region.size.x)),
+		maxi(1, roundi(region.size.y))
 	)
+	var pixel_region := Rect2(region.position * float(tile_size), region.size * float(tile_size))
 	var cells: Array[Vector2i] = []
 	for offset in footprint_offsets:
 		var c: Vector2i = anchor + offset
@@ -307,7 +294,7 @@ func register_prop(
 	_props.append({
 		"anchor": anchor,
 		"texture": texture,
-		"region": region,
+		"region": pixel_region,
 		"tile_type": tile_type,
 		"footprint": cells,
 		"fade_cells": fade_cells,
@@ -350,23 +337,10 @@ func _apply_painted_cell(layer: TileMapLayer, painted_cell: Vector2i, cell: Vect
 			_floor_decals[cell] = sprite
 		return
 	set_tile_type(cell, tile_type, variant, pass_axis)
-	if not sprite.is_empty() and (tile_type == TileType.PILLAR or tile_type == TileType.LOW_COVER):
-		_prop_sprites[cell] = sprite
 
 
 func _set_decal(cell: Vector2i, texture: Texture2D, region: Rect2) -> void:
 	_floor_decals[cell] = {"texture": texture, "region": region}
-
-
-## Sprite (`{ "texture", "region" }`) for the PILLAR / LOW_COVER prop at `cell`.
-## Painted tiles use their TileSet art; code-built rooms fall back to the default regions by variant.
-func get_prop_sprite(cell: Vector2i) -> Dictionary:
-	if _prop_sprites.has(cell):
-		return _prop_sprites[cell]
-	var regions: Array[Rect2] = (
-		DEFAULT_PILLAR_REGIONS if get_tile_type(cell) == TileType.PILLAR else DEFAULT_LOW_COVER_REGIONS
-	)
-	return {"texture": TEX_FURNITURE, "region": regions[get_tile_variant(cell) % regions.size()]}
 
 
 # ==============================================================================
@@ -382,7 +356,6 @@ func set_tile_type(cell: Vector2i, type: TileType, variant: int = 0, pass_axis: 
 		return
 	_tiles[cell] = type
 	_tile_variants[cell] = variant
-	_prop_sprites.erase(cell)
 	if pass_axis == PassAxis.ALL:
 		_cell_pass_axis.erase(cell)
 	else:
@@ -797,6 +770,8 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 		for fade_cell: Vector2i in (_props[prop_index]["fade_cells"] as Array[Vector2i]):
 			if occupied_map.has(fade_cell):
 				faded_props[prop_index] = true
+				for fc: Vector2i in (_props[prop_index]["footprint"] as Array[Vector2i]):
+					faded_pillar_cells[fc] = true
 				break
 
 	for cell_key in _tiles.keys():
@@ -806,14 +781,8 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 		var t: TileType = _tiles[c] as TileType
 		if t != TileType.PILLAR and t != TileType.WALL:
 			continue
-		var overhang: int = 1
-		if t == TileType.PILLAR and _prop_sprites.has(c):
-			var reg: Rect2 = (_prop_sprites[c] as Dictionary)["region"] as Rect2
-			overhang = maxi(1, roundi(reg.size.y / float(tile_size)) - 1)
-		for step_n in range(1, overhang + 1):
-			if occupied_map.has(c + Vector2i(0, -step_n)):
-				faded_pillar_cells[c] = true
-				break
+		if occupied_map.has(c + Vector2i(0, -1)):
+			faded_pillar_cells[c] = true
 
 # ==============================================================================
 # Floor Plane & Klei (*Invisible, Inc.*) Tactical Ground Overlay Renderer
@@ -824,7 +793,7 @@ func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
 
 	# --------------------------------------------------------------------------
-	# PASS 1: Dark Abandoned Office & Bathroom Floor Tiles + Decals
+	# PASS 1: Office Floor Tiles `(9, 1)` from `Office_Walls_32x32.png` + Decals
 	# --------------------------------------------------------------------------
 	for y in range(grid_height):
 		for x in range(grid_width):
@@ -842,27 +811,16 @@ func _draw() -> void:
 			elif is_lit_by_cam:
 				tile_modulate = Color(0.62, 0.78, 0.90, 1.0)
 
-			# Draw authentic dirty tile texture from Public Bathroom / Office Walls pack
-			if TEX_BATHROOM != null:
-				# (10, 9) in dirty_publicbathroom_set_withshadow.png is a dark stained 32x32 ceramic floor tile
+			# Draw `(9, 1)` floor tile from `Office_Walls_32x32.png`
+			if TEX_WALLS != null:
 				draw_texture_rect_region(
-					TEX_BATHROOM,
+					TEX_WALLS,
 					rect,
-					Rect2(10 * 32, 9 * 32, 32, 32),
+					Rect2(9 * 32, 1 * 32, 32, 32),
 					tile_modulate
 				)
 			else:
 				draw_rect(rect, Color("#151821"), true)
-
-			# Occasional cracked concrete / missing floor tile variation from Office_Walls_32x32.png
-			var v: int = get_tile_variant(cell)
-			if is_walkable(cell) and v == 3 and TEX_WALLS != null:
-				draw_texture_rect_region(
-					TEX_WALLS,
-					rect,
-					Rect2(9 * 32, 8 * 32, 32, 32),
-					Color(tile_modulate.r, tile_modulate.g, tile_modulate.b, 0.55)
-				)
 
 			# Non-blocking floor clutter (scattered papers, folders)
 			if _floor_decals.has(cell):
@@ -1038,15 +996,14 @@ func _draw_perimeter_wall_tile(cell: Vector2i, rect: Rect2) -> void:
 
 	var wall_alpha: float = 0.45 if faded_pillar_cells.has(cell) else 1.0
 	if cell.y == 0 and cell.x > 0 and cell.x < grid_width - 1 and TEX_WALLS != null:
-		# Draw dark-tinted grungy plaster/brick wall from Office_Walls_32x32.png
+		# Draw 2-tile-high wall from Office_Walls_32x32.png (`(6,7)`, `(7,7)`, `(8,7)`, `(11,7)`, `(12,7)`)
 		var v: int = get_tile_variant(cell)
-		var wall_col: int = 6 + (v % 3) # Columns 6, 7, 8 have peeling wallpaper & exposed brick!
-		draw_rect(Rect2(rect.position.x, rect.position.y, tile_size, 10), Color(0.043, 0.051, 0.075, wall_alpha), true)
+		var wall_col: int = WALL_ATLAS_COLS[posmod(v, WALL_ATLAS_COLS.size())]
 		draw_texture_rect_region(
 			TEX_WALLS,
-			Rect2(rect.position.x, rect.position.y + 8, tile_size, 24),
-			Rect2(wall_col * 32, 8 * 32 + 8, 32, 24),
-			Color(0.45, 0.48, 0.58, wall_alpha)
+			Rect2(rect.position.x, rect.position.y - tile_size, tile_size, tile_size * 2),
+			Rect2(wall_col * 32, 7 * 32, 32, 64),
+			Color(0.55, 0.58, 0.68, wall_alpha)
 		)
 		# Broken blinds window on selected North wall segments
 		if cell.x == 5 or cell.x == 16:
