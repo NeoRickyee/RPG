@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/combat/walls/WallPiece.gd" id="1_wall_piece"]
+[ext_resource type="Texture2D" path="res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png" id="2_walls"]
+
+[node name="WallPerimeterSide" type="Node2D"]
+script = ExtResource("1_wall_piece")
+piece_id = &"perimeter_side"
+baseboard_height_px = 0.0
+region = Rect2(3, 1, 1, 1)
+tile_type = 1
+
+[node name="RoofFill" type="ColorRect" parent="."]
+offset_left = 6.0
+offset_top = 0.0
+offset_right = 26.0
+offset_bottom = 32.0
+color = Color(0, 0, 0, 1)
+
+[node name="LeftBorder" type="Sprite2D" parent="."]
+position = Vector2(0, 0)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(96, 32, 16, 32)
+
+[node name="RightBorder" type="Sprite2D" parent="."]
+position = Vector2(16, 0)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(48, 32, 16, 32)
+

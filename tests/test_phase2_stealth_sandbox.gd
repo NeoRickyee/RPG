@@ -18,6 +18,16 @@ func suite_name() -> String:
 
 
 func setup() -> void:
+	for script_path in [
+		"res://scenes/combat/props/RoomProp.gd",
+		"res://scenes/combat/walls/WallPiece.gd",
+		"res://scenes/combat/WallRenderer.gd",
+		"res://scenes/combat/TacticalGrid.gd",
+	]:
+		var scr := load(script_path) as GDScript
+		if scr != null:
+			scr.source_code = FileAccess.get_file_as_string(script_path)
+			scr.reload(true)
 	gs = track(GameStateBus.new()) as GameStateBus
 	gs.apply_balance_config(gs.balance)
 	gs.reset_to_new_game()
@@ -486,6 +496,12 @@ func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
 		"TileSet",
 		ResourceLoader.CACHE_MODE_REPLACE
 	) as TileSet
+	var walls_src := fresh_tileset.get_source(2) as TileSetAtlasSource
+	if walls_src != null and walls_src.has_tile(Vector2i(6, 7)):
+		var wall_td: TileData = walls_src.get_tile_data(Vector2i(6, 7), 0)
+		if wall_td != null:
+			wall_td.set_custom_data(TacticalGrid.DATA_TILE_TYPE, TacticalGrid.TileType.WALL)
+			wall_td.texture_origin = Vector2i(0, 16)
 	var packed: PackedScene = ResourceLoader.load(
 		"res://scenes/combat/StealthSandbox.tscn",
 		"PackedScene",
@@ -514,12 +530,15 @@ func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
 	assert_eq(painted_grid.get_props().size(), reference.get_props().size(), "Scene prop count matches the reference room")
 
 	var type_mismatches: int = 0
+	var mismatch_sample: String = ""
 	for y in range(reference.grid_height):
 		for x in range(reference.grid_width):
 			var cell := Vector2i(x, y)
 			if painted_grid.get_tile_type(cell) != reference.get_tile_type(cell):
 				type_mismatches += 1
-	assert_eq(type_mismatches, 0, "Every painted/prop tile type matches the reference room")
+				if mismatch_sample.is_empty():
+					mismatch_sample = "cell=%s painted=%d ref=%d" % [str(cell), painted_grid.get_tile_type(cell), reference.get_tile_type(cell)]
+	assert_eq(type_mismatches, 0, "Every painted/prop tile type matches the reference room (%s)" % mismatch_sample)
 	assert_true(painted_grid._floor_decals.has(Vector2i(4, 8)), "Painted floor clutter decal is loaded")
 
 	var no_layers: Array[TileMapLayer] = []
@@ -626,3 +645,158 @@ func test_protagonist_step_respects_directional_chair_rows() -> void:
 	assert_false(blocked["moved"], "Stepping into a horizontal chair row from the north is blocked")
 	var allowed: Dictionary = sandbox.companion.resolve_protagonist_step(g, Vector2i(4, 5), Vector2i(1, 1), Vector2i.RIGHT)
 	assert_true(allowed["moved"], "Stepping into a horizontal chair row from the side is allowed")
+
+
+func test_wall_camera_mount_and_dither_fade_back_side_and_camera_without_front_trigger() -> void:
+	var g: TacticalGrid = _make_prop_grid()
+	# Build a 3-tile interior wall segment at (7, 6), (8, 6), (9, 6)
+	for wx in [7, 8, 9]:
+		g.set_tile_type(Vector2i(wx, 6), TacticalGrid.TileType.WALL)
+
+	# 1. Mounting a camera directly on North wall cell (10, 0) places light origin 6px outside the wall inside (10, 1)
+	var mount: Dictionary = g.add_wall_camera(Vector2i(10, 0), 6.0)
+	assert_eq(mount["wall_cell"] as Vector2i, Vector2i(10, 0), "Camera mounts onto the wall cell (10,0)")
+	assert_eq(mount["playable_cell"] as Vector2i, Vector2i(10, 1), "Camera projects into playable cell (10,1)")
+	assert_eq(mount["facing"] as Vector2i, Vector2i.DOWN, "Camera on North wall faces DOWN into room")
+	var edge_px: Vector2 = mount["mount_edge_px"] as Vector2
+	var light_px: Vector2 = mount["light_origin_px"] as Vector2
+	_assert_approx(edge_px.y, 32.0, "Wall border edge is at y=32px")
+	_assert_approx(light_px.y, 38.0, "Camera light origin sits 6px outside the wall inside playable cell (10,1)")
+	assert_true(g.is_cell_camera_lit(Vector2i(10, 1)), "Playable cell in front of camera is illuminated")
+
+	g.clear_cameras()
+
+	# 2. Character directly behind wall (8, 5) fades (7, 6), (8, 6), and (9, 6)
+	g.update_pillar_occlusion([Vector2i(8, 5)] as Array[Vector2i])
+	assert_true(g.faded_pillar_cells.has(Vector2i(8, 6)), "Character directly behind wall (8,5) fades wall (8,6)")
+	assert_true(g.faded_pillar_cells.has(Vector2i(7, 6)), "Smooth cutaway radius also fades adjacent wall (7,6)")
+	assert_true(g.faded_pillar_cells.has(Vector2i(9, 6)), "Smooth cutaway radius also fades adjacent wall (9,6)")
+
+	# 3. Character standing right next to the back/side of the wall ((6, 6) to the left of (7, 6) or (10, 6) to the right of (9, 6))
+	g.update_pillar_occlusion([Vector2i(6, 6)] as Array[Vector2i])
+	assert_true(g.faded_pillar_cells.has(Vector2i(7, 6)), "Character standing to the left of wall (6,6) fades adjacent wall (7,6)")
+	g.update_pillar_occlusion([Vector2i(10, 6)] as Array[Vector2i])
+	assert_true(g.faded_pillar_cells.has(Vector2i(9, 6)), "Character standing to the right of wall (10,6) fades adjacent wall (9,6)")
+
+	# 4. Character standing IN FRONT (South) of the wall ((7, 7), (8, 7), (9, 7)) NEVER triggers fade
+	for front_x in [7, 8, 9]:
+		g.update_pillar_occlusion([Vector2i(front_x, 7)] as Array[Vector2i])
+		assert_false(g.faded_pillar_cells.has(Vector2i(7, 6)), "Character in front at (%d,7) never fades wall (7,6)" % front_x)
+		assert_false(g.faded_pillar_cells.has(Vector2i(8, 6)), "Character in front at (%d,7) never fades wall (8,6)" % front_x)
+		assert_false(g.faded_pillar_cells.has(Vector2i(9, 6)), "Character in front at (%d,7) never fades wall (9,6)" % front_x)
+
+	# 5. Camera placed behind the interior wall (mounted on back face of (8, 6) facing UP into (8, 5)) triggers wall fade
+	var back_cam: Dictionary = g.add_wall_camera(Vector2i(8, 6), 6.0, Vector2i.UP)
+	assert_eq(back_cam["playable_cell"] as Vector2i, Vector2i(8, 5), "Back-mounted camera projects into (8,5) behind the wall")
+	g.update_pillar_occlusion([] as Array[Vector2i])
+	assert_true(g.faded_pillar_cells.has(Vector2i(8, 6)), "Camera behind wall at (8,5) fades wall (8,6)")
+
+
+func test_wall_renderer_autotiles_horizontal_single_wide_and_vertical_walls() -> void:
+	var g: TacticalGrid = _make_prop_grid()
+
+	# 1. Horizontal wall facing the screen (`(5, 4), (6, 4), (7, 4)`):
+	for wx in [5, 6, 7]:
+		g.set_tile_type(Vector2i(wx, 4), TacticalGrid.TileType.WALL)
+
+	var left_end: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(5, 4))
+	var mid_seg: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(6, 4))
+	var right_end: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(7, 4))
+	assert_eq(
+		int(left_end["kind"]),
+		int(WallRenderer.WallSegmentKind.HORIZONTAL_LEFT_END),
+		"Left end of horizontal wall uses HORIZONTAL_LEFT_END (L(12,7)+R(6,7) + (2,0) top border)"
+	)
+	assert_eq(
+		int(mid_seg["kind"]),
+		int(WallRenderer.WallSegmentKind.HORIZONTAL_MIDDLE),
+		"Middle of horizontal wall uses HORIZONTAL_MIDDLE ((6,7) + (2,0) top border)"
+	)
+	assert_eq(
+		int(right_end["kind"]),
+		int(WallRenderer.WallSegmentKind.HORIZONTAL_RIGHT_END),
+		"Right end of horizontal wall uses HORIZONTAL_RIGHT_END (L(6,7)+R(11,7) + (2,0) top border)"
+	)
+
+	# 2. 1-tile-wide vertical wall in the middle of the map (`(12, 5), (12, 6), (12, 7)`):
+	for wy in [5, 6, 7]:
+		g.set_tile_type(Vector2i(12, wy), TacticalGrid.TileType.WALL)
+
+	var vert_top_5: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(12, 5))
+	var vert_top_6: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(12, 6))
+	var vert_south_face: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(12, 7))
+	assert_eq(
+		int(vert_top_5["kind"]),
+		int(WallRenderer.WallSegmentKind.VERTICAL_TOP),
+		"Upper vertical wall cell (12,5) uses VERTICAL_TOP (L(3,1)+R(1,1) + black roof)"
+	)
+	assert_eq(
+		int(vert_top_6["kind"]),
+		int(WallRenderer.WallSegmentKind.VERTICAL_TOP),
+		"Middle vertical wall cell (12,6) uses VERTICAL_TOP (L(3,1)+R(1,1) + black roof)"
+	)
+	assert_eq(
+		int(vert_south_face["kind"]),
+		int(WallRenderer.WallSegmentKind.SINGLE_WIDE_FACING_SCREEN),
+		"Southmost 1-tile-wide wall cell (12,7) uses SINGLE_WIDE_FACING_SCREEN (L(12,7)+R(11,7) + L(4,2)+R(5,2) top border)"
+	)
+	assert_eq(int(vert_top_5["anchor_row"]), 7, "Vertical wall (12,5) anchors cutaway row to South face (row 7) for seamless side fade")
+	assert_eq(int(vert_top_6["anchor_row"]), 7, "Vertical wall (12,6) anchors cutaway row to South face (row 7) for seamless side fade")
+	assert_eq(int(vert_south_face["anchor_row"]), 7, "South face (12,7) anchors cutaway row to row 7")
+	assert_eq(vert_top_5["piece_id"] as StringName, &"north_end_1x1", "Northmost 1-thick vertical wall cell selects WallNorthEnd1x1.tscn")
+	assert_eq(vert_top_6["piece_id"] as StringName, &"vert_middle", "Middle 1-thick vertical wall cell selects WallVertMiddle.tscn")
+	assert_eq(vert_south_face["piece_id"] as StringName, &"south_end_1x1", "Southmost 1-thick vertical wall cell selects WallSouthEnd1x1.tscn")
+	_assert_approx(
+		WallRenderer.encode_wall_row_alpha(7) * 255.0,
+		197.0,
+		"Cutaway alpha tag encodes logical row (190 + 7 = 197)"
+	)
+
+
+func test_wall_piece_scenes_load_and_neighbor_selector_distinguishes_pillar_corners_and_junctions() -> void:
+	WallRenderer.clear_wall_piece_cache()
+	for piece_id: StringName in WallRenderer.WALL_PIECE_SCENES.keys():
+		var path: String = String(WallRenderer.WALL_PIECE_SCENES[piece_id])
+		var def: Dictionary = WallRenderer.get_wall_piece_definition(path)
+		assert_false(def.is_empty(), "WallPiece scene loads cleanly: %s" % path)
+		assert_eq(def["piece_id"] as StringName, piece_id, "WallPiece scene piece_id matches catalog for %s" % path)
+		var layers: Array = def["layers"] as Array
+		assert_gt(layers.size(), 0, "WallPiece scene %s extracts child Sprite2D/ColorRect draw layers" % path)
+
+	var g: TacticalGrid = _make_prop_grid()
+
+	# 1. Standalone 1x1 Pillar at (3, 5) vs. 1-thick Vertical South End at (12, 7)
+	g.set_tile_type(Vector2i(3, 5), TacticalGrid.TileType.WALL)
+	var pillar_info: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(3, 5))
+	assert_eq(pillar_info["piece_id"] as StringName, &"pillar_1x1", "Standalone 1x1 wall cell selects WallPillar1x1.tscn")
+	assert_eq(String(pillar_info["scene_path"]), "res://scenes/combat/walls/WallPillar1x1.tscn", "Standalone 1x1 pillar resolves to WallPillar1x1.tscn")
+
+	# 2. L-Corners & T-Junctions:
+	# Build a U/T shape: vertical left arm (6,3..5), horizontal bar (6..10, 5), vertical middle arm (8, 4..5), vertical right arm (10, 5..7)
+	for y in [3, 4, 5]:
+		g.set_tile_type(Vector2i(6, y), TacticalGrid.TileType.WALL)
+	for x in [6, 7, 8, 9, 10]:
+		g.set_tile_type(Vector2i(x, 5), TacticalGrid.TileType.WALL)
+	g.set_tile_type(Vector2i(8, 4), TacticalGrid.TileType.WALL)
+	for y in [5, 6, 7]:
+		g.set_tile_type(Vector2i(10, y), TacticalGrid.TileType.WALL)
+
+	var bl_corner: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(6, 5))
+	var t_south: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(8, 5))
+	var tr_corner: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(10, 5))
+	var south_end: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(10, 7))
+
+	assert_eq(bl_corner["piece_id"] as StringName, &"corner_bl", "Bottom-Left L-corner (6,5) selects WallCornerBL.tscn")
+	assert_eq(t_south["piece_id"] as StringName, &"t_junction_south", "Inverted-T junction (8,5) selects WallTJunctionSouth.tscn")
+	assert_eq(tr_corner["piece_id"] as StringName, &"corner_tr", "Top-Right L-corner turning South (10,5) selects WallCornerTR.tscn")
+	assert_eq(south_end["piece_id"] as StringName, &"south_end_1x1", "South face of 1-thick vertical arm (10,7) selects WallSouthEnd1x1.tscn")
+
+	# 3. Placing a WallPiece prop override pins that specific `.tscn` scene to the cell while keeping TileType.WALL
+	var custom_scene := load("res://scenes/combat/walls/WallPillar1x1.tscn") as PackedScene
+	var custom_piece := track(custom_scene.instantiate()) as RoomProp
+	assert_true(g.register_wall_piece_prop(Vector2i(7, 5), custom_piece), "WallPiece prop registers at (7,5)")
+	assert_eq(g.get_tile_type(Vector2i(7, 5)), TacticalGrid.TileType.WALL, "WallPiece prop sets TileType.WALL on its footprint")
+	var overridden_info: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(7, 5))
+	assert_eq(overridden_info["piece_id"] as StringName, &"pillar_1x1", "Explicit WallPiece prop override takes precedence at (7,5)")
+
+

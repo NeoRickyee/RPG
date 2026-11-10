@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/combat/walls/WallPiece.gd" id="1_wall_piece"]
+[ext_resource type="Texture2D" path="res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png" id="2_walls"]
+
+[node name="WallHorizRightEnd" type="Node2D"]
+script = ExtResource("1_wall_piece")
+piece_id = &"horiz_right_end"
+tile_type = 1
+
+[node name="TopBorderLeft" type="Sprite2D" parent="."]
+position = Vector2(0, -64)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(64, 0, 16, 32)
+
+[node name="TopBorderRight" type="Sprite2D" parent="."]
+position = Vector2(16, -38)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(176, 90, 16, 6)
+
+[node name="LeftFace" type="Sprite2D" parent="."]
+position = Vector2(0, -32)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(192, 224, 16, 64)
+
+[node name="RightFace" type="Sprite2D" parent="."]
+position = Vector2(16, -32)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(368, 224, 16, 64)
+

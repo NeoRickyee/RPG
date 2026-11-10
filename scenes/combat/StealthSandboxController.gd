@@ -10,12 +10,14 @@ const ROOM_LAYER_NAMES: Array[StringName] = [&"GroundLayer", &"PropsLayer"]
 
 ## Optional child node holding multi-cell `RoomProp` scenes (tall cabinets, tables, chair rows); see `docs/ROOM_AUTHORING.md`.
 const PROP_CONTAINER_NAME: StringName = &"Props"
+const WALL_CUTAWAY_SHADER: Shader = preload("res://shaders/wall_cutaway.gdshader")
 
 ## Wall camera mounts (cells) for painted rooms; each lights `wall_camera_radius_tiles` around it.
 @export var wall_camera_cells: Array[Vector2i] = [Vector2i(14, 1)]
 
 var _injected_game_state: GameStateBus = null
 var _injected_tick_manager: TickManagerBus = null
+var _wall_cutaway_material: ShaderMaterial = null
 
 var grid: TacticalGrid = null
 var companion: CompanionController = CompanionController.new()
@@ -58,6 +60,10 @@ func _tm() -> TickManagerBus:
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if _wall_cutaway_material == null and WALL_CUTAWAY_SHADER != null:
+		_wall_cutaway_material = ShaderMaterial.new()
+		_wall_cutaway_material.shader = WALL_CUTAWAY_SHADER
+		material = _wall_cutaway_material
 	_setup_sandbox()
 
 
@@ -105,9 +111,10 @@ func _setup_sandbox() -> void:
 	if grid == null:
 		grid = TacticalGrid.new()
 		grid.name = "TacticalGrid"
-		# Center the 21x15 grid (672x480 -> scaled 2x = 1344x960) inside the Left 70% viewport (1344x1080)
+		# Position the 21x15 grid (672x480 -> scaled 2x = 1344x960) inside the Left 70% viewport (1344x1080)
+		# with 84px top margin so the North wall's 2-tile face + `(2, 0)` top border sits cleanly inside the frame.
 		grid.scale = Vector2(2.0, 2.0)
-		grid.position = Vector2(0.0, 60.0)
+		grid.position = Vector2(0.0, 84.0)
 		grid.z_index = -1
 		add_child(grid)
 		if not _load_painted_room():
@@ -769,13 +776,32 @@ func _draw() -> void:
 
 	var g_scale: Vector2 = grid.scale
 	var g_pos: Vector2 = grid.position
+	WallRenderer.sync_cutaway_shader_uniforms(_wall_cutaway_material, grid, g_pos, g_scale)
 
 	# ==========================================================================
 	# Unified Y-Sort List:
-	# Sorts ALL Scene Props (`RoomProp`) and Characters (`Protagonist`, `Heroine`, `Enemies`)
-	# by their bottom baseline Y coordinate!
+	# Sorts ALL 2-Tile-High Walls, Wall-Mounted Cameras, Scene Props (`RoomProp`),
+	# and Characters (`Protagonist`, `Heroine`, `Enemies`) by their bottom baseline Y coordinate!
 	# ==========================================================================
 	var draw_list: Array[Dictionary] = []
+
+	for wy in range(grid.grid_height):
+		for wx in range(grid.grid_width):
+			var wc := Vector2i(wx, wy)
+			if grid.is_2tile_wall_cell(wc):
+				draw_list.append({
+					"y": g_pos.y + float((wy + 1) * grid.tile_size) * g_scale.y,
+					"kind": "wall",
+					"cell": wc,
+				})
+
+	for cam: Dictionary in grid.get_camera_sources():
+		var light_px: Vector2 = cam["light_origin_px"] if cam.has("light_origin_px") else grid.cell_to_world_center(cam["cell"] as Vector2i)
+		draw_list.append({
+			"y": g_pos.y + light_px.y * g_scale.y,
+			"kind": "wall_camera",
+			"camera": cam,
+		})
 
 	var scene_props: Array[Dictionary] = grid.get_props()
 	for prop_index in range(scene_props.size()):
@@ -821,6 +847,10 @@ func _draw() -> void:
 	for item in draw_list:
 		var kind: String = item["kind"]
 		match kind:
+			"wall":
+				WallRenderer.draw_wall_cell(self, grid, item["cell"] as Vector2i, g_pos, g_scale)
+			"wall_camera":
+				_draw_wall_camera_mount(item["camera"] as Dictionary, g_pos, g_scale)
 			"room_prop":
 				_draw_room_prop(int(item["index"]), g_pos, g_scale)
 			"enemy":
@@ -866,6 +896,30 @@ func _draw() -> void:
 		for line in lines:
 			draw_string(font, Vector2(1368.0, y_off), line, HORIZONTAL_ALIGNMENT_LEFT, 530, 14, Color("#F2E9E4"))
 			y_off += 28.0
+
+
+## Renders a wall-mounted camera with its bracket anchored on the wall face (`mount_edge_px`)
+## and its housing + pulsing cyan lens extending `6px` into the playable area (`light_origin_px`).
+func _draw_wall_camera_mount(cam: Dictionary, g_pos: Vector2, g_scale: Vector2) -> void:
+	var edge_px: Vector2 = cam["mount_edge_px"] if cam.has("mount_edge_px") else grid.cell_to_world_center(cam["cell"] as Vector2i)
+	var light_px: Vector2 = cam["light_origin_px"] if cam.has("light_origin_px") else edge_px
+	var facing: Vector2 = Vector2(cam["facing"] as Vector2i) if cam.has("facing") else Vector2.DOWN
+
+	var edge_world: Vector2 = g_pos + edge_px * g_scale
+	var lens_world: Vector2 = g_pos + light_px * g_scale
+	var perp := Vector2(-facing.y, facing.x)
+
+	# Wall mounting bracket plate flush with the wall edge
+	var p0: Vector2 = edge_world - perp * 8.0
+	var p1: Vector2 = edge_world + perp * 8.0
+	draw_line(p0, p1, Color("#2B3040"), 4.0)
+	draw_line(edge_world, lens_world, Color("#1A1E2B"), 5.0)
+
+	# Camera housing & glowing cyan lens sitting outside the wall inside the playable area
+	draw_circle(lens_world, 8.5, Color("#0A0C12"))
+	draw_circle(lens_world, 6.0, Color("#00E5FF"))
+	var pulse_r: float = 11.0 + 4.0 * sin(grid.anim_time * 4.0)
+	draw_arc(lens_world, pulse_r, 0.0, TAU, 24, Color(0.0, 0.90, 1.0, 0.50), 1.6)
 
 
 ## Renders one multi-cell scene prop (`RoomProp`); tall props fade while a detected character is in their "behind" cells.

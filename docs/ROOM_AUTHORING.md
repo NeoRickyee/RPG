@@ -19,6 +19,7 @@ Rules the loader applies:
 - The layers and `Props` container are authoring-only: hidden at runtime. The grid redraws the room with night lighting, fog and Y-sorting.
 - All standing furniture (including 1x2 cabinets and lockers) is placed as `RoomProp` scenes under `Props`.
 - Wall cameras are not tiles: edit `wall_camera_cells` on the `StealthSandbox` root node in the Inspector.
+- For detailed instructions on painting horizontal, vertical, and 1-tile-wide walls, auto-tiling top borders, cutaway dither fading, and mounting wall cameras, see [`docs/WALL_AUTHORING.md`](WALL_AUTHORING.md).
 - Enemy spawns and patrol routes are still in `StealthSandboxController._setup_sandbox()`.
 
 ## Furniture props (`RoomProp` scenes) — for all standing furniture

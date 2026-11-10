@@ -26,6 +26,7 @@ enum PassAxis {
 const DEFAULT_WIDTH: int = 21
 const DEFAULT_HEIGHT: int = 15
 const TILE_SIZE: int = 32
+const WallPieceScript = preload("res://scenes/combat/walls/WallPiece.gd")
 
 const TEX_WALLS: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png")
 const TEX_FURNITURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png")
@@ -34,12 +35,8 @@ const TEX_TERRAIN: Texture2D = preload("res://assets/tilesets/post_apoc_office/P
 
 ## Authoring TileSet custom data layer names (see `tools/build_room_tileset.gd`).
 const DATA_TILE_TYPE: String = "tile_type" ## `TileType` enum value
-const DATA_VARIANT: String = "variant" ## Visual variant index (walls: peeling plaster column)
 const DATA_IS_DECAL: String = "is_decal" ## Non-blocking floor clutter drawn on top of the floor
 const DATA_PASS_AXIS: String = "pass_axis" ## `PassAxis` enum value (directional chair row walkability)
-
-## 2-tile-high wall atlas columns (`row = 7..8`) in `Office_Walls_32x32.png`:
-const WALL_ATLAS_COLS: Array[int] = [6, 7, 8, 11, 12]
 
 # ==============================================================================
 # Grid & Navigation State
@@ -56,8 +53,6 @@ var _astar_2d_dirty: bool = true
 
 ## Logical tile storage: `Vector2i -> TileType`
 var _tiles: Dictionary = {}
-## Visual variant index per cell for authentic abandoned office variety: `Vector2i -> int`
-var _tile_variants: Dictionary = {}
 ## Directional passability per cell (for rows of chairs): `Vector2i -> PassAxis`
 var _cell_pass_axis: Dictionary = {}
 ## Non-blocking floor clutter decals (scattered papers, puddles, trash): `Vector2i -> { "texture": Texture2D, "region": Rect2 }`
@@ -70,8 +65,10 @@ var _props: Array[Dictionary] = []
 var _prop_cells: Dictionary = {}
 ## Prop indices currently faded to 45% opacity: `int -> true`
 var faded_props: Dictionary = {}
+## Explicit per-cell `WallPiece` scene overrides placed under `Props` or registered in code: `Vector2i -> Dictionary`
+var _wall_piece_overrides: Dictionary = {}
 ## Persistent or temporary camera light sources: `Array[Dictionary]`
-## `{ "cell": Vector2i, "radius": float }`
+## `{ "cell": Vector2i, "radius": float, "cone_angle_deg": float }`
 var _camera_sources: Array[Dictionary] = []
 
 ## Cached visual telemetry sets updated every tick/step for `_draw()`
@@ -81,6 +78,9 @@ var heroine_lit_cells: Dictionary = {} ## `Vector2i -> true` (heroine's own 145Â
 var aura_affected_cells: Dictionary = {} ## `Vector2i -> true` (walkable tiles inside `aura_scent_radius`)
 var camera_lit_cells: Dictionary = {} ## `Vector2i -> true` (subtle Cyan recon tint)
 var faded_pillar_cells: Dictionary = {} ## `Vector2i -> true` (45% opacity fade when unit or red border is behind)
+## Active world-space cutaway fade lobes for `wall_cutaway.gdshader`:
+## `{ "cell": Vector2i, "center_px": Vector2, "r_inner_px": float, "r_outer_px": float, "max_wall_row": int }`
+var wall_fade_lobes: Array[Dictionary] = []
 var intent_arrows: Array[Dictionary] = [] ## `{ "path": Array[Vector2i], "color": Color }`
 var heroine_intent_cells: Array[Vector2i] = [] ## `[heroine_cell, step1]` (1-tile turn) or `[heroine_cell, step1, step2]` (2-tile turn)
 var fog_echo_pings: Array[Dictionary] = [] ## `{ "cell": Vector2i, "color": Color, "label": String, "ttl": int }`
@@ -125,12 +125,12 @@ func initialize_grid(width: int, height: int) -> void:
 	grid_width = maxi(4, width)
 	grid_height = maxi(4, height)
 	_tiles.clear()
-	_tile_variants.clear()
 	_cell_pass_axis.clear()
 	_floor_decals.clear()
 	_props.clear()
 	_prop_cells.clear()
 	faded_props.clear()
+	_wall_piece_overrides.clear()
 	_camera_sources.clear()
 	_astar_2d_dirty = true
 	watched_enemy_cells.clear()
@@ -139,6 +139,7 @@ func initialize_grid(width: int, height: int) -> void:
 	aura_affected_cells.clear()
 	camera_lit_cells.clear()
 	faded_pillar_cells.clear()
+	wall_fade_lobes.clear()
 	intent_arrows.clear()
 	heroine_intent_cells.clear()
 	fog_echo_pings.clear()
@@ -158,7 +159,7 @@ func initialize_grid(width: int, height: int) -> void:
 		for x in range(grid_width):
 			var cell := Vector2i(x, y)
 			var is_border: bool = (x == 0 or y == 0 or x == grid_width - 1 or y == grid_height - 1)
-			set_tile_type(cell, TileType.WALL if is_border else TileType.FLOOR, (x * 7 + y * 13) % 5 if is_border else 0)
+			set_tile_type(cell, TileType.WALL if is_border else TileType.FLOOR)
 
 	queue_redraw()
 
@@ -188,8 +189,8 @@ func build_default_sandbox_room() -> void:
 		register_prop(lc_cell, TEX_FURNITURE, Rect2(10, 4, 1, 2), TileType.LOW_COVER, PassAxis.ALL, [Vector2i(0, 0)] as Array[Vector2i], false)
 
 	# Contaminated Water Pool (Dirty bathroom puddle + glowing magenta miasma)
-	set_tile_type(Vector2i(10, 12), TileType.CONTAMINATED_WATER, 0)
-	set_tile_type(Vector2i(11, 12), TileType.CONTAMINATED_WATER, 0)
+	set_tile_type(Vector2i(10, 12), TileType.CONTAMINATED_WATER)
+	set_tile_type(Vector2i(11, 12), TileType.CONTAMINATED_WATER)
 
 	# Non-blocking abandoned office floor clutter (scattered documents, broken clipboard, trash)
 	_set_decal(Vector2i(4, 8), TEX_FURNITURE, Rect2(9 * 32, 9 * 32, 32, 32)) # Scattered papers 1
@@ -231,17 +232,51 @@ func load_from_tile_map_layers(layers: Array[TileMapLayer], props: Array[RoomPro
 		for painted_cell in layer.get_used_cells():
 			_apply_painted_cell(layer, painted_cell, painted_cell - bounds.position)
 	for prop in props:
-		register_prop(
-			prop.get_anchor_cell() - bounds.position,
-			prop.texture,
-			prop.region,
-			prop.tile_type,
-			prop.pass_axis,
-			prop.get_footprint_offsets(),
-			prop.fade_when_occluding
-		)
+		var anchor_cell: Vector2i = prop.get_anchor_cell() - bounds.position
+		if prop is WallPieceScript:
+			register_wall_piece_prop(anchor_cell, prop)
+		else:
+			register_prop(
+				anchor_cell,
+				prop.texture,
+				prop.region,
+				prop.tile_type,
+				prop.pass_axis,
+				prop.get_footprint_offsets(),
+				prop.fade_when_occluding
+			)
 	queue_redraw()
 	return true
+
+
+## Registers a `WallPiece` prop scene (`res://scenes/combat/walls/*.tscn`) at `anchor`, marking its
+## footprint cells as `TileType.WALL` and storing its composite child `Sprite2D`/`ColorRect` definition
+## so `WallRenderer` renders this specific wall piece at `anchor`.
+func register_wall_piece_prop(anchor: Vector2i, wall_piece: RoomProp) -> bool:
+	if wall_piece == null or not is_in_bounds(anchor):
+		return false
+	for offset in wall_piece.get_footprint_offsets():
+		var c: Vector2i = anchor + offset
+		if is_in_bounds(c):
+			set_tile_type(c, TileType.WALL, wall_piece.pass_axis as PassAxis)
+	_wall_piece_overrides[anchor] = WallRenderer.extract_definition_from_node(wall_piece, wall_piece.scene_file_path)
+	return true
+
+
+## Overrides the `WallPiece` `.tscn` scene rendered at `cell` (and ensures `cell` is `TileType.WALL`).
+func set_wall_piece_override(cell: Vector2i, scene_path: String) -> bool:
+	if not is_in_bounds(cell) or scene_path.is_empty():
+		return false
+	set_tile_type(cell, TileType.WALL)
+	var def: Dictionary = WallRenderer.get_wall_piece_definition(scene_path)
+	if def.is_empty():
+		return false
+	_wall_piece_overrides[cell] = def
+	return true
+
+
+func get_wall_piece_override(cell: Vector2i) -> Dictionary:
+	return _wall_piece_overrides.get(cell, {}) as Dictionary
 
 
 ## Registers one multi-cell prop. `anchor` = bottom-left cell of the sprite; `region` is in 32px grid cells
@@ -273,7 +308,7 @@ func register_prop(
 
 	var index: int = _props.size()
 	for c in cells:
-		set_tile_type(c, tile_type as TileType, 0, pass_axis as PassAxis)
+		set_tile_type(c, tile_type as TileType, pass_axis as PassAxis)
 		_prop_cells[c] = index
 
 	var fade_cells: Array[Vector2i] = []
@@ -321,22 +356,24 @@ func _apply_painted_cell(layer: TileMapLayer, painted_cell: Vector2i, cell: Vect
 	if data == null:
 		return
 	var tile_type: TileType = int(data.get_custom_data(DATA_TILE_TYPE)) as TileType
-	var variant: int = int(data.get_custom_data(DATA_VARIANT))
 	var pass_axis: PassAxis = PassAxis.ALL
 	if layer.tile_set != null and layer.tile_set.get_custom_data_layer_by_name(DATA_PASS_AXIS) >= 0:
 		pass_axis = int(data.get_custom_data(DATA_PASS_AXIS)) as PassAxis
 
 	var atlas := layer.tile_set.get_source(layer.get_cell_source_id(painted_cell)) as TileSetAtlasSource
+	var atlas_coords: Vector2i = layer.get_cell_atlas_coords(painted_cell)
 	var sprite: Dictionary = {}
 	if atlas != null and atlas.texture != null:
-		var region: Rect2i = atlas.get_tile_texture_region(layer.get_cell_atlas_coords(painted_cell))
+		var region: Rect2i = atlas.get_tile_texture_region(atlas_coords)
 		sprite = {"texture": atlas.texture, "region": Rect2(region)}
+		if tile_type == TileType.FLOOR and atlas.texture == TEX_WALLS and atlas_coords != Vector2i(9, 1):
+			tile_type = TileType.WALL
 
-	if bool(data.get_custom_data(DATA_IS_DECAL)):
+	if layer.tile_set != null and layer.tile_set.get_custom_data_layer_by_name(DATA_IS_DECAL) >= 0 and bool(data.get_custom_data(DATA_IS_DECAL)):
 		if not sprite.is_empty():
 			_floor_decals[cell] = sprite
 		return
-	set_tile_type(cell, tile_type, variant, pass_axis)
+	set_tile_type(cell, tile_type, pass_axis)
 
 
 func _set_decal(cell: Vector2i, texture: Texture2D, region: Rect2) -> void:
@@ -351,11 +388,10 @@ func is_in_bounds(cell: Vector2i) -> bool:
 	return cell.x >= 0 and cell.y >= 0 and cell.x < grid_width and cell.y < grid_height
 
 
-func set_tile_type(cell: Vector2i, type: TileType, variant: int = 0, pass_axis: PassAxis = PassAxis.ALL) -> void:
+func set_tile_type(cell: Vector2i, type: TileType, pass_axis: PassAxis = PassAxis.ALL) -> void:
 	if not is_in_bounds(cell):
 		return
 	_tiles[cell] = type
-	_tile_variants[cell] = variant
 	if pass_axis == PassAxis.ALL:
 		_cell_pass_axis.erase(cell)
 	else:
@@ -371,7 +407,7 @@ func set_tile_type(cell: Vector2i, type: TileType, variant: int = 0, pass_axis: 
 func set_cell_pass_axis(cell: Vector2i, pass_axis: PassAxis) -> void:
 	if not is_in_bounds(cell):
 		return
-	set_tile_type(cell, get_tile_type(cell), get_tile_variant(cell), pass_axis)
+	set_tile_type(cell, get_tile_type(cell), pass_axis)
 
 
 func get_cell_pass_axis(cell: Vector2i) -> PassAxis:
@@ -382,10 +418,6 @@ func get_tile_type(cell: Vector2i) -> TileType:
 	if not is_in_bounds(cell):
 		return TileType.WALL
 	return _tiles.get(cell, TileType.FLOOR) as TileType
-
-
-func get_tile_variant(cell: Vector2i) -> int:
-	return int(_tile_variants.get(cell, 0))
 
 
 func is_walkable(cell: Vector2i) -> bool:
@@ -698,12 +730,73 @@ func compute_smooth_vision_fan_polygon(
 # Persistent Wall Cameras & Fog Echo Pings
 # ==============================================================================
 
-func add_wall_camera(cell: Vector2i, radius_tiles: float = 7.0) -> void:
-	_camera_sources.append({
-		"cell": cell,
-		"radius": radius_tiles,
-	})
+## Mounts a camera onto a wall (`cell` may be the `TileType.WALL` cell itself or the adjacent playable floor cell).
+## Places both the camera art and the logical light center `6.0px` outside the wall face, inside `playable_cell`.
+## `cone_angle_deg` defaults to `360.0` (current omnidirectional circle) and supports `< 360.0` for future vision cones.
+func add_wall_camera(
+	cell: Vector2i,
+	radius_tiles: float = 7.0,
+	facing: Vector2i = Vector2i.ZERO,
+	cone_angle_deg: float = 360.0
+) -> Dictionary:
+	var mount: Dictionary = _resolve_wall_camera_mount(cell, facing)
+	mount["radius"] = radius_tiles
+	mount["cone_angle_deg"] = cone_angle_deg
+	_camera_sources.append(mount)
 	_rebuild_camera_lit_cells()
+	return mount
+
+
+func _resolve_wall_camera_mount(cell: Vector2i, facing: Vector2i = Vector2i.ZERO) -> Dictionary:
+	var wall_cell: Vector2i = cell
+	var playable_cell: Vector2i = cell
+	var resolved_facing: Vector2i = facing
+	var cardinals: Array[Vector2i] = [Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT, Vector2i.LEFT]
+
+	if get_tile_type(cell) == TileType.WALL:
+		if resolved_facing != Vector2i.ZERO and is_in_bounds(cell + resolved_facing) and is_walkable(cell + resolved_facing):
+			playable_cell = cell + resolved_facing
+		else:
+			resolved_facing = Vector2i.DOWN
+			for dir in cardinals:
+				var cand: Vector2i = cell + dir
+				if is_in_bounds(cand) and is_walkable(cand):
+					resolved_facing = dir
+					playable_cell = cand
+					break
+	else:
+		# `cell` is already a playable floor cell: snap the mounting bracket to an adjacent wall cell if one exists
+		playable_cell = cell
+		if resolved_facing != Vector2i.ZERO and get_tile_type(cell - resolved_facing) == TileType.WALL:
+			wall_cell = cell - resolved_facing
+		else:
+			for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var adj_w: Vector2i = cell + dir
+				if is_in_bounds(adj_w) and get_tile_type(adj_w) == TileType.WALL:
+					wall_cell = adj_w
+					resolved_facing = -dir
+					break
+			if resolved_facing == Vector2i.ZERO:
+				resolved_facing = Vector2i.DOWN
+
+	var edge_px: Vector2 = cell_to_world_center( playable_cell )
+	var light_px: Vector2 = edge_px
+	if wall_cell != playable_cell:
+		edge_px = cell_to_world_center(wall_cell) + Vector2(resolved_facing) * (float(tile_size) * 0.5)
+		light_px = edge_px + Vector2(resolved_facing) * 6.0
+
+	return {
+		"cell": playable_cell,
+		"wall_cell": wall_cell,
+		"playable_cell": playable_cell,
+		"facing": resolved_facing,
+		"mount_edge_px": edge_px,
+		"light_origin_px": light_px,
+	}
+
+
+func get_camera_sources() -> Array[Dictionary]:
+	return _camera_sources
 
 
 func clear_cameras() -> void:
@@ -718,15 +811,27 @@ func is_cell_camera_lit(cell: Vector2i) -> bool:
 func _rebuild_camera_lit_cells() -> void:
 	camera_lit_cells.clear()
 	for cam in _camera_sources:
-		var cam_cell: Vector2i = cam["cell"]
+		var cam_cell: Vector2i = cam["playable_cell"] if cam.has("playable_cell") else (cam["cell"] as Vector2i)
+		var light_px: Vector2 = cam["light_origin_px"] if cam.has("light_origin_px") else cell_to_world_center(cam_cell)
 		var radius: float = float(cam["radius"])
-		var r_ceil: int = int(ceilf(radius))
+		var cone_deg: float = float(cam.get("cone_angle_deg", 360.0))
+		var facing_vec: Vector2 = Vector2(cam.get("facing", Vector2i.DOWN) as Vector2i).normalized()
+		var cos_half_cone: float = cos(deg_to_rad(cone_deg * 0.5)) if cone_deg < 359.9 else -1.0
+		var r_ceil: int = int(ceilf(radius)) + 1
 		for dy in range(-r_ceil, r_ceil + 1):
 			for dx in range(-r_ceil, r_ceil + 1):
 				var c := cam_cell + Vector2i(dx, dy)
 				if not is_in_bounds(c) or not is_walkable(c):
 					continue
-				if grid_distance(cam_cell, c) <= radius and has_line_of_sight(cam_cell, c, false, false):
+				var target_px: Vector2 = cell_to_world_center(c)
+				var dist_tiles: float = light_px.distance_to(target_px) / float(tile_size)
+				if dist_tiles > radius + 0.20:
+					continue
+				if cone_deg < 359.9 and c != cam_cell and facing_vec.length_squared() > 0.001:
+					var ray_dir: Vector2 = (target_px - light_px).normalized()
+					if facing_vec.dot(ray_dir) < cos_half_cone - 0.0001:
+						continue
+				if has_line_of_sight(cam_cell, c, false, false):
 					camera_lit_cells[c] = true
 
 
@@ -749,16 +854,24 @@ func decay_fog_echo_pings() -> void:
 			fog_echo_pings[i]["ttl"] = ttl
 
 
-## Updates 45% opacity fading of tall furniture and walls (`faded_props` for scene props, `faded_pillar_cells` for tiles):
-## - Scene props (`register_prop`): a tall prop fades when a detected character stands in ANY of its `fade_cells`
-##   (sprite cells north of the footprint), so 1x3, wide and sideways cabinets all work.
-## - Tile-painted tall tiles (`TileType.PILLAR`) and interior walls (`TileType.WALL`): fade when a detected character
-##   stands in a cell they overhang to the North (1 cell for walls, sprite height - 1 for tall tiles).
-## Occupied cells are detected characters only (vision, camera, or any sound/scent/radar ping in `fog_echo_pings`).
-## Undetected characters never make furniture or walls transparent.
+## True when `cell` is a `TileType.WALL` that renders as a 2-tile-high + top-border wall structure
+## (North perimeter wall and all interior horizontal/vertical walls).
+func is_2tile_wall_cell(cell: Vector2i) -> bool:
+	return WallRenderer.is_2tile_wall_cell(self, cell)
+
+
+## Updates 45% opacity fading of tall furniture (`faded_props`) and builds variable-radius cutaway lobes
+## (`wall_fade_lobes` + `faded_pillar_cells`) for walls:
+## - Scene props (`register_prop`): fade when a detected character stands in ANY of their `fade_cells`.
+## - Walls (`TileType.WALL`) & non-prop pillars: fade smoothly via `wall_cutaway.gdshader` when a character
+##   (protagonist, heroine, detected enemy), active movement/patrol intent path waypoint, or camera is
+##   behind (`source_cell.y < wall.y`) or right next to the back/side (`source_cell.y == wall.y`, `abs(dx) == 1`) of the wall.
+## - Characters standing IN FRONT (South, `source_cell.y > wall.y`) NEVER trigger wall fade.
 func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 	faded_pillar_cells.clear()
 	faded_props.clear()
+	wall_fade_lobes.clear()
+
 	var occupied_map: Dictionary = {}
 	for oc: Vector2i in occupied_cells:
 		occupied_map[oc] = true
@@ -774,6 +887,56 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 					faded_pillar_cells[fc] = true
 				break
 
+	# 1. Character & Ping Fade Lobes (`r_inner = 26px`, `r_outer = 58px` for player/heroine; `24px..54px` for enemies/pings)
+	for oc_key in occupied_map.keys():
+		var oc_cell: Vector2i = oc_key as Vector2i
+		var is_friendly: bool = (oc_cell == protagonist_cell or oc_cell == heroine_cell)
+		wall_fade_lobes.append({
+			"cell": oc_cell,
+			"center_px": cell_to_world_center(oc_cell) + Vector2(0.0, -10.0),
+			"r_inner_px": 26.0 if is_friendly else 24.0,
+			"r_outer_px": 58.0 if is_friendly else 54.0,
+			"max_wall_row": oc_cell.y,
+		})
+
+	# 2. Movement & Patrol Intent Path Waypoints (`r_inner = 16px`, `r_outer = 38px`)
+	var waypoint_seen: Dictionary = occupied_map.duplicate()
+	for hc: Vector2i in heroine_intent_cells:
+		if not waypoint_seen.has(hc):
+			waypoint_seen[hc] = true
+			wall_fade_lobes.append({
+				"cell": hc,
+				"center_px": cell_to_world_center(hc) + Vector2(0.0, -6.0),
+				"r_inner_px": 16.0,
+				"r_outer_px": 38.0,
+				"max_wall_row": hc.y,
+			})
+	for arrow: Dictionary in intent_arrows:
+		if arrow.has("path"):
+			for wp: Vector2i in (arrow["path"] as Array[Vector2i]):
+				if not waypoint_seen.has(wp):
+					waypoint_seen[wp] = true
+					wall_fade_lobes.append({
+						"cell": wp,
+						"center_px": cell_to_world_center(wp) + Vector2(0.0, -6.0),
+						"r_inner_px": 16.0,
+						"r_outer_px": 38.0,
+						"max_wall_row": wp.y,
+					})
+
+	# 3. Cameras Placed Behind a Wall (`r_inner = 32px`, `r_outer = 70px`)
+	for cam: Dictionary in _camera_sources:
+		var play_c: Vector2i = cam["playable_cell"] if cam.has("playable_cell") else (cam["cell"] as Vector2i)
+		var light_px: Vector2 = cam["light_origin_px"] if cam.has("light_origin_px") else cell_to_world_center(play_c)
+		wall_fade_lobes.append({
+			"cell": play_c,
+			"center_px": light_px + Vector2(0.0, -8.0),
+			"r_inner_px": 32.0,
+			"r_outer_px": 70.0,
+			"max_wall_row": play_c.y,
+		})
+
+	# Mark logical `faded_pillar_cells` for any wall / non-prop pillar affected by an active fade lobe
 	for cell_key in _tiles.keys():
 		var c: Vector2i = cell_key as Vector2i
 		if _prop_cells.has(c):
@@ -781,8 +944,24 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 		var t: TileType = _tiles[c] as TileType
 		if t != TileType.PILLAR and t != TileType.WALL:
 			continue
-		if occupied_map.has(c + Vector2i(0, -1)):
-			faded_pillar_cells[c] = true
+		if t == TileType.PILLAR:
+			if occupied_map.has(c + Vector2i(0, -1)):
+				faded_pillar_cells[c] = true
+			continue
+		# `TileType.WALL`: fades when any trigger lobe is behind (`src.y < c.y`) or right next to the back/side (`src.y == c.y`, `abs(dx) == 1`),
+		# and NEVER when the trigger is in front (`src.y > c.y`).
+		var wall_overhang_px: Vector2 = cell_to_world_center(c) + Vector2(0.0, -10.0)
+		for lobe: Dictionary in wall_fade_lobes:
+			var max_row: int = int(lobe["max_wall_row"])
+			if c.y < max_row:
+				continue # Trigger is South (in front) of this wall -> never fade!
+			var src_cell: Vector2i = lobe["cell"] as Vector2i
+			var dx: int = absi(c.x - src_cell.x)
+			var dy: int = c.y - src_cell.y # >= 0
+			var dist_px: float = wall_overhang_px.distance_to(lobe["center_px"] as Vector2)
+			if (dy == 1 and dx <= 1) or (dy == 0 and dx == 1) or (dy <= 2 and dist_px <= float(lobe["r_outer_px"])):
+				faded_pillar_cells[c] = true
+				break
 
 # ==============================================================================
 # Floor Plane & Klei (*Invisible, Inc.*) Tactical Ground Overlay Renderer
@@ -945,26 +1124,19 @@ func _draw() -> void:
 				draw_colored_polygon(tip_poly, col)
 
 	# --------------------------------------------------------------------------
-	# PASS 6: Outer Perimeter Walls (North Cracked Plaster Wall + South Cutaway Strip)
-	# (Interior Pillars, Tall Cabinets, and Low_Cover Lockers are Y-Sorted in StealthSandboxController!)
+	# PASS 6: Outer Perimeter Border Strips & Wall Floor Drop Shadows
+	# (2-Tile-High Walls, Top Borders, Wall Cameras, Scene Props & Characters are Y-Sorted in StealthSandboxController!)
 	# --------------------------------------------------------------------------
 	for y in range(grid_height):
 		for x in range(grid_width):
 			var cell := Vector2i(x, y)
 			if get_tile_type(cell) == TileType.WALL:
 				var rect := Rect2(x * tile_size, y * tile_size, tile_size, tile_size)
-				_draw_perimeter_wall_tile(cell, rect)
+				WallRenderer.draw_floor_shadow_and_perimeter_wall(self, cell, rect)
 
 	# --------------------------------------------------------------------------
-	# PASS 7: Wall Camera Mounts, Fog Echo Pings (`~`), & `[F]` Dash-Strike Reticle
+	# PASS 7: Fog Echo Pings (`~`) & `[F]` Dash-Strike Reticle
 	# --------------------------------------------------------------------------
-	for cam in _camera_sources:
-		var cam_pos: Vector2 = cell_to_world_center(cam["cell"] as Vector2i)
-		draw_circle(cam_pos, 5.5, Color("#0A0C12"))
-		draw_circle(cam_pos, 4.0, Color("#00E5FF"))
-		var pulse_r: float = 7.0 + 2.5 * sin(anim_time * 4.0)
-		draw_arc(cam_pos, pulse_r, 0.0, TAU, 24, Color(0.0, 0.90, 1.0, 0.50), 1.2)
-
 	for ping in fog_echo_pings:
 		var p_center: Vector2 = cell_to_world_center(ping["cell"] as Vector2i)
 		var p_col: Color = ping["color"]
@@ -979,46 +1151,6 @@ func _draw() -> void:
 		draw_corner_brackets(d_rect, 7.0, Color("#00E5FF"), 2.0)
 		if font != null:
 			draw_string(font, d_rect.position + Vector2(3, 11), "[F] DASH", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#00E5FF"))
-
-
-func _draw_perimeter_wall_tile(cell: Vector2i, rect: Rect2) -> void:
-	if cell.y == grid_height - 1:
-		# Cutaway South wall cross-section strip
-		var cutaway := Rect2(rect.position.x, rect.position.y + tile_size - 10, tile_size, 10)
-		draw_rect(cutaway, Color("#12151E"), true)
-		draw_rect(Rect2(cutaway.position.x, cutaway.position.y, tile_size, 3), Color("#3A4158"), true)
-		return
-
-	if is_walkable(cell + Vector2i.DOWN):
-		# Floor drop shadow below North wall
-		var shadow_rect := Rect2(rect.position.x, rect.position.y + tile_size, tile_size, 8)
-		draw_rect(shadow_rect, Color(0.0, 0.0, 0.0, 0.45), true)
-
-	var wall_alpha: float = 0.45 if faded_pillar_cells.has(cell) else 1.0
-	if cell.y == 0 and cell.x > 0 and cell.x < grid_width - 1 and TEX_WALLS != null:
-		# Draw 2-tile-high wall from Office_Walls_32x32.png (`(6,7)`, `(7,7)`, `(8,7)`, `(11,7)`, `(12,7)`)
-		var v: int = get_tile_variant(cell)
-		var wall_col: int = WALL_ATLAS_COLS[posmod(v, WALL_ATLAS_COLS.size())]
-		draw_texture_rect_region(
-			TEX_WALLS,
-			Rect2(rect.position.x, rect.position.y - tile_size, tile_size, tile_size * 2),
-			Rect2(wall_col * 32, 7 * 32, 32, 64),
-			Color(0.55, 0.58, 0.68, wall_alpha)
-		)
-		# Broken blinds window on selected North wall segments
-		if cell.x == 5 or cell.x == 16:
-			draw_texture_rect_region(
-				TEX_WALLS,
-				Rect2(rect.position.x, rect.position.y + 4, tile_size, 26),
-				Rect2(10 * 32, 9 * 32, 32, 32),
-				Color(0.55, 0.65, 0.80, 0.90 * wall_alpha)
-			)
-		draw_rect(rect, Color(0.22, 0.26, 0.36, 0.55 * wall_alpha), false, 1.0)
-	else:
-		# Side border / interior wall structural column
-		draw_rect(rect, Color(0.051, 0.059, 0.090, wall_alpha), true)
-		draw_rect(rect.grow(-2.0), Color(0.118, 0.133, 0.192, wall_alpha), true)
-		draw_rect(rect, Color(0.25, 0.29, 0.40, 0.50 * wall_alpha), false, 1.0)
 
 
 func _draw_hazard_hatching(rect: Rect2, col: Color) -> void:
