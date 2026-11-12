@@ -135,7 +135,7 @@ static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> v
 		],
 		"Protagonist: %s%s | Heroine: %s | Molotovs [2]: %d" % [
 			str(sim.protagonist.cell),
-			" (HELD)" if sim.pins.is_protagonist_restrained() else "",
+			" (HELD)" if sim.pins.is_protagonist_restrained() else (" (DOWN)" if sim.protagonist.is_downed else ""),
 			str(sim.heroine.cell),
 			sim.molotov_count,
 		],
@@ -284,8 +284,8 @@ static func _draw_heroine_pawn(canvas: CanvasItem, grid: TacticalGrid, sim: Comb
 static func _draw_protagonist_pawn(canvas: CanvasItem, grid: TacticalGrid, sim: CombatSim, foot_center: Vector2, font: Font) -> void:
 	_draw_ellipse(canvas, foot_center + Vector2(0, 10), Vector2(19, 8), Color(0, 0, 0, 0.50))
 
-	var is_crouching: bool = sim.gs.is_crouching
-	var base_col := Color("#4EA8DE")
+	var is_crouching: bool = sim.gs.is_crouching or sim.protagonist.is_downed
+	var base_col := Color("#4EA8DE") if not sim.protagonist.is_downed else Color("#5C677D")
 	var torso_h: float = 25.0 if is_crouching else 38.0
 	var torso_rect := Rect2(foot_center.x - 13.0, foot_center.y + 6.0 - torso_h, 26.0, torso_h - 6.0)
 	var head_center := Vector2(foot_center.x, torso_rect.position.y - 7.0)

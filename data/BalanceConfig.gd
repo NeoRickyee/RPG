@@ -49,6 +49,7 @@ extends Resource
 @export_range(0.05, 1.0, 0.05) var alerted_damage_multiplier: float = 0.5 ## Damage multiplier against an alerted (!) target
 @export var assassination_damage: float = 100.0 ## Dash-Strike or a kill on an unalerted target
 @export var protagonist_knockaside_tiles: int = 1 ## How far an enemy shoves the protagonist off its path to her (1-2)
+@export var protagonist_revive_mana_cost: float = 15.0 ## spend_mana when she brings a downed protagonist back
 
 @export_group("Diegetic Crystal Telemetry")
 @export var crystal_max_charge: float = 150.0
@@ -102,6 +103,7 @@ extends Resource
 @export var molotov_size_tiles: int = 3 ## 3x3 tile area
 @export var molotov_duration_ticks: int = 8
 @export var molotov_heroine_shield_mana_cost: float = 15.0
+@export var molotov_fire_damage_per_tick: float = 8.0 ## Damage to each enemy on a burning tile, every tick
 @export var molotov_throw_range_tiles: float = 6.0
 @export var restraint_trap_pin_ticks: int = 5
 @export var doorbell_noise_radius_tiles: float = 6.0

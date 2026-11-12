@@ -28,6 +28,9 @@ var investigate_target_cell: Vector2i = NO_CELL
 var last_seen_heroine_cell: Vector2i = NO_CELL
 var last_seen_protagonist_cell: Vector2i = NO_CELL
 
+## Board shared by every enemy in the combat (set by `CombatSim.add_enemy`).
+var blackboard: SquadBlackboard = null
+
 var max_hp: float = 1.0
 var hp: float = 1.0
 ## `spend_mana` per hit that lands on the heroine.

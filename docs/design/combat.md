@@ -29,7 +29,7 @@ Standard enemies and the Bureau Inspector use the same priority:
 
 1. If the heroine is in sight and not already pinned, the enemy goes for her, and contact follows the facing rule above.
 2. If the protagonist stands on the enemy's path to her, he is knocked aside `protagonist_knockaside_tiles` (1–2, tuning) to a random side, perpendicular to the enemy's path. If both side cells are blocked, he and the enemy swap places. Either way the enemy carries on.
-3. If the heroine is already pinned or out of sight, the enemy goes for the protagonist and pins him on contact. She drops everything to come and free him. Time keeps working as usual for him: a direction key advances a tick without moving him (see [stealth.md](stealth.md)).
+3. If the heroine is already pinned or out of sight, the enemy goes for the protagonist and pins him on contact. She drops everything to come and free him: when she reaches his attacker, it lets go of him and fights her. He stays down until she has won and spent `protagonist_revive_mana_cost` next to him to bring him back. While he is held or down he cannot move or use items, but time keeps working as usual: a direction key advances a tick without moving him (see [stealth.md](stealth.md)).
 4. An enemy holding the protagonist lets go of him as soon as it sees the heroine at `TIER_0_DEPLETED`, and goes for her.
 
 ## While she is pinned
@@ -55,7 +55,7 @@ Standard enemies and the Bureau Inspector use the same priority:
 The protagonist cannot fight or shove an attacker off. Outside boss arenas he has two tools:
 
 - **Resonance Crystal.** Its charge refills her mana. If that lifts her to `TIER_3`, she self-unpins on her own. A clean charge currently also ends a collapse early; that is under review.
-- **Molotov.** Fire on the pinning enemy breaks the pin. While she still has her uniform (`TIER_1` or better), it shields her at the cost of `spend_mana(15.0)`. At `TIER_0` the fire injures her, which is the game's only Combat Game Over ("Critical Friendly-Fire Injury", load the pre-combat save).
+- **Molotov.** Fire on the pinning enemy breaks the pin. Every enemy on a burning tile takes `molotov_fire_damage_per_tick` each tick and runs for the nearest tile out of the fire; one that cannot get out burns. While she still has her uniform (`TIER_1` or better), it shields her at the cost of `spend_mana(15.0)`. At `TIER_0` the fire injures her, which is the game's only Combat Game Over ("Critical Friendly-Fire Injury", load the pre-combat save).
 
 Boss arenas add their own rescue options (see [bosses.md](bosses.md)).
 

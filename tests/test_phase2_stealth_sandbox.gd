@@ -1023,15 +1023,45 @@ func test_enemy_goes_for_the_protagonist_while_she_is_pinned_and_she_frees_him_b
 	assert_eq(sim.pins.protagonist_pinner, hunter, "PinSystem records who holds him")
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "He is spotted: no observation presentation")
 
-	# She is freed and drops everything to fight his attacker.
+	# She is freed and drops everything to go for his attacker.
 	sim.pins.end_heroine_pin()
 	gs.add_instability(-gs.instability_gauge)
 	for _i in range(40):
 		if not sim.pins.is_protagonist_restrained():
 			break
 		sim.command_wait()
-	assert_false(sim.pins.is_protagonist_restrained(), "She frees him")
-	assert_false(hunter.is_active(), "By bringing his attacker's HP to 0")
+	assert_false(sim.pins.is_protagonist_restrained(), "When she reaches it, it lets him go")
+	assert_eq(hunter.state, PatrolEnemy.State.HARD_FIGHT, "and fights her")
+	assert_true(sim.protagonist.is_downed, "He stays incapacitated")
+
+	# Down: no moving, no items; a direction key still advances a tick.
+	var p_cell: Vector2i = sim.protagonist.cell
+	var t: int = sim.tick_count
+	assert_false(sim.command_move(Vector2i.LEFT), "A downed protagonist cannot move")
+	assert_eq(sim.protagonist.cell, p_cell, "He stays put")
+	assert_eq(sim.tick_count, t + 1, "The key advanced one tick")
+	gs.crystal_charge = 50.0
+	assert_false(sim.command_use_crystal(), "A downed protagonist cannot use items")
+
+	var mana_before_fight: float = gs.mana_total
+	for _i in range(40):
+		if not hunter.is_active():
+			break
+		sim.command_wait()
+	assert_false(hunter.is_active(), "She wins the fight (HP to 0)")
+	assert_true(gs.mana_total < mana_before_fight - gs.balance.heroine_attack_mana_cost, "It fought back: its hits cost her mana")
+
+	var revived: Array[bool] = [false]
+	sim.protagonist_revived.connect(func() -> void: revived[0] = true)
+	var mana_before_revive: float = gs.mana_total
+	for _i in range(20):
+		if not sim.protagonist.is_downed:
+			break
+		sim.command_wait()
+	assert_true(revived[0] and not sim.protagonist.is_downed, "She goes to him and brings him back")
+	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), 1, "She revives him from next to him")
+	_assert_approx(mana_before_revive - gs.mana_total, gs.balance.protagonist_revive_mana_cost, "Reviving costs protagonist_revive_mana_cost", 0.5)
+	assert_true(sim.command_move(Vector2i.UP) or sim.command_move(Vector2i.DOWN), "He can move again")
 
 
 func test_holder_lets_him_go_for_a_tier0_heroine_fail_forward() -> void:
@@ -1091,6 +1121,78 @@ func test_molotov_breaks_the_pin_shields_her_and_blocks_paths() -> void:
 	var path: Array[Vector2i] = map.get_grid_path_avoiding(Vector2i(1, 7), Vector2i(5, 7), sim.get_burning_cells(), {}, 1.0, false)
 	for c in path:
 		assert_false(sim.is_burning(c), "Burning cells block pathfinding")
+
+
+func test_fire_burns_enemies_each_tick_and_they_run_for_the_nearest_safe_tile() -> void:
+	sim.enemies.clear()
+	sim.protagonist.cell = Vector2i(2, 12)
+	sim.heroine.cell = Vector2i(2, 11)
+	var burner := PatrolEnemy.new(&"burner", Vector2i(7, 12), Vector2.LEFT, [Vector2i(7, 12)])
+	sim.add_enemy(burner)
+	var bystander := PatrolEnemy.new(&"bystander", Vector2i(9, 12), Vector2.LEFT, [Vector2i(9, 12)])
+	sim.add_enemy(bystander)
+	sim.molotov_count = 1
+	sim.protagonist.cell = Vector2i(4, 12)
+	var hp_before: float = burner.hp
+	assert_true(sim.command_throw_molotov(Vector2i(7, 12)), "Thrown at the enemy")
+	assert_true(hp_before - burner.hp >= gs.balance.molotov_fire_damage_per_tick - 0.01 or not sim.is_burning(burner.cell), "Fire damaged it on the tick it was in")
+	var posted: Variant = sim.blackboard.get_post(&"burner", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
+	assert_true(posted is Vector2i and not sim.is_burning(posted as Vector2i), "It posted its escape tile on the squad blackboard")
+	for _i in range(3):
+		if not sim.is_burning(burner.cell):
+			break
+		sim.command_wait()
+	assert_false(sim.is_burning(burner.cell), "It ran out of the fire by the shortest path")
+	assert_true(burner.is_active(), "It survived by escaping")
+	sim.command_wait()
+	assert_true(sim.blackboard.get_post(&"burner", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET) == null, "Out of the fire it withdraws its post")
+	for _i in range(gs.balance.molotov_duration_ticks):
+		sim.command_wait()
+		assert_false(sim.is_burning(bystander.cell), "Enemies outside never walk into fire")
+
+	# An enemy that cannot get out burns down.
+	sim.enemies.clear()
+	var trapped := PatrolEnemy.new(&"trapped", Vector2i(13, 12), Vector2.LEFT, [Vector2i(13, 12)])
+	sim.add_enemy(trapped)
+	sim.molotov_count = 1
+	for c in [Vector2i(12, 12), Vector2i(14, 12), Vector2i(13, 11), Vector2i(13, 13)]:
+		map.set_tile_type(c, SimGridMap.TileType.PILLAR)
+	sim.protagonist.cell = Vector2i(11, 10)
+	assert_true(sim.command_throw_molotov(Vector2i(13, 12)), "Thrown")
+	for _i in range(gs.balance.molotov_duration_ticks):
+		sim.command_wait()
+	var ticks_in_fire: int = gs.balance.molotov_duration_ticks
+	assert_eq(trapped.is_active(), trapped.max_hp > ticks_in_fire * gs.balance.molotov_fire_damage_per_tick, "Fire damage adds up every tick")
+
+
+func test_squad_blackboard_shares_values_and_posts() -> void:
+	var board := SquadBlackboard.new()
+	board.set_shared(&"alarm_cell", Vector2i(4, 4))
+	assert_eq(board.get_shared(&"alarm_cell"), Vector2i(4, 4), "Shared value")
+	board.post(&"a", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, Vector2i(1, 1))
+	board.post(&"b", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, Vector2i(1, 1))
+	assert_eq(board.get_posts(SquadBlackboard.KEY_FIRE_ESCAPE_TARGET).size(), 2, "Every enemy can read every post")
+	board.clear_post(&"a", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
+	assert_eq(board.get_posts(SquadBlackboard.KEY_FIRE_ESCAPE_TARGET).keys(), [&"b"], "Posts are withdrawn per enemy")
+	var e := PatrolEnemy.new(&"e", Vector2i(3, 3))
+	sim.add_enemy(e)
+	assert_eq(e.blackboard, sim.blackboard, "Every enemy in a sim shares one board")
+
+
+func test_play_and_fast_controls_are_ready_for_on_screen_buttons() -> void:
+	var modes: Array = []
+	tm.auto_play_changed.connect(func(m: int) -> void: modes.append(m))
+	tm.toggle_play()
+	tm.toggle_fast()
+	tm.toggle_fast()
+	tm.set_auto_play(TickManagerBus.AutoPlay.PLAY)
+	tm.stop_auto_play()
+	assert_eq(modes, [
+		TickManagerBus.AutoPlay.PLAY, TickManagerBus.AutoPlay.FAST, TickManagerBus.AutoPlay.OFF,
+		TickManagerBus.AutoPlay.PLAY, TickManagerBus.AutoPlay.OFF,
+	], "Buttons toggle and switch modes; every change is signalled for the UI")
+	assert_eq(tm.get_auto_play(), TickManagerBus.AutoPlay.OFF, "State is queryable")
+	assert_true(InputMap.has_action("time_play") and InputMap.has_action("time_fast"), "Keyboard controls exist")
 
 
 func test_molotov_on_a_tier0_heroine_is_the_only_game_over() -> void:

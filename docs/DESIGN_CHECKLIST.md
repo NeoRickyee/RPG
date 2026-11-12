@@ -26,20 +26,25 @@ What changed, which questions are still open, and what the combat demo still nee
 
 **Round 6** (code): every item of the code to-do list below is built, with 54 tests passing headless. Calls made where the docs left room:
 - A fight is one exchange per tick in the resolution step: she strikes first, then each enemy fighting her lands a hit.
-- She frees a held protagonist by fighting his attacker under the HP model (`heroine.md`). The attacker keeps holding him and does not hit back. Open question 2 can overrule this.
-- Molotov: fire on a pinning enemy breaks the pin, burning cells block pathfinding and give light, and an enemy standing in fire cannot grab anyone. There is no fire damage yet (open question 3).
+- An enemy standing in fire cannot grab anyone.
 - Enemies forget a last-seen cell only once they can see it and the target is gone; facing away, they turn toward it first.
 - `OBSERVATION_LOOP` is presentation only: she is pinned and he is unspotted. Time controls are the same in every mode.
 - Room traps pin her with no enemy attached; a Peak or a self-unpin ends the pin. Traps are drawn as a dim marker until their reveal is designed.
 - Fixed: on the tick she stood up, the old cached energy cost let her take one normal-speed step. Costs are now read live.
+
+**Round 7** (code and docs):
+- Freeing him: when she reaches his attacker it lets go and fights her. He stays down (no moving, no items) until she wins and spends `protagonist_revive_mana_cost` (15) next to him. A release for a `TIER_0` heroine (fail-forward step 2) or by fire leaves him standing.
+- Fire deals `molotov_fire_damage_per_tick` to enemies on it each tick, and they take the shortest path out.
+- Enemy AIs share a `SquadBlackboard` (shared values and per-enemy posts); only the fire escape posts to it so far.
+- Play and Fast work through `TickManager` (`toggle_play`, `toggle_fast`, `set_auto_play`, `auto_play_changed`) and the keys `P` and `O`; the on-screen buttons wait for the UI stage.
 
 ## Open questions
 
 In priority order. Answer each before the matching code is written.
 
 1. **Crystal during a collapse.** Should a clean charge end the collapse and apply the reset at once (current code), or take effect only when she stands up?
-2. **A pinned protagonist.** Items work while he is held. Still open: does she free him by fighting the pinner under the HP model? What does an Inspector pin on him mean in story terms?
-3. **Molotov on the pinner.** Proposal: fire damages enemies on burning tiles each tick and enemies refuse to stand in fire, so the pinner lets go and flees or burns.
+2. **A pinned protagonist.** Items work while he is held. Still open: what does an Inspector pin on him mean in story terms?
+3. **Fire escape coordination.** Several enemies in one fire may all run for the same tile and burn. Their AIs share a `SquadBlackboard` and post their escape tiles on it; the rule for using those posts is still to be designed.
 4. **Crystal hand-off range.** The design says adjacent; `crystal_contact_max_distance_tiles` is 2.0.
 5. **Light and autonomous kills.** A player-ordered Dash needs a lit target. Should light matter for her ambushes in `HOLD_COVER` and `AUTONOMOUS_PURGE`?
 6. **Self-suppression.** When exactly does her AI use it below 40? Keep or drop the forced command above 40?

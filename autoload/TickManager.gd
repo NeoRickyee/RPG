@@ -69,6 +69,16 @@ func _process(delta: float) -> void:
 		sim.advance_tick()
 
 
+## Current auto-play mode, for an on-screen Play / Fast button pair (listen to `auto_play_changed`).
+func get_auto_play() -> AutoPlay:
+	return auto_play
+
+
+## Sets auto-play directly (a UI with separate Play, Fast and Pause buttons can call this).
+func set_auto_play(mode: AutoPlay) -> void:
+	_set_auto_play(mode)
+
+
 ## **Play** button: toggles 1 tick per second.
 func toggle_play() -> void:
 	_set_auto_play(AutoPlay.OFF if auto_play == AutoPlay.PLAY else AutoPlay.PLAY)
