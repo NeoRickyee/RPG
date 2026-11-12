@@ -16,10 +16,23 @@ offset_right = 26.0
 offset_bottom = -32.0
 color = Color(0, 0, 0, 1)
 
+[node name="InnerCornerNW" type="Sprite2D" parent="."]
+position = Vector2(0, -64)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(96, 64, 16, 6)
+
+[node name="InnerCornerSW" type="Sprite2D" parent="."]
+position = Vector2(0, -38)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(96, 26, 16, 6)
+
 [node name="TopBorderRight" type="Sprite2D" parent="."]
 position = Vector2(16, -64)
 texture = ExtResource("2_walls")
 centered = false
 region_enabled = true
 region_rect = Rect2(48, 32, 16, 32)
-

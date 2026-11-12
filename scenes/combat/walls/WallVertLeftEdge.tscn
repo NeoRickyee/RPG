@@ -23,3 +23,16 @@ centered = false
 region_enabled = true
 region_rect = Rect2(96, 32, 16, 32)
 
+[node name="InnerCornerNE" type="Sprite2D" parent="."]
+position = Vector2(16, -64)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(48, 64, 16, 6)
+
+[node name="InnerCornerSE" type="Sprite2D" parent="."]
+position = Vector2(16, -38)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(48, 26, 16, 6)

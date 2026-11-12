@@ -8,12 +8,26 @@ script = ExtResource("1_wall_piece")
 piece_id = &"horiz_middle"
 tile_type = 1
 
-[node name="TopBorder" type="Sprite2D" parent="."]
+[node name="RoofFill" type="ColorRect" parent="."]
+offset_left = 0.0
+offset_top = -58.0
+offset_right = 32.0
+offset_bottom = -38.0
+color = Color(0, 0, 0, 1)
+
+[node name="TopBorderNorth" type="Sprite2D" parent="."]
 position = Vector2(0, -64)
 texture = ExtResource("2_walls")
 centered = false
 region_enabled = true
-region_rect = Rect2(64, 0, 32, 32)
+region_rect = Rect2(64, 64, 32, 6)
+
+[node name="TopBorderSouth" type="Sprite2D" parent="."]
+position = Vector2(0, -38)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(64, 26, 32, 6)
 
 [node name="FrontFace" type="Sprite2D" parent="."]
 position = Vector2(0, -32)
@@ -21,4 +35,3 @@ texture = ExtResource("2_walls")
 centered = false
 region_enabled = true
 region_rect = Rect2(192, 224, 32, 64)
-

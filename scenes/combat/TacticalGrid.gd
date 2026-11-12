@@ -990,8 +990,10 @@ func _draw() -> void:
 			elif is_lit_by_cam:
 				tile_modulate = Color(0.62, 0.78, 0.90, 1.0)
 
-			# Draw `(9, 1)` floor tile from `Office_Walls_32x32.png`
-			if TEX_WALLS != null:
+			# Draw `(9, 1)` floor tile on walkable/interior cells, and dark wall foundation on `TileType.WALL` cells
+			if t == TileType.WALL:
+				draw_rect(rect, Color("#0E1017"), true)
+			elif TEX_WALLS != null:
 				draw_texture_rect_region(
 					TEX_WALLS,
 					rect,

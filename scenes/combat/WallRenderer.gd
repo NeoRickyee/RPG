@@ -65,6 +65,7 @@ const WALL_PIECE_SCENES: Dictionary = {
 	&"vert_left_edge": WALL_SCENE_DIR + "WallVertLeftEdge.tscn",
 	&"vert_right_edge": WALL_SCENE_DIR + "WallVertRightEdge.tscn",
 	&"vert_interior_fill": WALL_SCENE_DIR + "WallVertInteriorFill.tscn",
+	&"perimeter_north": WALL_SCENE_DIR + "WallPerimeterNorth.tscn",
 	&"perimeter_side": WALL_SCENE_DIR + "WallPerimeterSide.tscn",
 	&"perimeter_south": WALL_SCENE_DIR + "WallPerimeterSouth.tscn",
 }
@@ -147,14 +148,13 @@ static func has_wall(grid: Node2D, cell: Vector2i) -> bool:
 	return grid != null and bool(grid.call("is_in_bounds", cell)) and int(grid.call("get_tile_type", cell)) == TILE_TYPE_WALL
 
 
-## True when `cell` is a `TileType.WALL` that renders as a 2-tile-high + top-border wall structure
-## (North perimeter wall and all interior horizontal/vertical walls).
+## True when `cell` is a `TileType.WALL` that renders as a Y-sorted 2-tile-high + top-border wall structure
+## (North perimeter wall, South perimeter wall, and all interior horizontal/vertical walls).
 static func is_2tile_wall_cell(grid: Node2D, cell: Vector2i) -> bool:
 	if not has_wall(grid, cell):
 		return false
 	var gw: int = int(grid.get("grid_width"))
-	var gh: int = int(grid.get("grid_height"))
-	if cell.y >= gh - 1 or cell.x <= 0 or cell.x >= gw - 1:
+	if cell.x <= 0 or cell.x >= gw - 1:
 		return false
 	return true
 
@@ -218,7 +218,10 @@ static func classify_wall_cell(grid: Node2D, cell: Vector2i) -> Dictionary:
 	var piece_id: StringName = &"horiz_middle"
 	var anchor_row: int = cell.y
 
-	if has_south:
+	if cell.y >= gh - 1:
+		kind = WallSegmentKind.PERIMETER_SOUTH
+		piece_id = &"t_junction_south" if has_north else &"perimeter_south"
+	elif has_south:
 		kind = WallSegmentKind.VERTICAL_TOP
 		anchor_row = mini(cell.y + 2, get_southmost_wall_row(grid, cell))
 		if not has_north and cell.y > 0:
@@ -260,7 +263,9 @@ static func classify_wall_cell(grid: Node2D, cell: Vector2i) -> Dictionary:
 			piece_id = &"corner_br"
 	else:
 		kind = WallSegmentKind.HORIZONTAL_MIDDLE
-		if not has_north:
+		if cell.y == 0 and not has_north:
+			piece_id = &"perimeter_north"
+		elif not has_north:
 			piece_id = &"horiz_middle"
 		elif not north_has_left and not north_has_right:
 			piece_id = &"t_junction_south"
@@ -379,28 +384,13 @@ static func draw_wall_cell(
 	)
 
 
-## Draws floor-plane drop shadows and outer West/East/South perimeter wall pieces onto `grid` (`TacticalGrid`).
+## Draws floor-plane drop shadows and outer West/East perimeter wall pieces onto `grid` (`TacticalGrid`).
 static func draw_floor_shadow_and_perimeter_wall(grid: Node2D, cell: Vector2i, rect: Rect2) -> void:
 	if grid == null:
 		return
 	var info: Dictionary = classify_wall_cell(grid, cell)
 	var def: Dictionary = _resolve_cell_definition(grid, cell, info)
-	var gh: int = int(grid.get("grid_height"))
 	var t_size: float = float(grid.get("tile_size"))
-
-	if cell.y == gh - 1:
-		var south_tint := Color(0.56, 0.60, 0.72, 1.0)
-		_draw_wall_piece_layers(
-			grid,
-			def.get("layers", []) as Array,
-			rect.position,
-			Vector2.ONE,
-			south_tint,
-			south_tint,
-			1.0,
-			0.0
-		)
-		return
 
 	var casts_shadow: bool = bool(def.get("has_floor_drop_shadow", true))
 	if casts_shadow and bool(grid.call("is_walkable", cell + Vector2i.DOWN)):

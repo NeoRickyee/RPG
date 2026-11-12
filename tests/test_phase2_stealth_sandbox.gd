@@ -791,6 +791,13 @@ func test_wall_piece_scenes_load_and_neighbor_selector_distinguishes_pillar_corn
 	assert_eq(tr_corner["piece_id"] as StringName, &"corner_tr", "Top-Right L-corner turning South (10,5) selects WallCornerTR.tscn")
 	assert_eq(south_end["piece_id"] as StringName, &"south_end_1x1", "South face of 1-thick vertical arm (10,7) selects WallSouthEnd1x1.tscn")
 
+	# Verify North & South thin perimeter walls vs. 1-tile-thick interior horizontal walls:
+	var north_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(4, 0))
+	var south_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(4, g.grid_height - 1))
+	assert_eq(north_perim["piece_id"] as StringName, &"perimeter_north", "North perimeter wall (y=0) selects thin WallPerimeterNorth.tscn")
+	assert_eq(south_perim["piece_id"] as StringName, &"perimeter_south", "South perimeter wall (y=gh-1) selects 2-tile-high thin WallPerimeterSouth.tscn")
+	assert_true(g.is_2tile_wall_cell(Vector2i(4, g.grid_height - 1)), "South perimeter wall is a 2-tile-high wall cell that participates in cutaway fade")
+
 	# 3. Placing a WallPiece prop override pins that specific `.tscn` scene to the cell while keeping TileType.WALL
 	var custom_scene := load("res://scenes/combat/walls/WallPillar1x1.tscn") as PackedScene
 	var custom_piece := track(custom_scene.instantiate()) as RoomProp

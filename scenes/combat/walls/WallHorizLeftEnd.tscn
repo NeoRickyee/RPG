@@ -8,19 +8,40 @@ script = ExtResource("1_wall_piece")
 piece_id = &"horiz_left_end"
 tile_type = 1
 
-[node name="TopBorderLeft" type="Sprite2D" parent="."]
-position = Vector2(0, -38)
+[node name="RoofFill" type="ColorRect" parent="."]
+offset_left = 6.0
+offset_top = -58.0
+offset_right = 32.0
+offset_bottom = -38.0
+color = Color(0, 0, 0, 1)
+
+[node name="TopCapNorthLeft" type="Sprite2D" parent="."]
+position = Vector2(0, -64)
 texture = ExtResource("2_walls")
 centered = false
 region_enabled = true
-region_rect = Rect2(128, 90, 16, 6)
+region_rect = Rect2(128, 32, 16, 6)
 
-[node name="TopBorderRight" type="Sprite2D" parent="."]
+[node name="TopBorderNorthRight" type="Sprite2D" parent="."]
 position = Vector2(16, -64)
 texture = ExtResource("2_walls")
 centered = false
 region_enabled = true
-region_rect = Rect2(80, 0, 16, 32)
+region_rect = Rect2(80, 64, 16, 6)
+
+[node name="TopBorderLeft" type="Sprite2D" parent="."]
+position = Vector2(0, -58)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(128, 70, 16, 26)
+
+[node name="TopBorderSouthRight" type="Sprite2D" parent="."]
+position = Vector2(16, -38)
+texture = ExtResource("2_walls")
+centered = false
+region_enabled = true
+region_rect = Rect2(80, 26, 16, 6)
 
 [node name="LeftFace" type="Sprite2D" parent="."]
 position = Vector2(0, -32)
@@ -35,4 +56,3 @@ texture = ExtResource("2_walls")
 centered = false
 region_enabled = true
 region_rect = Rect2(208, 224, 16, 64)
-
