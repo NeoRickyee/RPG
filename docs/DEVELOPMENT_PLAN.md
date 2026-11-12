@@ -60,8 +60,9 @@ Invisible to enemies and Rival; immobilizes for `5 ticks` (if Rival is pinned by
   4. **Pin Rescue Window (Instability Only)**:
      Each pinned tick adds `pin_instability_per_tick`, so the window is `ceil((100 - instability_gauge) / pin_instability_per_tick)` ticks. While `TIER_3` or better she self-unpins after `self_unpin_delay_ticks` by spending `self_unpin_mana_cost`, turning the pin into a `hard_fight_ticks` Hard Fight. `GrabState` follows `outfit_integrity_tier` live; `GRAB_HARD_ESCALATION` exists only at `TIER_0` (re-pinned during `recovery_cooldown`).
   5. **Zero Knockback, Collapse & Weakened State**:
-     Incapacitates only the `1` enemy currently pinning the heroine (0 knockback). Every Peak starts a collapse (`recovery_cooldown`, `TIER_0_DEPLETED`), then `peak_weakened_ticks` of low speed and low damage. Only an attacker-driven Peak costs `1 SLG tick` (`30 min`).
-  6. **Crystal**: the only rescue for a pinned heroine (hand-off or 4-tile throw with line of sight); its charge refills `mana_total` and `mana_current`, lowering instability, and ends a collapse. The Sensory Call costs `spend_mana(0.10 * mana_total)` and never lowers `mana_max`.
+     Incapacitates only the `1` enemy currently pinning the heroine (0 knockback). Every Peak starts a collapse (`recovery_cooldown`) with instability held at `100%` (`TIER_0_DEPLETED` by formula); the reset above applies when the collapse ends, then `peak_weakened_ticks` of low speed and low damage. Only an attacker-driven Peak costs `1 SLG tick` (`30 min`).
+  6. **Rescue tools (outside boss arenas)**: the Crystal (hand-off or 4-tile throw with line of sight; its charge refills `mana_total` and `mana_current`, lowering instability, so she can self-unpin) and the Molotov (breaks the pin while she is `TIER_1`+). The Sensory Call costs `spend_mana(0.10 * mana_total)` and never lowers `mana_max`.
+  7. **Combat model**: enemy HP, heroine damage (reduced vs alerted enemies), per-attack mana costs; see `docs/design/ARCHITECTURE_SPEC.md` 5.7.
 
 ---
 
