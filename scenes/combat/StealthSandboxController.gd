@@ -20,6 +20,10 @@ const HOLD_CLOSE_TWEEN_SEC: float = 0.18
 @export var wall_camera_cells: Array[Vector2i] = [Vector2i(14, 1)]
 ## Resonance Crystal charge the protagonist carries into the sandbox (`[1]` hands or throws it to the heroine).
 @export var start_crystal_charge: float = 100.0
+## Molotovs he carries in (`[2]` throws one on whoever holds one of them).
+@export var start_molotovs: int = 1
+## Game-placed room traps (cells); each pins the heroine once.
+@export var room_trap_cells: Array[Vector2i] = [Vector2i(6, 12)]
 
 var _injected_game_state: GameStateBus = null
 var _injected_tick_manager: TickManagerBus = null
@@ -46,6 +50,10 @@ func _tm() -> TickManagerBus:
 	if _injected_tick_manager != null:
 		return _injected_tick_manager
 	return get_tree().root.get_node_or_null("TickManager") as TickManagerBus if is_inside_tree() else null
+
+
+func _autoload(node_name: String) -> Node:
+	return get_tree().root.get_node_or_null(node_name) if is_inside_tree() else null
 
 
 func _ready() -> void:
@@ -84,6 +92,9 @@ func _setup_sandbox() -> void:
 	grid.bind_sim(sim)
 	sim.place_units(PROTAGONIST_START, Vector2.RIGHT, HEROINE_START, Vector2.RIGHT)
 	gs.set_crystal_charge(start_crystal_charge)
+	sim.molotov_count = start_molotovs
+	for i in range(room_trap_cells.size()):
+		sim.add_room_trap(StringName("room_trap_%02d" % (i + 1)), room_trap_cells[i])
 
 	# Enemy 1 patrols near the centre pillar and low cover.
 	sim.add_enemy(PatrolEnemy.new(&"enemy_01", Vector2i(9, 5), Vector2.LEFT, [Vector2i(9, 5), Vector2i(7, 5), Vector2i(7, 9), Vector2i(9, 9)]))
@@ -97,6 +108,9 @@ func _setup_sandbox() -> void:
 	var tm: TickManagerBus = _tm()
 	if tm != null:
 		tm.bind_sim(sim)
+	var director := _autoload("EventDirector") as EventDirectorBus
+	if director != null:
+		director.bind_sim(sim, tm, _autoload("ContentGate") as ContentGateBus)
 	refresh_tactical_overlays()
 
 
@@ -137,21 +151,46 @@ func _collect_room_props(parent: Node, out: Array[RoomProp]) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if sim == null:
 		return
+	var tm: TickManagerBus = _tm()
+	if event.is_action_released("wait_tick"):
+		if tm != null:
+			tm.set_space_held(false)
+		return
 	if event.is_action_pressed("debug_telemetry"):
 		show_debug_telemetry = not show_debug_telemetry
 		queue_redraw()
+	elif event.is_action_pressed("time_play"):
+		if tm != null:
+			tm.toggle_play()
+	elif event.is_action_pressed("time_fast"):
+		if tm != null:
+			tm.toggle_fast()
 	elif event.is_action_pressed("crouch_toggle"):
 		sim.command_toggle_crouch()
 	elif event.is_action_pressed("stance_toggle"):
 		sim.command_toggle_heroine_mode()
 	elif event.is_action_pressed("hold_close"):
 		toggle_hold_close(not sim.gs.is_holding_close)
-	elif event.is_action_pressed("dash_strike"):
+	elif event.is_action_pressed("wait_tick"):
+		sim.command_wait()
+		if tm != null:
+			tm.set_space_held(true)
+	elif _handle_action_input(event):
+		if tm != null:
+			tm.stop_auto_play() # Moving or using an item stops auto-play
+	else:
+		return
+	refresh_tactical_overlays()
+
+
+## Moves, items and the Dash. Returns true when `event` was one of them.
+func _handle_action_input(event: InputEvent) -> bool:
+	if event.is_action_pressed("dash_strike"):
 		sim.command_dash()
 	elif event.is_action_pressed("item_slot_1"):
 		sim.command_use_crystal()
-	elif event.is_action_pressed("wait_tick"):
-		sim.command_wait()
+	elif event.is_action_pressed("item_slot_2"):
+		sim.command_throw_molotov(sim.default_molotov_target())
 	elif event.is_action_pressed("move_up"):
 		_move(Vector2i.UP)
 	elif event.is_action_pressed("move_down"):
@@ -161,8 +200,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("move_right"):
 		_move(Vector2i.RIGHT)
 	else:
-		return
-	refresh_tactical_overlays()
+		return false
+	return true
 
 
 func _move(delta: Vector2i) -> void:

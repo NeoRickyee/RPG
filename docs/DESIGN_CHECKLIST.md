@@ -24,6 +24,15 @@ What changed, which questions are still open, and what the combat demo still nee
 - Contaminated crystals add +50 instability (`BalanceConfig` updated).
 - Event system: `GameEvent` resources fired by game signals, with conditions, chance and full-screen cutaways. Two trap kinds: player Restraint Traps (enemies and Inspector only) and game-placed room traps (the only ones that can pin her; details pending).
 
+**Round 6** (code): every item of the code to-do list below is built, with 54 tests passing headless. Calls made where the docs left room:
+- A fight is one exchange per tick in the resolution step: she strikes first, then each enemy fighting her lands a hit.
+- She frees a held protagonist by fighting his attacker under the HP model (`heroine.md`). The attacker keeps holding him and does not hit back. Open question 2 can overrule this.
+- Molotov: fire on a pinning enemy breaks the pin, burning cells block pathfinding and give light, and an enemy standing in fire cannot grab anyone. There is no fire damage yet (open question 3).
+- Enemies forget a last-seen cell only once they can see it and the target is gone; facing away, they turn toward it first.
+- `OBSERVATION_LOOP` is presentation only: she is pinned and he is unspotted. Time controls are the same in every mode.
+- Room traps pin her with no enemy attached; a Peak or a self-unpin ends the pin. Traps are drawn as a dim marker until their reveal is designed.
+- Fixed: on the tick she stood up, the old cached energy cost let her take one normal-speed step. Costs are now read live.
+
 ## Open questions
 
 In priority order. Answer each before the matching code is written.
@@ -36,8 +45,9 @@ In priority order. Answer each before the matching code is written.
 6. **Self-suppression.** When exactly does her AI use it below 40? Keep or drop the forced command above 40?
 7. **Peak bloom.** Is the 6-tile or 4-tile bloom a noise, a one-off scent pulse, or both?
 8. **Evening clock.** How do combat ticks advance the SLG clock toward the 21:00 curfew?
-9. **Rescue immunity.** Only if playtests show instant re-pins after a rescue: solve it with a mechanic, not a timer.
-10. **Inspector (Phase 4).** His "follow and only hard-pin at `TIER_1`/`TIER_0`" draft conflicts with the shared target priority. Also open: the grab level at `TIER_1`, what triggers each 1-tick harassment freeze, and what his "2.5x drain" is measured against.
+9. **Fight tuning.** With the placeholder numbers (6 mana per enemy hit), two enemies drain her from full to `TIER_0` in about 10 ticks.
+10. **Rescue immunity.** Only if playtests show instant re-pins after a rescue: solve it with a mechanic, not a timer.
+11. **Inspector (Phase 4).** His "follow and only hard-pin at `TIER_1`/`TIER_0`" draft conflicts with the shared target priority. Also open: the grab level at `TIER_1`, what triggers each 1-tick harassment freeze, and what his "2.5x drain" is measured against.
 
 ## Known gaps in the docs
 
@@ -46,21 +56,23 @@ In priority order. Answer each before the matching code is written.
 ## Code to-do for the combat demo
 
 **Code behind the docs:**
-- [ ] Peak order: hold instability at 100 during the collapse and reset when it ends; remove the `TIER_0` override in `GameState._recalculate_invariant_and_telemetry`.
-- [ ] Remove `peak_slg_tick_cost` and any Peak time cost.
-- [ ] Peak without a pin incapacitates nobody.
-- [ ] A pin during a collapse holds, then resumes normal rules after the reset.
-- [ ] Fight or pin by facing on contact.
-- [ ] Enemy HP per type, heroine damage, `alerted_damage_multiplier`, `assassination_damage`; replace the fixed `hard_fight_ticks`.
-- [ ] Mana cost per heroine attack and per enemy hit.
-- [ ] Target priority, protagonist pins, knock-aside (random side, swap when blocked), release for a `TIER_0` heroine. A pinned protagonist uses normal time controls (a direction key advances a tick); remove `RESCUE_AUTO_TICK`.
-- [ ] Molotov rescue with fire tiles, and the `TIER_0` Game Over.
-- [ ] Enemies chase the last-seen position (code currently chases her live cell).
-- [ ] Time controls: hold-`Space`, Play and Fast; replace `observation_tick_interval_sec` and `rescue_auto_tick_interval_sec` with `auto_tick_interval_sec` / `auto_tick_fast_interval_sec`.
-- [ ] Escape dash: the AI may fire a normal Dash (mana, cooldown, range) on the same tick as a self-unpin.
-- [ ] `[Hold Close]` Peak uses `peak_recovery_cooldown_ticks`; remove `peak_bloom_freeze_ticks`.
-- [ ] `EventDirector` + `GameEvent` resource, and one test event (a room trap).
-- [ ] Follow leash: target a free adjacent cell (`companion_leash_tiles` is still 2.0), pathfind, never teleport.
+- [x] Peak order: hold instability at 100 during the collapse and reset when it ends; remove the `TIER_0` override in `GameState._recalculate_invariant_and_telemetry`.
+- [x] Remove `peak_slg_tick_cost` and any Peak time cost.
+- [x] Peak without a pin incapacitates nobody.
+- [x] A pin during a collapse holds, then resumes normal rules after the reset.
+- [x] Fight or pin by facing on contact.
+- [x] Enemy HP per type, heroine damage, `alerted_damage_multiplier`, `assassination_damage`; replace the fixed `hard_fight_ticks`.
+- [x] Mana cost per heroine attack and per enemy hit.
+- [x] Target priority, protagonist pins, knock-aside (random side, swap when blocked), release for a `TIER_0` heroine. A pinned protagonist uses normal time controls (a direction key advances a tick); remove `RESCUE_AUTO_TICK`.
+- [x] Molotov rescue with fire tiles, and the `TIER_0` Game Over.
+- [x] Enemies chase the last-seen position (code currently chases her live cell).
+- [x] Time controls: hold-`Space`, Play and Fast; replace `observation_tick_interval_sec` and `rescue_auto_tick_interval_sec` with `auto_tick_interval_sec` / `auto_tick_fast_interval_sec`.
+- [x] Escape dash: the AI may fire a normal Dash (mana, cooldown, range) on the same tick as a self-unpin.
+- [x] `[Hold Close]` Peak uses `peak_recovery_cooldown_ticks`; remove `peak_bloom_freeze_ticks`.
+- [x] `EventDirector` + `GameEvent` resource, and one test event (a room trap).
+- [x] Follow leash: target a free adjacent cell (`companion_leash_tiles` is now 1), pathfind, never teleport.
+
+**Next:** a cutaway UI for `EventDirector.event_started` (it auto-finishes today); on-screen Play and Fast buttons (keys `P` and `O` for now); Molotov targeting (key `2` throws on whoever holds one of them).
 
 **Still to build:** chase ripples, the snarl pause, the 1-tile sense halo; the noise system and `STATE_INVESTIGATE_NOISE`; sprint and stamina; the Peak bloom effect; self-suppression AI; `AUTONOMOUS_PURGE`; pocket items; the Phase 3 HUD; moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor; retrying the in-editor MCP test run (it crashed twice during hot reload).
 

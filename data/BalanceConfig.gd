@@ -6,14 +6,13 @@ extends Resource
 @export_group("Mana & Instability Math")
 @export var mana_max: float = 100.0
 @export_range(0.0, 1.0, 0.01) var spell_strain_factor: float = 0.35 ## k slider in spend_mana(M)
-@export_range(0.0, 1.0, 0.01) var peak_total_mana_loss_ratio: float = 0.25 ## x% of current mana_total lost on Peak
-@export_range(0.0, 1.0, 0.01) var peak_max_mana_gain_ratio: float = 0.15 ## y% of mana_max gained on Peak
-@export_range(0.0, 100.0, 0.5) var peak_instability_reset: float = 40.0 ## Instability reset value after Peak
-@export var peak_recovery_cooldown_ticks: int = 6 ## Collapse: combat ticks spent on her knees in TIER_0_DEPLETED (recovery_cooldown)
+@export_range(0.0, 1.0, 0.01) var peak_total_mana_loss_ratio: float = 0.25 ## x% of current mana_total lost in the Peak reset
+@export_range(0.0, 1.0, 0.01) var peak_max_mana_gain_ratio: float = 0.15 ## y% of mana_max gained in the Peak reset
+@export_range(0.0, 100.0, 0.5) var peak_instability_reset: float = 40.0 ## Instability after the reset (when she stands up)
+@export var peak_recovery_cooldown_ticks: int = 6 ## Collapse after every Peak (incl. [Hold Close]): ticks on her knees, instability held at 100
 @export var peak_weakened_ticks: int = 8 ## After the collapse she stands up weakened (low speed, low damage) for this many ticks
 @export var weakened_move_cost_multiplier: float = 2.0 ## Movement energy cost multiplier while weakened (2.0 = half speed)
-@export_range(0.05, 1.0, 0.05) var weakened_damage_multiplier: float = 0.5 ## Damage multiplier while weakened (Hard Fights last longer)
-@export var peak_slg_tick_cost: int = 1 ## 1 SLG tick (30 min) lost when an attacker drives her to Peak in combat (none for attacker-less Peaks)
+@export_range(0.05, 1.0, 0.05) var weakened_damage_multiplier: float = 0.5 ## Damage multiplier while weakened (fights last longer)
 
 @export_group("Outfit Integrity Thresholds (effective_mana_ratio)")
 @export_range(0.0, 1.0, 0.01) var tier_4_intact_min: float = 0.75
@@ -34,21 +33,26 @@ extends Resource
 @export var forced_self_suppress_instability_per_tick: float = 4.0 ## Cost if forced above 40% threshold
 @export var peak_bloom_radius_open_tiles: float = 6.0 ## Open Peak bloom radius in tiles
 @export var peak_bloom_radius_muffled_tiles: float = 4.0 ## Muffled [Hold Close] Peak bloom radius in tiles
-@export var peak_bloom_freeze_ticks: int = 3 ## Ticks paused during intentional muffled Peak
 
 @export_group("Pin Encounter & Self-Unpin")
 ## Pin ticks the heroine endures before she may self-unpin. Eligibility itself is mechanical:
 ## she self-unpins only while her outfit_integrity_tier is TIER_3_COMPROMISED or better (tier_3_compromised_min).
 @export var self_unpin_delay_ticks: int = 1
-## Mana spent (via spend_mana) to shove the attacker off and convert the pin into a Hard Fight.
+## Mana spent (via spend_mana) to shove the attacker off; the attacker is then in an ordinary fight with her.
 @export var self_unpin_mana_cost: float = 20.0
-## Ticks the heroine stays locked in a Hard Fight before the attacker is incapacitated.
-## Another alerted enemy reaching her during these ticks can pin her and interrupt the fight.
-@export var hard_fight_ticks: int = 3
+
+@export_group("Fights (HP and damage)")
+@export var patrol_enemy_hp: float = 30.0 ## Standard patrol enemy HP
+@export var patrol_enemy_attack_mana_cost: float = 6.0 ## spend_mana per patrol-enemy hit that lands on her
+@export var heroine_attack_damage: float = 10.0 ## Damage per heroine attack in a fight
+@export var heroine_attack_mana_cost: float = 2.0 ## spend_mana per heroine attack
+@export_range(0.05, 1.0, 0.05) var alerted_damage_multiplier: float = 0.5 ## Damage multiplier against an alerted (!) target
+@export var assassination_damage: float = 100.0 ## Dash-Strike or a kill on an unalerted target
+@export var protagonist_knockaside_tiles: int = 1 ## How far an enemy shoves the protagonist off its path to her (1-2)
 
 @export_group("Diegetic Crystal Telemetry")
 @export var crystal_max_charge: float = 150.0
-@export var crystal_contamination_instability_spike: float = 35.0
+@export var crystal_contamination_instability_spike: float = 50.0
 @export var crystal_contact_max_distance_tiles: float = 2.0 ## Hand-off range
 @export var crystal_throw_range_tiles: float = 4.0 ## Throw range (requires clear line of sight)
 @export_range(0.0, 1.0, 0.01) var crystal_call_mana_ratio: float = 0.10 ## Sensory Resonance Call cost: spend_mana(ratio * mana_total)
@@ -67,8 +71,8 @@ extends Resource
 
 @export_group("Step-Tick & Action Energy (100-Point Accumulator)")
 @export var base_tick_energy_threshold: int = 100
-@export var rescue_auto_tick_interval_sec: float = 0.35
-@export var observation_tick_interval_sec: float = 5.0 ## OBSERVATION_LOOP auto-advances 1 combat tick per interval (hands-free real time)
+@export var auto_tick_interval_sec: float = 1.0 ## Hold Space / Play: 1 tick per second
+@export var auto_tick_fast_interval_sec: float = 0.33 ## Fast: 3 ticks per second
 @export var protagonist_walk_energy_cost: int = 100 ## 1.0 tile/tick (1 tick per step)
 @export var protagonist_crouch_energy_cost: int = 200 ## 0.5 tiles/tick (2 ticks per crouched step) — to be tuned in playtest
 @export var protagonist_sprint_energy_cost: int = 50 ## 2.0 tiles/tick
@@ -86,8 +90,7 @@ extends Resource
 @export var player_vision_crouching_tiles: float = 3.5
 @export var enemy_vision_tiles: float = 5.0
 @export var enemy_alert_broadcast_tiles: float = 8.0
-@export var companion_leash_tiles: float = 2.0
-@export var companion_melee_defense_tiles: float = 1.5
+@export var companion_leash_tiles: int = 1 ## PASSIVE_FOLLOW regroups when farther than this (Manhattan) from him
 @export var heroine_dash_range_tiles: float = 6.0
 @export var heroine_dash_mana_cost: float = 5.0
 @export var heroine_dash_cooldown_ticks: int = 8
@@ -99,8 +102,8 @@ extends Resource
 @export var molotov_size_tiles: int = 3 ## 3x3 tile area
 @export var molotov_duration_ticks: int = 8
 @export var molotov_heroine_shield_mana_cost: float = 15.0
+@export var molotov_throw_range_tiles: float = 6.0
 @export var restraint_trap_pin_ticks: int = 5
 @export var doorbell_noise_radius_tiles: float = 6.0
 @export var stone_throw_range_tiles: float = 6.0
 @export var stone_noise_radius_tiles: float = 4.0
-

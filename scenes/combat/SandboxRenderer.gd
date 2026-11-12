@@ -61,8 +61,10 @@ static func draw_scene(
 		if not grid.is_enemy_visible_to_player(enemy):
 			continue
 		var e_world: Vector2 = g_pos + grid.cell_to_world_center(enemy.cell) * g_scale
-		if enemy.state == Enemy.State.PINNING_HEROINE:
-			e_world += Vector2(12.0, -4.0) # Offset so both pawns stay visible during a pin
+		if enemy.is_pinning():
+			# Lean into the held unit's tile so the grab reads at a glance.
+			var held: Vector2i = sim.heroine.cell if enemy.state == Enemy.State.PINNING_HEROINE else sim.protagonist.cell
+			e_world += (Vector2(held - enemy.cell) * float(grid.tile_size) * g_scale) * 0.35
 		var enemy_item := DrawItem.new(e_world.y + 14.5, DrawItem.Kind.ENEMY)
 		enemy_item.pos = e_world
 		enemy_item.enemy = enemy
@@ -124,20 +126,35 @@ static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> v
 			GameStateBus.HeroineStance.keys()[gs.heroine_stance],
 			str(heroine_sees_player)
 		],
-		"Heroine Pinned: %s (%s, Peak in %d ticks) | Hard Fight: %d | Dash CD [F]: %d" % [
+		"Heroine Pinned: %s (%s, Peak in %d ticks) | Fighting: %s | Dash CD [F]: %d" % [
 			str(sim.pins.is_heroine_pinned()),
 			GameStateBus.GrabState.keys()[gs.get_grab_state()],
 			gs.get_pin_ticks_to_peak(),
-			sim.hard_fight_ticks_remaining,
+			_fight_summary(sim),
 			gs.heroine_dash_cd
 		],
-		"Protagonist: %s | Heroine: %s" % [str(sim.protagonist.cell), str(sim.heroine.cell)],
-		"Controls: [WASD] Move | [Space] Wait | [C] Crouch | [Q] Mode | [E] Hold | [F] Dash | [1] Crystal",
+		"Protagonist: %s%s | Heroine: %s | Molotovs [2]: %d" % [
+			str(sim.protagonist.cell),
+			" (HELD)" if sim.pins.is_protagonist_restrained() else "",
+			str(sim.heroine.cell),
+			sim.molotov_count,
+		],
+		"Controls: [WASD] Move | [Space] Wait (hold = play) | [P] Play | [O] Fast",
+		"          [C] Crouch | [Q] Mode | [E] Hold | [F] Dash | [1] Crystal | [2] Molotov",
 	]
+	if sim.is_game_over:
+		lines.append(canvas.tr("UI_GAME_OVER_FRIENDLY_FIRE"))
 	var y_off: float = 40.0
 	for line in lines:
 		canvas.draw_string(font, Vector2(1368.0, y_off), line, HORIZONTAL_ALIGNMENT_LEFT, 530, 14, Color("#F2E9E4"))
 		y_off += 28.0
+
+
+static func _fight_summary(sim: CombatSim) -> String:
+	var parts: Array[String] = []
+	for enemy in sim.get_fighting_enemies():
+		parts.append("%s %.0f/%.0f HP" % [enemy.enemy_id, enemy.hp, enemy.max_hp])
+	return "none" if parts.is_empty() else ", ".join(parts)
 
 
 ## Wall camera: bracket on the wall face (`mount_edge_px`), housing and pulsing lens in front (`light_origin_px`).
@@ -170,7 +187,7 @@ static func _draw_room_prop(
 	var is_tall: bool = prop.tile_type == SimGridMap.TileType.PILLAR
 	var is_lit: bool = false
 	for cell in prop.footprint:
-		if grid.player_lit_cells.has(cell) or grid.heroine_lit_cells.has(cell) or grid.map.is_cell_camera_lit(cell):
+		if grid.player_lit_cells.has(cell) or grid.heroine_lit_cells.has(cell) or grid.map.is_cell_camera_lit(cell) or (grid.sim != null and grid.sim.is_burning(cell)):
 			is_lit = true
 			break
 	var alpha: float = 0.45 if faded else 1.0

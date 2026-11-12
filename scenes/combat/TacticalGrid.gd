@@ -24,6 +24,7 @@ const ENEMY_CONE_COLOR := Color("#FF2A3C")
 const SUSPICIOUS_CONE_COLOR := Color("#FFD166")
 const SCENT_COLOR := Color("#D500F9")
 const INTENT_ARROW_COLOR := Color("#FF9E00")
+const FIRE_COLOR := Color("#FF6D00")
 
 
 ## Art for a sprite cell (floor decal).
@@ -393,7 +394,7 @@ func refresh_overlays() -> void:
 	for enemy in sim.enemies:
 		if not enemy.is_active():
 			continue
-		var in_cam: bool = map.is_cell_camera_lit(enemy.cell)
+		var in_cam: bool = sim.is_cell_lit(enemy.cell)
 		var in_friendly_sight: bool = player_lit_cells.has(enemy.cell) or heroine_lit_cells.has(enemy.cell)
 		if (in_cam or in_friendly_sight) and not enemy.is_pinning():
 			for ec in map.compute_cone_cells(enemy.cell, enemy.facing, e_range, cone_deg, false):
@@ -407,7 +408,7 @@ func refresh_overlays() -> void:
 				cone.color = SCENT_COLOR
 			active_enemy_cones.append(cone)
 		if in_cam:
-			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(map, CombatSim.ENEMY_INTENT_PREVIEW_STEPS)
+			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(map, CombatSim.ENEMY_INTENT_PREVIEW_STEPS, sim.pins.is_heroine_pinned())
 			if preview.size() >= 2:
 				var arrow := IntentArrow.new()
 				arrow.path = preview
@@ -441,7 +442,8 @@ func is_enemy_visible_to_player(enemy: Enemy) -> bool:
 		return false
 	if enemy.is_pinning():
 		return true
-	return player_lit_cells.has(enemy.cell) or heroine_lit_cells.has(enemy.cell) or map.is_cell_camera_lit(enemy.cell)
+	var lit: bool = sim.is_cell_lit(enemy.cell) if sim != null else map.is_cell_camera_lit(enemy.cell)
+	return player_lit_cells.has(enemy.cell) or heroine_lit_cells.has(enemy.cell) or lit
 
 
 ## Visible, or marked by a fog ping on its cell.
@@ -581,6 +583,7 @@ func _draw() -> void:
 	_draw_vision_fans()
 	_draw_watched_cells()
 	_draw_scent_ring()
+	_draw_fire_and_traps()
 	_draw_intent_paths(font)
 	for y in range(grid_height):
 		for x in range(grid_width):
@@ -673,6 +676,22 @@ func _draw_scent_ring() -> void:
 		draw_rect(a_rect, pink_tile_border, false, 1.0)
 	var heroine_center: Vector2 = map.cell_to_world_center(sim.heroine.cell) + heroine_subtile_offset
 	draw_arc(heroine_center, sim.gs.aura_scent_radius * float(tile_size), 0.0, TAU, 64, Color(1.0, 0.52, 0.80, 0.72), 1.6)
+
+
+## Burning Molotov cells (orange) and armed room traps (dim marker; how traps are revealed is still open).
+func _draw_fire_and_traps() -> void:
+	if sim == null:
+		return
+	for c in sim.get_burning_cells().keys():
+		var cell: Vector2i = c as Vector2i
+		var rect := Rect2(cell.x * tile_size, cell.y * tile_size, tile_size, tile_size).grow(-1.0)
+		var flicker: float = 0.30 + 0.10 * sin(anim_time * 9.0 + float(cell.x * 3 + cell.y))
+		draw_rect(rect, Color(1.0, 0.45, 0.05, flicker), true)
+		draw_rect(rect, FIRE_COLOR, false, 1.2)
+	for trap in sim.room_traps:
+		if trap.armed:
+			var t_rect := Rect2(trap.cell.x * tile_size, trap.cell.y * tile_size, tile_size, tile_size).grow(-9.0)
+			draw_rect(t_rect, Color(0.85, 0.75, 0.30, 0.22), false, 1.0)
 
 
 ## Heroine next-tick path (1 vs. 2 tiles) and 3-tick enemy patrol arrows.

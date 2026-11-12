@@ -12,6 +12,13 @@ func _init(p_cell: Vector2i = Vector2i.ZERO, p_facing: Vector2 = Vector2.RIGHT) 
 	facing = p_facing
 
 
+## Turns to the cardinal direction of `target` (unchanged when `target` is this cell).
+func face_toward_cell(target: Vector2i) -> void:
+	var dir := Vector2(target - cell)
+	if dir.length_squared() > 0.01:
+		facing = snap_cardinal(dir)
+
+
 static func snap_cardinal(dir: Vector2) -> Vector2:
 	if absf(dir.x) >= absf(dir.y):
 		return Vector2.RIGHT if dir.x >= 0.0 else Vector2.LEFT

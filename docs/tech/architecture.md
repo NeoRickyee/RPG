@@ -16,9 +16,9 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 ## Autoloads
 
 - **`GameState`** (`GameStateBus`): mana, instability, outfit tier, Peak, collapse, crystal, SLG clock. Enums: `OutfitIntegrityTier`, `GrabState`, `HeroineStance`, `DailyPhase`, `StatusEffect`. It reads pin state from the combat sim's `PinSystem` and never stores it.
-- **`TickManager`** (`TickManagerBus`): the real-time clock for the bound `CombatSim`. It runs ticks on a timer in the auto modes and holds no game state.
+- **`TickManager`** (`TickManagerBus`): the real-time clock for the bound `CombatSim`: hold `Space`, Play and Fast, and the pause during event cutaways. It holds no game state.
 - **`ContentGate`** (`ContentGateBus`): presentation ceilings per build. See [content-gating.md](content-gating.md).
-- **`EventDirector`** (planned): picks and plays `GameEvent` resources when game signals fire. See [events.md](../design/events.md).
+- **`EventDirector`** (`EventDirectorBus`): picks and plays `GameEvent` resources (`data/events/*.tres`) when game signals fire. See [events.md](../design/events.md).
 
 ## Combat simulation
 
@@ -26,8 +26,8 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 
 | Class | Owns |
 |---|---|
-| `CombatSim` | Units, player commands, pin consequences, the Hard Fight, fog pings, the tick order, and `TickMode` (`STEP_DRIVEN`, `OBSERVATION_LOOP`, and `RESCUE_AUTO_TICK`, which is due for removal). The order of one tick is documented at the top of the file. |
-| `PinSystem` | The only record of who is pinned, by whom, and for how many ticks. Reports `Resolution` (`PEAK`, `SELF_UNPIN`). |
+| `CombatSim` | Units, player commands, contact (fight or pin), fights, knock-aside, pin consequences, fire, room traps, fog pings, the tick order, and the presentation `TickMode` (`STEP_DRIVEN`, `OBSERVATION_LOOP`). The order of one tick is documented at the top of the file. |
+| `PinSystem` | The only record of who is pinned, by whom (an enemy or a room trap), and for how many ticks. Reports `Resolution` (`PEAK`, `SELF_UNPIN`, `FIRE`). |
 | `SimGridMap` | Tiles, walkability, chair-row pass axes, pathfinding, line of sight, vision cones, wall-camera light. |
 | `Unit`, `Protagonist`, `Heroine`, `Enemy`, `PatrolEnemy` | Cell, facing, `ActionEnergy`, and per-unit AI state. |
 | `CompanionController` | Heroine AI: follow leash, regroup, glance, stance switch, `[Hold Close]`, Dash-Strike. |

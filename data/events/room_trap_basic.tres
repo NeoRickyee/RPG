@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="GameEvent" format=3]
+
+[ext_resource type="Script" path="res://data/GameEvent.gd" id="1_event"]
+
+[resource]
+script = ExtResource("1_event")
+event_id = &"room_trap_basic"
+trigger = 3
+heroine_pinned = 1
+text_key = "EVT_ROOM_TRAP_BASIC"
+escalation_level = 1
+consent_context = 1

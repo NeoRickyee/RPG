@@ -18,6 +18,8 @@ class StepResult:
 		heroine_cell = h_cell
 
 
+const NO_CELL := Vector2i(-1, -1)
+
 var heroine: Heroine
 var gs: GameStateBus
 var balance: BalanceConfig
@@ -201,7 +203,36 @@ func resolve_protagonist_step(
 	return result
 
 
-## One regroup step toward `protagonist_cell` along AStar, around enemy grab zones and vision cones.
+## Regroup goal: the free cell next to the protagonist (cardinal) that is cheapest to reach.
+## Free = walkable, not an enemy, not burning. Returns `NO_CELL` when every side is taken.
+func choose_regroup_cell(
+	map: SimGridMap,
+	heroine_cell: Vector2i,
+	protagonist_cell: Vector2i,
+	blocked_enemy_cells: Dictionary,
+	hazard_cells: Dictionary
+) -> Vector2i:
+	var best: Vector2i = NO_CELL
+	var best_len: int = 1 << 30
+	var solid: Dictionary = blocked_enemy_cells.duplicate()
+	solid.merge(hazard_cells)
+	solid[protagonist_cell] = true
+	for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var cand: Vector2i = protagonist_cell + d
+		if not map.can_move_between(cand, protagonist_cell) and not map.can_move_between(protagonist_cell, cand):
+			continue
+		if not map.is_walkable(cand) or solid.has(cand):
+			continue
+		if cand == heroine_cell:
+			return cand
+		var path: Array[Vector2i] = map.get_grid_path_avoiding(heroine_cell, cand, solid, {}, 1.0, false)
+		if path.size() >= 2 and path.size() < best_len:
+			best = cand
+			best_len = path.size()
+	return best
+
+
+## One regroup step toward a free cell next to the protagonist, around enemy grab zones, fire and vision cones.
 ## On the 2nd step of a tick (`step_index_in_tick >= 1`) she brakes if step 1 ended inside a cone or
 ## step 2 would enter one, so she never stumbles two tiles into enemy sight in one tick.
 func step_heroine_follow_ai(
@@ -212,44 +243,51 @@ func step_heroine_follow_ai(
 	is_heroine_pinned: bool = false,
 	danger_vision_cells: Dictionary = {},
 	step_index_in_tick: int = 0,
-	update_game_state: bool = true
+	update_game_state: bool = true,
+	hazard_cells: Dictionary = {}
 ) -> Vector2i:
 	if is_heroine_pinned:
 		return heroine_cell
 	if gs.recovery_cooldown > 0 or gs.heroine_stance != GameStateBus.HeroineStance.PASSIVE_FOLLOW:
 		return heroine_cell
-	if map.manhattan_distance(heroine_cell, protagonist_cell) <= 1:
+	if map.manhattan_distance(heroine_cell, protagonist_cell) <= balance.companion_leash_tiles:
 		return heroine_cell
 	if step_index_in_tick >= 1 and danger_vision_cells.has(heroine_cell):
 		return heroine_cell
 
+	var goal: Vector2i = choose_regroup_cell(map, heroine_cell, protagonist_cell, blocked_enemy_cells, hazard_cells)
+	if goal == NO_CELL or goal == heroine_cell:
+		return heroine_cell
+
 	var avoid_cells: Dictionary = danger_vision_cells.duplicate()
-	var safe_solid_cells: Dictionary = blocked_enemy_cells.duplicate()
+	var hard_solid: Dictionary = blocked_enemy_cells.duplicate()
+	hard_solid.merge(hazard_cells)
+	hard_solid[protagonist_cell] = true
+	var safe_solid_cells: Dictionary = hard_solid.duplicate()
 	for raw_ec in blocked_enemy_cells.keys():
 		var ec: Vector2i = raw_ec as Vector2i
 		for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
 			var adj: Vector2i = ec + d
 			avoid_cells[adj] = true
-			if adj != heroine_cell and adj != protagonist_cell:
+			if adj != heroine_cell and adj != goal:
 				safe_solid_cells[adj] = true
 
-	var path: Array[Vector2i] = map.get_grid_path_avoiding(
-		heroine_cell, protagonist_cell, safe_solid_cells, danger_vision_cells, 25.0, false
-	)
+	var path: Array[Vector2i] = map.get_grid_path_avoiding(heroine_cell, goal, safe_solid_cells, danger_vision_cells, 25.0, false)
 	if path.size() < 2:
-		path = map.get_grid_path_avoiding(heroine_cell, protagonist_cell, blocked_enemy_cells, avoid_cells, 25.0, true)
-	if path.size() >= 2:
-		var next_cell: Vector2i = path[1]
-		if next_cell != protagonist_cell and not blocked_enemy_cells.has(next_cell):
-			if step_index_in_tick >= 1 and danger_vision_cells.has(next_cell):
-				return heroine_cell
-			if update_game_state:
-				gs.set_heroine_position_telemetry(
-					maxf(1.0, map.grid_distance(protagonist_cell, next_cell)),
-					map.is_cell_camera_lit(next_cell)
-				)
-			return next_cell
-	return heroine_cell
+		path = map.get_grid_path_avoiding(heroine_cell, goal, hard_solid, avoid_cells, 25.0, true)
+	if path.size() < 2:
+		return heroine_cell
+	var next_cell: Vector2i = path[1]
+	if hard_solid.has(next_cell):
+		return heroine_cell
+	if step_index_in_tick >= 1 and danger_vision_cells.has(next_cell):
+		return heroine_cell
+	if update_game_state:
+		gs.set_heroine_position_telemetry(
+			maxf(1.0, map.grid_distance(protagonist_cell, next_cell)),
+			map.is_cell_camera_lit(next_cell)
+		)
+	return next_cell
 
 
 ## The 1- or 2-tile floor intent path the separated heroine will walk next tick, including the brake.
@@ -260,44 +298,51 @@ func get_heroine_next_turn_preview_cells(
 	blocked_enemy_cells: Dictionary,
 	danger_vision_cells: Dictionary,
 	actions_next_tick: int,
-	is_heroine_pinned: bool
+	is_heroine_pinned: bool,
+	hazard_cells: Dictionary = {}
 ) -> Array[Vector2i]:
 	var preview: Array[Vector2i] = []
 	if is_heroine_pinned or actions_next_tick <= 0:
 		return preview
 	if gs.recovery_cooldown > 0 or gs.heroine_stance != GameStateBus.HeroineStance.PASSIVE_FOLLOW:
 		return preview
-	if map.manhattan_distance(heroine_cell, protagonist_cell) <= 1:
+	if map.manhattan_distance(heroine_cell, protagonist_cell) <= balance.companion_leash_tiles:
 		return preview
 
 	preview.append(heroine_cell)
 	var sim_cell: Vector2i = heroine_cell
 	for step_idx in range(actions_next_tick):
 		var next_c: Vector2i = step_heroine_follow_ai(
-			map, sim_cell, protagonist_cell, blocked_enemy_cells, is_heroine_pinned, danger_vision_cells, step_idx, false
+			map, sim_cell, protagonist_cell, blocked_enemy_cells, is_heroine_pinned, danger_vision_cells, step_idx, false, hazard_cells
 		)
 		if next_c == sim_cell:
 			break
 		preview.append(next_c)
 		sim_cell = next_c
-		if map.manhattan_distance(sim_cell, protagonist_cell) <= 1:
+		if map.manhattan_distance(sim_cell, protagonist_cell) <= balance.companion_leash_tiles:
 			break
 	if preview.size() < 2:
 		preview.clear()
 	return preview
 
 
-## One step toward the protagonist during `RESCUE_AUTO_TICK`.
-func step_heroine_rescue_toward_protagonist(map: SimGridMap, heroine_cell: Vector2i, protagonist_cell: Vector2i) -> Vector2i:
-	if gs.recovery_cooldown > 0:
+## One step along the shortest path to a free cell next to `target_cell` (used to reach his attacker).
+## Returns `heroine_cell` when she is already next to it or has no way there.
+func step_toward_contact(map: SimGridMap, heroine_cell: Vector2i, target_cell: Vector2i, solid_cells: Dictionary) -> Vector2i:
+	if map.manhattan_distance(heroine_cell, target_cell) <= 1:
 		return heroine_cell
-	var path: Array[Vector2i] = map.get_grid_path(heroine_cell, protagonist_cell, true)
-	if path.size() >= 2:
-		return path[1]
-	return heroine_cell
+	var best_path: Array[Vector2i] = []
+	for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var cand: Vector2i = target_cell + d
+		if not map.is_walkable(cand) or solid_cells.has(cand):
+			continue
+		var path: Array[Vector2i] = map.get_grid_path_avoiding(heroine_cell, cand, solid_cells, {}, 1.0, false)
+		if path.size() >= 2 and (best_path.is_empty() or path.size() < best_path.size()):
+			best_path = path
+	return best_path[1] if best_path.size() >= 2 else heroine_cell
 
 
-## `[F]` Dash-Strike needs an unalerted, camera-lit target within `heroine_dash_range_tiles`,
+## `[F]` Dash-Strike needs an unalerted, lit target (camera or fire light) within `heroine_dash_range_tiles`,
 ## enough usable mana, no cooldown, and a free, standing heroine.
 func can_execute_dash_strike(
 	map: SimGridMap,
@@ -305,32 +350,24 @@ func can_execute_dash_strike(
 	enemy_cell: Vector2i,
 	enemy_is_alerted: bool,
 	enemy_is_incapacitated: bool,
-	is_heroine_pinned: bool
+	is_heroine_pinned: bool,
+	target_is_lit: bool
 ) -> bool:
-	if enemy_is_incapacitated or enemy_is_alerted or is_heroine_pinned:
+	if enemy_is_incapacitated or enemy_is_alerted or is_heroine_pinned or not target_is_lit:
 		return false
-	if gs.heroine_dash_cd > 0 or gs.recovery_cooldown > 0:
-		return false
-	if gs.mana_current < balance.heroine_dash_mana_cost:
-		return false
-	if not map.is_cell_camera_lit(enemy_cell):
+	if not can_dash_now():
 		return false
 	return map.grid_distance(heroine_cell, enemy_cell) <= balance.heroine_dash_range_tiles + 0.01
 
 
-## Pays for the Dash-Strike (mana and cooldown). Moving her and removing the target is done by `CombatSim`.
-func execute_dash_strike(
-	map: SimGridMap,
-	heroine_cell: Vector2i,
-	enemy_cell: Vector2i,
-	enemy_is_alerted: bool,
-	enemy_is_incapacitated: bool,
-	is_heroine_pinned: bool
-) -> bool:
-	if not can_execute_dash_strike(map, heroine_cell, enemy_cell, enemy_is_alerted, enemy_is_incapacitated, is_heroine_pinned):
-		return false
+## Dash is ready: no cooldown, standing, and enough usable mana.
+func can_dash_now() -> bool:
+	return gs.heroine_dash_cd <= 0 and gs.recovery_cooldown <= 0 and gs.mana_current >= balance.heroine_dash_mana_cost
+
+
+## Pays for a Dash (mana and cooldown). Moving her and hitting a target is done by `CombatSim`.
+func pay_for_dash(lands_in_light: bool) -> void:
 	gs.spend_mana(balance.heroine_dash_mana_cost)
 	gs.heroine_dash_cd = balance.heroine_dash_cooldown_ticks
-	gs.is_in_camera_light = map.is_cell_camera_lit(enemy_cell)
+	gs.is_in_camera_light = lands_in_light
 	gs.refresh_telemetry()
-	return true

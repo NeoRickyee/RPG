@@ -1,25 +1,26 @@
 class_name PinSystem
 extends RefCounted
-## Single owner of pin state: who is held, by whom, and for how many ticks.
-## Everything else (`GameState`, `TickManager`, the views) asks this object.
+## Single owner of pin state: who is held, by whom (an enemy or a room trap), and for how many ticks.
+## Everything else (`GameState`, `TickManager`, the views, events) asks this object.
 ##
 ## It only records state. What a pin does to mana lives in `GameState.process_combat_tick()`;
-## what happens when a pin ends (incapacitate, chain pin, Hard Fight) lives in `CombatSim`.
-## Seam for the design to-do list: a pin during a collapse, pins on the protagonist and
-## fight-or-pin by facing all change how pins start and end, which happens only here and in `CombatSim`.
+## how pins start and end (contact by facing, Peak discharge, self-unpin, fire) lives in `CombatSim`.
 
 ## Emitted whenever any pin starts or ends.
 signal changed()
 
 ## How an active pin on the heroine ended.
 enum Resolution {
-	PEAK = 0, ## Instability reached 100% and she Peaked
-	SELF_UNPIN = 1, ## She spent mana to break free (TIER_3+)
+	PEAK = 0, ## She Peaked; the discharge incapacitated the pinning enemy
+	SELF_UNPIN = 1, ## She spent mana to break free (TIER_3+); the attacker is now in a fight with her
+	FIRE = 2, ## Molotov fire on the pinning enemy made it let go
 }
 
 var _heroine_pinned: bool = false
-## Enemy holding the heroine. Can be null for a pin without a unit (tests, scripted events).
+## Enemy holding the heroine. Null for a room trap or a scripted pin.
 var heroine_pinner: Enemy = null
+## Room trap holding the heroine (`&""` when an enemy or nothing holds her).
+var heroine_trap_id: StringName = &""
 ## Combat ticks elapsed in the current heroine pin.
 var heroine_pin_ticks: int = 0
 
@@ -36,18 +37,20 @@ func is_protagonist_restrained() -> bool:
 	return _protagonist_restrained
 
 
-func start_heroine_pin(attacker: Enemy) -> void:
+func start_heroine_pin(attacker: Enemy, trap_id: StringName = &"") -> void:
 	_heroine_pinned = true
 	heroine_pinner = attacker
+	heroine_trap_id = trap_id
 	heroine_pin_ticks = 0
 	changed.emit()
 
 
-## Ends the heroine pin and returns the enemy that was holding her (may be null).
+## Ends the heroine pin and returns the enemy that was holding her (null for a trap).
 func end_heroine_pin() -> Enemy:
 	var attacker: Enemy = heroine_pinner
 	_heroine_pinned = false
 	heroine_pinner = null
+	heroine_trap_id = &""
 	heroine_pin_ticks = 0
 	changed.emit()
 	return attacker
@@ -70,6 +73,7 @@ func set_protagonist_restrained(restrained: bool, attacker: Enemy = null) -> voi
 func reset() -> void:
 	_heroine_pinned = false
 	heroine_pinner = null
+	heroine_trap_id = &""
 	heroine_pin_ticks = 0
 	_protagonist_restrained = false
 	protagonist_pinner = null

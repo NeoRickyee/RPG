@@ -52,6 +52,8 @@ signal mana_state_changed(mana_total: float, mana_current: float, instability_ga
 signal outfit_tier_changed(new_tier: OutfitIntegrityTier, fabric_opacity: float)
 signal peak_triggered(is_muffled_hold: bool, bloom_radius_tiles: float)
 signal recovery_cooldown_changed(remaining_ticks: int)
+## The collapse ended and the Peak reset applied.
+signal heroine_stood_up()
 signal crystal_state_changed(charge: float, is_contaminated: bool)
 signal slg_tick_advanced(day_index: int, phase: DailyPhase, tick_in_day: int)
 signal combat_curfew_reached()
@@ -190,8 +192,11 @@ func get_mana_available_ceiling() -> float:
 
 
 ## Adds or subtracts instability and strictly syncs `mana_current`.
-## Triggers Peak immediately if `instability_gauge >= 100.0` or `mana_current <= 0.0`.
+## Peaks when `instability_gauge` reaches 100 or `mana_current` reaches 0.
+## During a collapse instability is held at 100 and nothing changes it.
 func add_instability(delta: float, is_muffled_hold: bool = false) -> void:
+	if is_heroine_collapsed():
+		return
 	instability_gauge = clampf(instability_gauge + delta, 0.0, 100.0)
 	mana_current = get_mana_available_ceiling()
 	if instability_gauge >= 100.0 or mana_current <= 0.0:
@@ -205,8 +210,13 @@ func add_instability(delta: float, is_muffled_hold: bool = false) -> void:
 ## 2. `delta_current = M * ((1.0 - k) * (1.0 - instability_gauge / 100.0) + k)`
 ## 3. `mana_current = maxf(0.0, mana_current - delta_current)`
 ## 4. Sync `instability_gauge = 100.0 * (1.0 - mana_current / mana_total)` or trigger Peak.
+## During a collapse only `mana_total` drops; instability stays held at 100.
 func spend_mana(amount: float) -> void:
 	if amount <= 0.0:
+		return
+	if is_heroine_collapsed():
+		mana_total = maxf(0.0, mana_total - amount)
+		_recalculate_invariant_and_telemetry()
 		return
 	var k: float = spell_strain_factor
 	var instab_ratio: float = instability_gauge / 100.0
@@ -215,46 +225,47 @@ func spend_mana(amount: float) -> void:
 	mana_current = maxf(0.0, mana_current - delta_current)
 
 	if mana_total <= 0.0 or mana_current <= 0.0:
-		instability_gauge = 100.0
 		trigger_peak(false)
 	else:
 		instability_gauge = clampf(100.0 * (1.0 - (mana_current / mana_total)), 0.0, 100.0)
 		_recalculate_invariant_and_telemetry()
 
 
-## Complex Peak Mana Recovery & 40% Instability Reset:
-## - Loses `x%` of current `mana_total` and gains `y%` of `mana_max` (`default x=0.25, y=0.15`).
-## - Resets `instability_gauge` to `40.0` (`balance.peak_instability_reset`).
-## - Recalculates `mana_current = mana_total * (1.0 - instability_gauge / 100.0)`.
-## - Enters `recovery_cooldown` (collapse, `TIER_0_DEPLETED`, 0 knockback), then `weakened_ticks`.
-## - Costs `peak_slg_tick_cost` SLG ticks only when an attacker drove her to Peak (she is pinned).
-func trigger_peak(is_muffled_hold: bool = false, consume_slg_tick: bool = true) -> void:
+## Peak (see `docs/design/mana.md`): every Peak, open or `[Hold Close]`, starts the same collapse.
+## Instability is held at 100 for `peak_recovery_cooldown_ticks`, so `mana_current` is 0 and the tier is
+## `TIER_0_DEPLETED` by the normal formula. The reset runs when she stands up (`_stand_up`).
+## Listeners of `peak_triggered` run the discharge (the combat sim incapacitates a pinning enemy).
+## A Peak costs no calendar time.
+func trigger_peak(is_muffled_hold: bool = false) -> void:
 	peak_count += 1
-	var has_attacker: bool = is_heroine_pinned()
 	weakened_ticks = 0
-	var x: float = balance.peak_total_mana_loss_ratio
-	var y: float = balance.peak_max_mana_gain_ratio
-	mana_total = clampf(mana_total * (1.0 - x) + (y * mana_max), 0.0, mana_max)
-	instability_gauge = balance.peak_instability_reset
-	mana_current = get_mana_available_ceiling()
-
-	if is_muffled_hold:
-		recovery_cooldown = balance.peak_bloom_freeze_ticks
-	else:
-		recovery_cooldown = balance.peak_recovery_cooldown_ticks
-
+	is_holding_close = false
+	instability_gauge = 100.0
+	mana_current = 0.0
+	recovery_cooldown = balance.peak_recovery_cooldown_ticks
 	var bloom_radius: float = (
 		balance.peak_bloom_radius_muffled_tiles
 		if is_muffled_hold
 		else balance.peak_bloom_radius_open_tiles
 	)
-
-	_recalculate_invariant_and_telemetry()
 	recovery_cooldown_changed.emit(recovery_cooldown)
 	peak_triggered.emit(is_muffled_hold, bloom_radius)
+	_recalculate_invariant_and_telemetry()
 
-	if consume_slg_tick and has_attacker and current_daily_phase == DailyPhase.PHASE_EVENING_OPERATIONS:
-		advance_slg_ticks(balance.peak_slg_tick_cost)
+
+## End of the collapse: the Peak reset (`mana_total = clamp(total * (1 - x) + y * mana_max)`, instability to
+## `peak_instability_reset`), then the weakened ticks.
+func _stand_up() -> void:
+	recovery_cooldown = 0
+	var x: float = balance.peak_total_mana_loss_ratio
+	var y: float = balance.peak_max_mana_gain_ratio
+	mana_total = clampf(mana_total * (1.0 - x) + (y * mana_max), 0.0, mana_max)
+	instability_gauge = balance.peak_instability_reset
+	mana_current = get_mana_available_ceiling()
+	weakened_ticks = balance.peak_weakened_ticks
+	recovery_cooldown_changed.emit(recovery_cooldown)
+	heroine_stood_up.emit()
+	_recalculate_invariant_and_telemetry()
 
 
 # ==============================================================================
@@ -303,9 +314,10 @@ func get_grab_escalation_level() -> int:
 
 
 ## Ticks left before an active pin reaches Peak at the current instability rate (the rescue window).
+## -1 while collapsed (instability is held) or when pins add no instability.
 func get_pin_ticks_to_peak() -> int:
 	var rate: float = balance.pin_instability_per_tick
-	if rate <= 0.0:
+	if rate <= 0.0 or is_heroine_collapsed():
 		return -1
 	return int(ceilf((100.0 - instability_gauge) / rate))
 
@@ -349,7 +361,9 @@ func perform_self_unpin() -> bool:
 	return peak_count == peaks_before
 
 
-## Processes 1 combat tick of aura suppression, dash cooldown, and recovery cooldown.
+## Processes 1 combat tick: dash cooldown, collapse / weakened countdown, then pin, hold or suppress instability.
+## On the tick she stands up the Peak reset applies first, and a pin that held through the collapse
+## continues under the normal rules on that same tick.
 func process_combat_tick() -> void:
 	if heroine_dash_cd > 0:
 		heroine_dash_cd -= 1
@@ -357,9 +371,11 @@ func process_combat_tick() -> void:
 	if recovery_cooldown > 0:
 		recovery_cooldown -= 1
 		if recovery_cooldown == 0:
-			weakened_ticks = balance.peak_weakened_ticks # She stands up, weakened
-		recovery_cooldown_changed.emit(recovery_cooldown)
-		_recalculate_invariant_and_telemetry()
+			_stand_up()
+		else:
+			recovery_cooldown_changed.emit(recovery_cooldown)
+			_recalculate_invariant_and_telemetry()
+			return # Collapsed: instability is held at 100
 	elif weakened_ticks > 0:
 		weakened_ticks -= 1
 
@@ -379,19 +395,20 @@ func can_ai_self_suppress() -> bool:
 	return instability_gauge < balance.self_suppress_safe_threshold and recovery_cooldown <= 0
 
 
-## Applies Molotov fire hit to the heroine:
-## - Clothed (`TIER_4_INTACT` to `TIER_1_CRITICAL`): Mana-Mimic Uniform shields skin via `spend_mana(15.0)`.
-## - `TIER_0_DEPLETED` (`recovery_cooldown > 0` or `mana_current <= 0.0`): Triggers ONLY Combat Game Over.
+## Applies Molotov fire to the heroine:
+## - `TIER_1_CRITICAL` or better: her uniform shields her for `spend_mana(molotov_heroine_shield_mana_cost)`.
+## - `TIER_0_DEPLETED` (which includes every collapse): the game's only Combat Game Over.
 func apply_molotov_to_heroine() -> bool:
-	if outfit_integrity_tier == OutfitIntegrityTier.TIER_0_DEPLETED or recovery_cooldown > 0:
+	if outfit_integrity_tier == OutfitIntegrityTier.TIER_0_DEPLETED:
 		combat_friendly_fire_game_over.emit()
 		return false
 	spend_mana(balance.molotov_heroine_shield_mana_cost)
 	return true
 
 
-## Contact Absorption Rule (`distance <= 2.0 tiles` and `interact_triggered == true`).
-## A clean charge also ends a collapse: she stands up (weakened) and can fight her way out of a pin again.
+## Contact Absorption Rule (`distance <= crystal_contact_max_distance_tiles`).
+## A clean charge also ends a collapse at once: the Peak reset applies, she stands up weakened, and then the
+## charge flows in (open question 1 in `DESIGN_CHECKLIST.md` keeps this current behaviour for now).
 func try_absorb_crystal(distance_tiles: float) -> bool:
 	if distance_tiles > balance.crystal_contact_max_distance_tiles:
 		return false
@@ -399,16 +416,14 @@ func try_absorb_crystal(distance_tiles: float) -> bool:
 		return false
 
 	if not crystal_is_contaminated:
+		if is_heroine_collapsed():
+			_stand_up()
 		# The charge refills mana_total (up to mana_max) and restores usable mana directly (up to the new
 		# mana_total); instability_gauge is then re-derived from the zero-gap invariant, so it drops.
 		mana_total = clampf(mana_total + crystal_charge, 0.0, mana_max)
 		mana_current = minf(mana_current + crystal_charge, mana_total)
 		if mana_total > 0.0:
 			instability_gauge = clampf(100.0 * (1.0 - (mana_current / mana_total)), 0.0, 100.0)
-		if recovery_cooldown > 0:
-			recovery_cooldown = 0
-			weakened_ticks = balance.peak_weakened_ticks
-			recovery_cooldown_changed.emit(recovery_cooldown)
 	else:
 		status_effect = StatusEffect.STATUS_AGITATED
 		add_instability(balance.crystal_contamination_instability_spike, false)
@@ -556,7 +571,7 @@ func _recalculate_invariant_and_telemetry() -> void:
 	# Update Outfit Integrity Tier
 	var prev_tier: OutfitIntegrityTier = outfit_integrity_tier
 	var ratio: float = get_effective_mana_ratio()
-	if recovery_cooldown > 0 or mana_current <= 0.0:
+	if ratio < balance.tier_1_critical_min:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_0_DEPLETED
 	elif ratio >= balance.tier_4_intact_min:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_4_INTACT

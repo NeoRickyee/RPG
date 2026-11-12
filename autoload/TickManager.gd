@@ -1,25 +1,24 @@
 class_name TickManagerBus
 extends Node
-## Real-time tick driver (`TickManager` autoload).
-## Holds no game state: the bound `CombatSim` owns units, pins, energy and the tick mode.
-## In `STEP_DRIVEN` time only moves on player actions (`CombatSim.spend_player_ticks`). In the two
-## real-time modes this node advances the sim on a timer:
-## - `RESCUE_AUTO_TICK`: one tick every `rescue_auto_tick_interval_sec` while she comes for him.
-## - `OBSERVATION_LOOP`: one tick every `observation_tick_interval_sec` while she is pinned, unless the
-##   player pauses it (`[Hold / Loop]`) or turns off `[Auto-Advance]`.
+## Real-time clock for the bound `CombatSim` (`TickManager` autoload). Holds no game state.
+## Time controls (`docs/design/stealth.md`): acting and `Space` advance ticks through the sim; holding `Space`
+## or **Play** runs 1 tick every `auto_tick_interval_sec`, **Fast** every `auto_tick_fast_interval_sec`.
+## Pressing the active button again, moving, or using an item stops auto-play. Event cutaways pause the clock.
 
 signal tick_mode_changed(new_mode: CombatSim.TickMode)
-signal observation_state_changed(grab_state: int, is_hold_loop: bool)
+signal auto_play_changed(mode: AutoPlay)
+signal observation_state_changed(grab_state: int, is_paused: bool)
 signal observation_encounter_finished(resolution: PinSystem.Resolution)
 
-var sim: CombatSim = null
+enum AutoPlay { OFF, PLAY, FAST }
 
-## `[Auto-Advance]`: when true, OBSERVATION_LOOP advances 1 combat tick every `observation_tick_interval_sec`.
-var observation_auto_advance: bool = true
-## `[Hold / Loop]`: pauses auto-advance so the current grab state loops on screen (time stands still).
-var observation_hold_loop: bool = false
-var _rescue_timer_sec: float = 0.0
-var _observation_timer_sec: float = 0.0
+var sim: CombatSim = null
+var auto_play: AutoPlay = AutoPlay.OFF
+## True while the player holds `Space`.
+var space_held: bool = false
+## Set by `EventDirector` while a cutaway is on screen.
+var paused: bool = false
+var _timer_sec: float = 0.0
 
 
 func bind_sim(p_sim: CombatSim) -> void:
@@ -38,58 +37,73 @@ func bind_sim(p_sim: CombatSim) -> void:
 
 
 func reset_tick_manager() -> void:
-	observation_auto_advance = true
-	observation_hold_loop = false
-	_rescue_timer_sec = 0.0
-	_observation_timer_sec = 0.0
+	auto_play = AutoPlay.OFF
+	space_held = false
+	paused = false
+	_timer_sec = 0.0
 
 
 func get_tick_mode() -> CombatSim.TickMode:
 	return sim.get_tick_mode() if sim != null else CombatSim.TickMode.STEP_DRIVEN
 
 
+## Seconds between automatic ticks right now, or 0 when time only moves on actions.
+func get_auto_interval_sec() -> float:
+	if sim == null or paused:
+		return 0.0
+	if auto_play == AutoPlay.FAST:
+		return maxf(0.05, sim.balance.auto_tick_fast_interval_sec)
+	if auto_play == AutoPlay.PLAY or space_held:
+		return maxf(0.05, sim.balance.auto_tick_interval_sec)
+	return 0.0
+
+
 func _process(delta: float) -> void:
-	if sim == null:
+	var interval: float = get_auto_interval_sec()
+	if interval <= 0.0:
+		_timer_sec = 0.0
 		return
-	match sim.get_tick_mode():
-		CombatSim.TickMode.RESCUE_AUTO_TICK:
-			var interval: float = sim.balance.rescue_auto_tick_interval_sec
-			_rescue_timer_sec += delta
-			while _rescue_timer_sec >= interval and sim.get_tick_mode() == CombatSim.TickMode.RESCUE_AUTO_TICK:
-				_rescue_timer_sec -= interval
-				sim.advance_tick()
-		CombatSim.TickMode.OBSERVATION_LOOP:
-			if observation_auto_advance and not observation_hold_loop:
-				var interval: float = maxf(0.05, sim.balance.observation_tick_interval_sec)
-				_observation_timer_sec += delta
-				while _observation_timer_sec >= interval and sim.get_tick_mode() == CombatSim.TickMode.OBSERVATION_LOOP:
-					_observation_timer_sec -= interval
-					sim.advance_tick()
+	_timer_sec += delta
+	while _timer_sec >= interval and get_auto_interval_sec() > 0.0 and not sim.is_game_over:
+		_timer_sec -= interval
+		sim.advance_tick()
 
 
-## `[Advance >> (Space)]` while pinned: advances 1 combat tick immediately and restarts the countdown.
-func advance_observation_tick() -> void:
-	if sim == null or not sim.pins.is_heroine_pinned():
+## **Play** button: toggles 1 tick per second.
+func toggle_play() -> void:
+	_set_auto_play(AutoPlay.OFF if auto_play == AutoPlay.PLAY else AutoPlay.PLAY)
+
+
+## **Fast** button: toggles 3 ticks per second.
+func toggle_fast() -> void:
+	_set_auto_play(AutoPlay.OFF if auto_play == AutoPlay.FAST else AutoPlay.FAST)
+
+
+## Moving or using an item stops auto-play.
+func stop_auto_play() -> void:
+	_set_auto_play(AutoPlay.OFF)
+
+
+func set_space_held(held: bool) -> void:
+	space_held = held
+	_timer_sec = 0.0
+
+
+func set_paused(value: bool) -> void:
+	paused = value
+	_timer_sec = 0.0
+
+
+func _set_auto_play(mode: AutoPlay) -> void:
+	if auto_play == mode:
 		return
-	_observation_timer_sec = 0.0
-	sim.advance_tick()
-
-
-## `[Hold / Loop]`: freezes time so the current grab state loops.
-func toggle_observation_hold_loop() -> void:
-	observation_hold_loop = not observation_hold_loop
-	_observation_timer_sec = 0.0
+	auto_play = mode
+	_timer_sec = 0.0
+	auto_play_changed.emit(mode)
 	_emit_observation_state()
 
 
-func set_observation_auto_advance(enabled: bool) -> void:
-	observation_auto_advance = enabled
-	_observation_timer_sec = 0.0
-
-
 func _on_tick_mode_changed(new_mode: CombatSim.TickMode) -> void:
-	_rescue_timer_sec = 0.0
-	_observation_timer_sec = 0.0
 	tick_mode_changed.emit(new_mode)
 	if new_mode == CombatSim.TickMode.OBSERVATION_LOOP:
 		_emit_observation_state()
@@ -104,6 +118,7 @@ func _on_pin_resolved(resolution: PinSystem.Resolution) -> void:
 	observation_encounter_finished.emit(resolution)
 
 
+## In `OBSERVATION_LOOP`, "paused" (auto-play off) loops the current grab animation.
 func _emit_observation_state() -> void:
 	var grab: int = int(sim.gs.get_grab_state()) if sim != null else 0
-	observation_state_changed.emit(grab, observation_hold_loop)
+	observation_state_changed.emit(grab, auto_play == AutoPlay.OFF and not space_held)
