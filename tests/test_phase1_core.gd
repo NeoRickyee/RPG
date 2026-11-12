@@ -3,10 +3,12 @@ extends McpTestSuite
 ## Automated Test Suite for Phase 1 ("The Clockwork Core"):
 ## Verifies `BalanceConfig`, `GameStateBus` Zero-Gap Mana/Instability math,
 ## Complex Peak Recovery (`-x% mana_total + y% mana_max`, `40.0%` instability reset),
-## SLG 30-min scheduler, 3-Tier Rolling Auto-Save, and `TickManagerBus` Action Energy & Fail-Forward modes.
+## SLG 30-min scheduler, 3-Tier Rolling Auto-Save, the action energy accumulator, and the `CombatSim`
+## pin and tick-mode rules (driven in real time by `TickManagerBus`).
 
 var gs: GameStateBus
 var tm: TickManagerBus
+var sim: CombatSim
 
 
 func suite_name() -> String:
@@ -18,9 +20,16 @@ func setup() -> void:
 	gs.apply_balance_config(gs.balance)
 	gs.reset_to_new_game()
 
+	sim = _make_sim()
 	tm = track(TickManagerBus.new()) as TickManagerBus
-	tm.set_game_state_override(gs)
-	tm.reset_tick_manager()
+	tm.bind_sim(sim)
+
+
+## A sim on an empty room, protagonist and heroine far apart (no enemies).
+func _make_sim() -> CombatSim:
+	var s := CombatSim.new(SimGridMap.new(), gs, gs.balance)
+	s.place_units(Vector2i(12, 7), Vector2.RIGHT, Vector2i(2, 7), Vector2.RIGHT)
+	return s
 
 
 func _assert_approx(actual: float, expected: float, message: String, eps: float = 0.01) -> void:
@@ -164,16 +173,20 @@ func test_tick_manager_energy_accumulator_and_double_pin_fail_forward() -> void:
 		if action_counts.has(key):
 			action_counts[key] = int(action_counts[key]) + 1
 
-	tm.entity_action_ready.connect(on_ready)
-	tm.register_actor(&"protagonist_sprint", gs.balance.protagonist_sprint_energy_cost) # 50
-	tm.register_actor(&"protagonist_crouch", gs.balance.protagonist_crouch_energy_cost) # 150
-	tm.register_actor(&"heroine", gs.balance.heroine_move_energy_cost) # 80
-	tm.register_actor(&"enemy_scent", gs.balance.enemy_scent_drift_energy_cost) # 200
-
+	var costs: Dictionary = {
+		&"protagonist_sprint": gs.balance.protagonist_sprint_energy_cost, # 50
+		&"protagonist_crouch": gs.balance.protagonist_crouch_energy_cost, # 200
+		&"heroine": gs.balance.heroine_move_energy_cost, # 80
+		&"enemy_scent": gs.balance.enemy_scent_drift_energy_cost, # 200
+	}
+	var meters: Dictionary = {}
+	for actor_id in costs.keys():
+		var meter := ActionEnergy.new()
+		meter.cost = int(costs[actor_id])
+		meters[actor_id] = meter
 	for _i in range(4):
-		tm.advance_combat_tick()
-
-	tm.entity_action_ready.disconnect(on_ready)
+		for actor_id in costs.keys():
+			(meters[actor_id] as ActionEnergy).run_turn(gs.balance.base_tick_energy_threshold, on_ready.bind(actor_id, 0))
 
 	assert_eq(int(action_counts["protagonist_sprint"]), 8, "Sprint (50 cost) executes 8 times in 4 ticks")
 	assert_eq(int(action_counts["protagonist_crouch"]), 2, "Crouch (150 cost) executes 2 times in 4 ticks")
@@ -181,18 +194,18 @@ func test_tick_manager_energy_accumulator_and_double_pin_fail_forward() -> void:
 	assert_eq(int(action_counts["enemy_scent"]), 2, "Scent Drift (200 cost) executes 2 times in 4 ticks")
 
 	# Test Double-Pin Fail-Forward (Protagonist Restrained + Heroine Pinned)
-	tm.set_protagonist_restrained(true)
+	sim.pins.set_protagonist_restrained(true)
 	assert_eq(
-		tm.current_mode,
-		TickManagerBus.TickMode.RESCUE_AUTO_TICK,
+		sim.get_tick_mode(),
+		CombatSim.TickMode.RESCUE_AUTO_TICK,
 		"Restrained protagonist switches TickManager to RESCUE_AUTO_TICK"
 	)
 
 	gs.add_instability(55.0) # TIER_2: too compromised to self-unpin
-	tm.start_observation_loop()
+	sim.pins.start_heroine_pin(null)
 	assert_eq(
-		tm.current_mode,
-		TickManagerBus.TickMode.OBSERVATION_LOOP,
+		sim.get_tick_mode(),
+		CombatSim.TickMode.OBSERVATION_LOOP,
 		"Pinning heroine switches TickManager to OBSERVATION_LOOP"
 	)
 	_assert_approx(gs.get_crystal_flicker_hz(), 0.0, "Crystal locks into flatline hum (0.0 Hz) while harassed")
@@ -200,22 +213,22 @@ func test_tick_manager_energy_accumulator_and_double_pin_fail_forward() -> void:
 	# Pin instability: 55 -> 70 -> 85 -> 100 (Peak!)
 	tm.advance_observation_tick()
 	tm.advance_observation_tick()
-	assert_true(tm.is_heroine_pinned, "Still pinned at 85% instability")
+	assert_true(sim.pins.is_heroine_pinned(), "Still pinned at 85% instability")
 	tm.advance_observation_tick()
 
 	# Peak Fail-Forward and transitions back to RESCUE_AUTO_TICK because protagonist is still restrained
-	assert_false(tm.is_heroine_pinned, "Heroine is freed via Peak enemy incapacitation")
+	assert_false(sim.pins.is_heroine_pinned(), "Heroine is freed via Peak enemy incapacitation")
 	assert_eq(
-		tm.current_mode,
-		TickManagerBus.TickMode.RESCUE_AUTO_TICK,
+		sim.get_tick_mode(),
+		CombatSim.TickMode.RESCUE_AUTO_TICK,
 		"After heroine Peaks in a Double-Pin, mode automatically switches to RESCUE_AUTO_TICK to rescue protagonist"
 	)
 
 	# Heroine reaches protagonist cell -> returns to STEP_DRIVEN
-	tm.set_protagonist_restrained(false)
+	sim.pins.set_protagonist_restrained(false)
 	assert_eq(
-		tm.current_mode,
-		TickManagerBus.TickMode.STEP_DRIVEN,
+		sim.get_tick_mode(),
+		CombatSim.TickMode.STEP_DRIVEN,
 		"Once protagonist is freed, mode returns to STEP_DRIVEN"
 	)
 
@@ -223,66 +236,66 @@ func test_tick_manager_energy_accumulator_and_double_pin_fail_forward() -> void:
 func test_pin_rescue_window_is_purely_instability_driven() -> void:
 	# Pin at TIER_2 (no self-unpin): only pin_instability_per_tick moves her toward Peak.
 	gs.add_instability(55.0)
-	tm.start_observation_loop()
+	sim.pins.start_heroine_pin(null)
 	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_EXPOSED_CONTACT, "TIER_2 pin presents as exposed contact")
 	assert_eq(gs.get_pin_ticks_to_peak(), 3, "Rescue window = ceil((100 - 55) / 15) = 3 ticks")
 
 	# Hold / Loop freezes time: real-time frames advance nothing.
 	tm.toggle_observation_hold_loop()
-	var ticks_before: int = tm.combat_tick_count
+	var ticks_before: int = sim.tick_count
 	for _frame in range(100):
 		tm._process(0.5)
-	assert_eq(tm.combat_tick_count, ticks_before, "[Hold / Loop] pauses OBSERVATION_LOOP ticks")
+	assert_eq(sim.tick_count, ticks_before, "[Hold / Loop] pauses OBSERVATION_LOOP ticks")
 	_assert_approx(gs.instability_gauge, 55.0, "Instability does not rise while held")
 
 	# Auto-Advance resumes real-time ticking at observation_tick_interval_sec.
 	tm.toggle_observation_hold_loop()
 	tm._process(gs.balance.observation_tick_interval_sec + 0.01)
-	assert_eq(tm.combat_tick_count, ticks_before + 1, "Auto-advance runs 1 tick per interval")
+	assert_eq(sim.tick_count, ticks_before + 1, "Auto-advance runs 1 tick per interval")
 	_assert_approx(gs.instability_gauge, 70.0, "Each pinned tick adds pin_instability_per_tick")
-	assert_true(tm.is_heroine_pinned, "Still pinned below 100% instability")
+	assert_true(sim.pins.is_heroine_pinned(), "Still pinned below 100% instability")
 
 	var resolutions: Array = []
 	var on_finish: Callable = func(res: int) -> void: resolutions.append(res)
-	tm.observation_encounter_finished.connect(on_finish)
+	sim.pin_resolved.connect(on_finish)
 	tm.advance_observation_tick() # 85
 	tm.advance_observation_tick() # 100 -> Peak
-	tm.observation_encounter_finished.disconnect(on_finish)
-	assert_false(tm.is_heroine_pinned, "Pin ends exactly when instability reaches 100%")
-	assert_eq(resolutions, [TickManagerBus.PinResolution.PEAK], "Resolution reported as PEAK")
+	sim.pin_resolved.disconnect(on_finish)
+	assert_false(sim.pins.is_heroine_pinned(), "Pin ends exactly when instability reaches 100%")
+	assert_eq(resolutions, [PinSystem.Resolution.PEAK], "Resolution reported as PEAK")
 	_assert_approx(gs.instability_gauge, 40.0, "Peak resets instability to 40%")
 
 
 func test_self_unpin_requires_tier_3_or_better() -> void:
 	# Healthy (TIER_4): after self_unpin_delay_ticks she spends self_unpin_mana_cost and breaks free.
-	tm.start_observation_loop()
+	sim.pins.start_heroine_pin(null)
 	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_OVER_CLOTHES, "Healthy pin presents as over-clothes contact")
 	var resolutions: Array = []
 	var on_finish: Callable = func(res: int) -> void: resolutions.append(res)
-	tm.observation_encounter_finished.connect(on_finish)
+	sim.pin_resolved.connect(on_finish)
 	var total_before: float = gs.mana_total
 	tm.advance_observation_tick()
-	tm.observation_encounter_finished.disconnect(on_finish)
-	assert_false(tm.is_heroine_pinned, "TIER_4 heroine self-unpins after 1 pinned tick")
-	assert_eq(resolutions, [TickManagerBus.PinResolution.SELF_UNPIN], "Resolution reported as SELF_UNPIN")
+	sim.pin_resolved.disconnect(on_finish)
+	assert_false(sim.pins.is_heroine_pinned(), "TIER_4 heroine self-unpins after 1 pinned tick")
+	assert_eq(resolutions, [PinSystem.Resolution.SELF_UNPIN], "Resolution reported as SELF_UNPIN")
 	_assert_approx(gs.mana_total, total_before - gs.balance.self_unpin_mana_cost, "Self-unpin spends its mana cost")
-	assert_eq(tm.current_mode, TickManagerBus.TickMode.STEP_DRIVEN, "Back to STEP_DRIVEN")
+	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Back to STEP_DRIVEN")
 
 	# Compromised past TIER_3 (ratio < 0.50): she cannot break free on her own.
 	gs.reset_to_new_game()
-	tm.reset_tick_manager()
+	sim.reset_encounter()
 	gs.add_instability(45.0) # ratio 0.55 -> TIER_3, but +15 on the first pinned tick drops her to TIER_2
-	tm.start_observation_loop()
+	sim.pins.start_heroine_pin(null)
 	tm.advance_observation_tick()
-	assert_true(tm.is_heroine_pinned, "Once instability drops her below TIER_3 she needs player rescue")
+	assert_true(sim.pins.is_heroine_pinned(), "Once instability drops her below TIER_3 she needs player rescue")
 	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_EXPOSED_CONTACT, "Grab state follows her outfit tier live")
 
 
 func test_hard_escalation_only_reachable_when_repinned_during_recovery() -> void:
 	gs.add_instability(55.0)
-	tm.start_observation_loop()
+	sim.pins.start_heroine_pin(null)
 	var max_grab: int = 0
-	while tm.is_heroine_pinned:
+	while sim.pins.is_heroine_pinned():
 		max_grab = maxi(max_grab, int(gs.get_grab_state()))
 		tm.advance_observation_tick()
 	assert_true(
@@ -290,7 +303,7 @@ func test_hard_escalation_only_reachable_when_repinned_during_recovery() -> void
 		"A first pin always resolves at Peak before reaching hard escalation"
 	)
 	assert_gt(gs.recovery_cooldown, 0, "Peak leaves her in recovery_cooldown")
-	tm.start_observation_loop() # Enemy #2 re-pins during recovery_cooldown
+	sim.pins.start_heroine_pin(null) # Enemy #2 re-pins during recovery_cooldown
 	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_HARD_ESCALATION, "Re-pin at TIER_0 is hard escalation")
 	assert_eq(
 		gs.get_grab_escalation_level(),
@@ -329,23 +342,23 @@ func test_peak_collapse_then_weakened_and_slg_cost_only_with_attacker() -> void:
 	assert_true(gs.is_heroine_collapsed(), "Peak starts the collapse")
 	_assert_approx(gs.instability_gauge, 40.0, "Instability resets at the moment of Peak")
 	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
-		tm.advance_combat_tick()
+		sim.advance_tick()
 	assert_false(gs.is_heroine_collapsed(), "Collapse ends after peak_recovery_cooldown_ticks")
 	assert_true(gs.is_heroine_weakened(), "She stands up weakened")
 	_assert_approx(gs.get_heroine_move_cost_multiplier(), gs.balance.weakened_move_cost_multiplier, "Weakened moves slower")
 	_assert_approx(gs.get_heroine_damage_multiplier(), gs.balance.weakened_damage_multiplier, "Weakened hits softer")
 	for _i in range(gs.balance.peak_weakened_ticks):
-		tm.advance_combat_tick()
+		sim.advance_tick()
 	assert_false(gs.is_heroine_weakened(), "Weakened state wears off")
 
 	# Peak driven by an attacker (pin) costs the SLG tick.
 	gs.reset_to_new_game()
-	tm.reset_tick_manager()
+	sim.reset_encounter()
 	gs.current_slg_tick_in_day = 20
 	gs.current_daily_phase = GameStateBus.DailyPhase.PHASE_EVENING_OPERATIONS
 	gs.add_instability(55.0)
-	tm.start_observation_loop()
-	while tm.is_heroine_pinned:
+	sim.pins.start_heroine_pin(null)
+	while sim.pins.is_heroine_pinned():
 		tm.advance_observation_tick()
 	assert_eq(gs.current_slg_tick_in_day, 20 + gs.balance.peak_slg_tick_cost, "Pin Peak costs peak_slg_tick_cost")
 

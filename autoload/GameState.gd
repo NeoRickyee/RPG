@@ -124,8 +124,9 @@ var is_crouching: bool = false
 var is_holding_close: bool = false
 var is_self_suppressing: bool = false
 var is_in_camera_light: bool = false
-var is_being_harassed: bool = false
 var grid_distance_to_heroine: float = 1.0
+## Pin state is owned by the combat sim's `PinSystem`; this holds a read-only reference to it.
+var _pins: PinSystem = null
 ## Number of Peaks triggered this session (telemetry; lets callers detect a Peak caused by a spend).
 var peak_count: int = 0
 
@@ -174,7 +175,6 @@ func reset_to_new_game() -> void:
 	is_holding_close = false
 	is_self_suppressing = false
 	is_in_camera_light = false
-	is_being_harassed = false
 	grid_distance_to_heroine = 1.0
 	_recalculate_invariant_and_telemetry()
 
@@ -227,10 +227,10 @@ func spend_mana(amount: float) -> void:
 ## - Resets `instability_gauge` to `40.0` (`balance.peak_instability_reset`).
 ## - Recalculates `mana_current = mana_total * (1.0 - instability_gauge / 100.0)`.
 ## - Enters `recovery_cooldown` (collapse, `TIER_0_DEPLETED`, 0 knockback), then `weakened_ticks`.
-## - Costs `peak_slg_tick_cost` SLG ticks only when an attacker drove her to Peak (`is_being_harassed`).
+## - Costs `peak_slg_tick_cost` SLG ticks only when an attacker drove her to Peak (she is pinned).
 func trigger_peak(is_muffled_hold: bool = false, consume_slg_tick: bool = true) -> void:
 	peak_count += 1
-	var has_attacker: bool = is_being_harassed
+	var has_attacker: bool = is_heroine_pinned()
 	weakened_ticks = 0
 	var x: float = balance.peak_total_mana_loss_ratio
 	var y: float = balance.peak_max_mana_gain_ratio
@@ -261,9 +261,24 @@ func trigger_peak(is_muffled_hold: bool = false, consume_slg_tick: bool = true) 
 # Pin Encounter Rules (rescue window = instability_gauge only)
 # ==============================================================================
 
-## Current grab state while pinned (`is_being_harassed`), derived from `outfit_integrity_tier`.
+## Binds the combat sim's pin state (the only owner of "is she pinned"). Pass null to unbind.
+func bind_pin_system(pins: PinSystem) -> void:
+	_pins = pins
+	_recalculate_invariant_and_telemetry()
+
+
+func get_pin_system() -> PinSystem:
+	return _pins
+
+
+## True while an enemy holds her. Read from the bound `PinSystem`.
+func is_heroine_pinned() -> bool:
+	return _pins != null and _pins.is_heroine_pinned()
+
+
+## Current grab state while pinned, derived from `outfit_integrity_tier`.
 func get_grab_state() -> GrabState:
-	if not is_being_harassed:
+	if not is_heroine_pinned():
 		return GrabState.GRAB_NONE
 	match outfit_integrity_tier:
 		OutfitIntegrityTier.TIER_4_INTACT, OutfitIntegrityTier.TIER_3_COMPROMISED:
@@ -348,7 +363,7 @@ func process_combat_tick() -> void:
 	elif weakened_ticks > 0:
 		weakened_ticks -= 1
 
-	if is_being_harassed:
+	if is_heroine_pinned():
 		add_instability(balance.pin_instability_per_tick, false)
 	elif is_holding_close:
 		add_instability(balance.hold_close_instability_per_tick, true)
@@ -436,7 +451,7 @@ func get_crystal_active_ring_count() -> int:
 
 ## Returns crystal heartbeat pulse frequency in Hz (0.5 to 12.0 Hz), or 0.0 when locked in a flatline hum.
 func get_crystal_flicker_hz() -> float:
-	if is_being_harassed:
+	if is_heroine_pinned():
 		return 0.0 # Continuous flatline hum
 	return lerpf(
 		balance.crystal_flicker_min_hz,
@@ -470,7 +485,7 @@ func get_portrait_shader_params() -> Dictionary:
 			fabric_opacity = 0.0
 			tremor_px = 4.0
 
-	if is_being_harassed:
+	if is_heroine_pinned():
 		tremor_px = maxf(tremor_px, 3.0)
 
 	return {
@@ -479,6 +494,45 @@ func get_portrait_shader_params() -> Dictionary:
 		"flush_intensity": clampf(instability_gauge / 100.0, 0.0, 1.0),
 		"tremor_px": tremor_px,
 	}
+
+
+# ==============================================================================
+# Public setters for runtime modifiers (each re-derives the invariant and telemetry)
+# ==============================================================================
+
+## Re-derives `mana_current`, aura radius and outfit tier from the stored state and emits telemetry.
+func refresh_telemetry() -> void:
+	_recalculate_invariant_and_telemetry()
+
+
+func set_crouching(enabled: bool) -> void:
+	is_crouching = enabled
+	_recalculate_invariant_and_telemetry()
+
+
+func set_holding_close(enabled: bool) -> void:
+	is_holding_close = enabled
+	_recalculate_invariant_and_telemetry()
+
+
+## Position-derived telemetry: crystal distance and whether she stands in camera light.
+func set_heroine_position_telemetry(distance_tiles: float, in_camera_light: bool) -> void:
+	grid_distance_to_heroine = distance_tiles
+	is_in_camera_light = in_camera_light
+	_recalculate_invariant_and_telemetry()
+
+
+func set_crystal_charge(charge: float) -> void:
+	crystal_charge = charge
+	crystal_state_changed.emit(crystal_charge, crystal_is_contaminated)
+
+
+## Contaminated water spoils a charged crystal: it will raise instability instead of restoring mana.
+func contaminate_crystal() -> void:
+	if crystal_charge <= 0.0:
+		return
+	crystal_is_contaminated = true
+	crystal_state_changed.emit(crystal_charge, crystal_is_contaminated)
 
 
 func _recalculate_invariant_and_telemetry() -> void:

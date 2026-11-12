@@ -24,9 +24,9 @@ const SRC_FURNITURE: int = 0
 const SRC_BATHROOM: int = 1
 const SRC_WALLS: int = 2
 
-const FLOOR: int = TacticalGrid.TileType.FLOOR
-const WALL: int = TacticalGrid.TileType.WALL
-const WATER: int = TacticalGrid.TileType.CONTAMINATED_WATER
+const FLOOR: int = SimGridMap.TileType.FLOOR
+const WALL: int = SimGridMap.TileType.WALL
+const WATER: int = SimGridMap.TileType.CONTAMINATED_WATER
 
 
 func _init() -> void:
