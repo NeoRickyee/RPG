@@ -188,7 +188,8 @@ func test_tick_manager_energy_accumulator_and_double_pin_fail_forward() -> void:
 		"Restrained protagonist switches TickManager to RESCUE_AUTO_TICK"
 	)
 
-	tm.start_observation_loop(3)
+	gs.add_instability(55.0) # TIER_2: too compromised to self-unpin
+	tm.start_observation_loop()
 	assert_eq(
 		tm.current_mode,
 		TickManagerBus.TickMode.OBSERVATION_LOOP,
@@ -196,12 +197,13 @@ func test_tick_manager_energy_accumulator_and_double_pin_fail_forward() -> void:
 	)
 	_assert_approx(gs.get_crystal_flicker_hz(), 0.0, "Crystal locks into flatline hum (0.0 Hz) while harassed")
 
-	# Advance Stage 1 -> Stage 2 -> Stage 3 (Peak!)
-	tm.advance_observation_stage()
-	assert_eq(tm.observation_stage, 2, "Observation advances to Stage 2")
-	tm.advance_observation_stage()
+	# Pin instability: 55 -> 70 -> 85 -> 100 (Peak!)
+	tm.advance_observation_tick()
+	tm.advance_observation_tick()
+	assert_true(tm.is_heroine_pinned, "Still pinned at 85% instability")
+	tm.advance_observation_tick()
 
-	# Stage 3 triggers Peak Fail-Forward and transitions back to RESCUE_AUTO_TICK because protagonist is still restrained
+	# Peak Fail-Forward and transitions back to RESCUE_AUTO_TICK because protagonist is still restrained
 	assert_false(tm.is_heroine_pinned, "Heroine is freed via Peak enemy incapacitation")
 	assert_eq(
 		tm.current_mode,
@@ -216,3 +218,164 @@ func test_tick_manager_energy_accumulator_and_double_pin_fail_forward() -> void:
 		TickManagerBus.TickMode.STEP_DRIVEN,
 		"Once protagonist is freed, mode returns to STEP_DRIVEN"
 	)
+
+
+func test_pin_rescue_window_is_purely_instability_driven() -> void:
+	# Pin at TIER_2 (no self-unpin): only pin_instability_per_tick moves her toward Peak.
+	gs.add_instability(55.0)
+	tm.start_observation_loop()
+	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_EXPOSED_CONTACT, "TIER_2 pin presents as exposed contact")
+	assert_eq(gs.get_pin_ticks_to_peak(), 3, "Rescue window = ceil((100 - 55) / 15) = 3 ticks")
+
+	# Hold / Loop freezes time: real-time frames advance nothing.
+	tm.toggle_observation_hold_loop()
+	var ticks_before: int = tm.combat_tick_count
+	for _frame in range(100):
+		tm._process(0.5)
+	assert_eq(tm.combat_tick_count, ticks_before, "[Hold / Loop] pauses OBSERVATION_LOOP ticks")
+	_assert_approx(gs.instability_gauge, 55.0, "Instability does not rise while held")
+
+	# Auto-Advance resumes real-time ticking at observation_tick_interval_sec.
+	tm.toggle_observation_hold_loop()
+	tm._process(gs.balance.observation_tick_interval_sec + 0.01)
+	assert_eq(tm.combat_tick_count, ticks_before + 1, "Auto-advance runs 1 tick per interval")
+	_assert_approx(gs.instability_gauge, 70.0, "Each pinned tick adds pin_instability_per_tick")
+	assert_true(tm.is_heroine_pinned, "Still pinned below 100% instability")
+
+	var resolutions: Array = []
+	var on_finish: Callable = func(res: int) -> void: resolutions.append(res)
+	tm.observation_encounter_finished.connect(on_finish)
+	tm.advance_observation_tick() # 85
+	tm.advance_observation_tick() # 100 -> Peak
+	tm.observation_encounter_finished.disconnect(on_finish)
+	assert_false(tm.is_heroine_pinned, "Pin ends exactly when instability reaches 100%")
+	assert_eq(resolutions, [TickManagerBus.PinResolution.PEAK], "Resolution reported as PEAK")
+	_assert_approx(gs.instability_gauge, 40.0, "Peak resets instability to 40%")
+
+
+func test_self_unpin_requires_tier_3_or_better() -> void:
+	# Healthy (TIER_4): after self_unpin_delay_ticks she spends self_unpin_mana_cost and breaks free.
+	tm.start_observation_loop()
+	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_OVER_CLOTHES, "Healthy pin presents as over-clothes contact")
+	var resolutions: Array = []
+	var on_finish: Callable = func(res: int) -> void: resolutions.append(res)
+	tm.observation_encounter_finished.connect(on_finish)
+	var total_before: float = gs.mana_total
+	tm.advance_observation_tick()
+	tm.observation_encounter_finished.disconnect(on_finish)
+	assert_false(tm.is_heroine_pinned, "TIER_4 heroine self-unpins after 1 pinned tick")
+	assert_eq(resolutions, [TickManagerBus.PinResolution.SELF_UNPIN], "Resolution reported as SELF_UNPIN")
+	_assert_approx(gs.mana_total, total_before - gs.balance.self_unpin_mana_cost, "Self-unpin spends its mana cost")
+	assert_eq(tm.current_mode, TickManagerBus.TickMode.STEP_DRIVEN, "Back to STEP_DRIVEN")
+
+	# Compromised past TIER_3 (ratio < 0.50): she cannot break free on her own.
+	gs.reset_to_new_game()
+	tm.reset_tick_manager()
+	gs.add_instability(45.0) # ratio 0.55 -> TIER_3, but +15 on the first pinned tick drops her to TIER_2
+	tm.start_observation_loop()
+	tm.advance_observation_tick()
+	assert_true(tm.is_heroine_pinned, "Once instability drops her below TIER_3 she needs player rescue")
+	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_EXPOSED_CONTACT, "Grab state follows her outfit tier live")
+
+
+func test_hard_escalation_only_reachable_when_repinned_during_recovery() -> void:
+	gs.add_instability(55.0)
+	tm.start_observation_loop()
+	var max_grab: int = 0
+	while tm.is_heroine_pinned:
+		max_grab = maxi(max_grab, int(gs.get_grab_state()))
+		tm.advance_observation_tick()
+	assert_true(
+		max_grab < GameStateBus.GrabState.GRAB_HARD_ESCALATION,
+		"A first pin always resolves at Peak before reaching hard escalation"
+	)
+	assert_gt(gs.recovery_cooldown, 0, "Peak leaves her in recovery_cooldown")
+	tm.start_observation_loop() # Enemy #2 re-pins during recovery_cooldown
+	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_HARD_ESCALATION, "Re-pin at TIER_0 is hard escalation")
+	assert_eq(
+		gs.get_grab_escalation_level(),
+		ContentGateBus.EscalationLevel.L3_HARD_ESCALATION,
+		"Hard escalation maps to content level L3"
+	)
+
+
+func test_content_gate_caps_presentation_not_mechanics() -> void:
+	var gate := track(ContentGateBus.new()) as ContentGateBus
+	var storefront: ContentPolicy = load("res://data/content_policy_storefront.tres") as ContentPolicy
+	assert_true(storefront != null, "Storefront policy resource loads")
+	gate.apply_policy(storefront)
+	var NC := ContentGateBus.ConsentContext.NON_CONSENSUAL
+	var CC := ContentGateBus.ConsentContext.CONSENSUAL_COUPLE
+	assert_false(gate.is_allowed(ContentGateBus.EscalationLevel.L1_SURFACE_CONTACT, NC), "Storefront blocks non-consensual L1+")
+	assert_true(gate.is_abstracted(ContentGateBus.EscalationLevel.L3_HARD_ESCALATION, NC), "L3 pin is abstracted")
+	assert_eq(gate.resolve_text_key("ENC_PIN_MONSTER", 3, NC), "ENC_PIN_MONSTER_L0", "Falls back to the L0 key")
+	assert_true(gate.is_allowed(ContentGateBus.EscalationLevel.L3_HARD_ESCALATION, CC), "Couple content follows its own ceiling")
+
+	var full: ContentPolicy = load("res://data/content_policy_full.tres") as ContentPolicy
+	gate.apply_policy(full)
+	assert_eq(gate.get_presented_level(3, NC), 3, "Full build presents L3")
+
+	gate.apply_policy(null)
+	assert_false(gate.is_allowed(1, CC), "No policy fails closed")
+
+
+func test_peak_collapse_then_weakened_and_slg_cost_only_with_attacker() -> void:
+	gs.current_slg_tick_in_day = 20
+	gs.current_daily_phase = GameStateBus.DailyPhase.PHASE_EVENING_OPERATIONS
+
+	# Attacker-less Peak (mana spent to zero): collapse + weakened, but no SLG tick.
+	gs.spend_mana(100.0)
+	assert_eq(gs.current_slg_tick_in_day, 20, "Attacker-less Peak costs no SLG tick")
+	assert_true(gs.is_heroine_collapsed(), "Peak starts the collapse")
+	_assert_approx(gs.instability_gauge, 40.0, "Instability resets at the moment of Peak")
+	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+		tm.advance_combat_tick()
+	assert_false(gs.is_heroine_collapsed(), "Collapse ends after peak_recovery_cooldown_ticks")
+	assert_true(gs.is_heroine_weakened(), "She stands up weakened")
+	_assert_approx(gs.get_heroine_move_cost_multiplier(), gs.balance.weakened_move_cost_multiplier, "Weakened moves slower")
+	_assert_approx(gs.get_heroine_damage_multiplier(), gs.balance.weakened_damage_multiplier, "Weakened hits softer")
+	for _i in range(gs.balance.peak_weakened_ticks):
+		tm.advance_combat_tick()
+	assert_false(gs.is_heroine_weakened(), "Weakened state wears off")
+
+	# Peak driven by an attacker (pin) costs the SLG tick.
+	gs.reset_to_new_game()
+	tm.reset_tick_manager()
+	gs.current_slg_tick_in_day = 20
+	gs.current_daily_phase = GameStateBus.DailyPhase.PHASE_EVENING_OPERATIONS
+	gs.add_instability(55.0)
+	tm.start_observation_loop()
+	while tm.is_heroine_pinned:
+		tm.advance_observation_tick()
+	assert_eq(gs.current_slg_tick_in_day, 20 + gs.balance.peak_slg_tick_cost, "Pin Peak costs peak_slg_tick_cost")
+
+
+func test_crystal_call_spends_through_spend_mana_and_keeps_ceiling() -> void:
+	gs.add_instability(20.0)
+	var total_before: float = gs.mana_total
+	var current_before: float = gs.mana_current
+	gs.perform_crystal_call()
+	var cost: float = gs.balance.crystal_call_mana_ratio * total_before
+	_assert_approx(gs.mana_total, total_before - cost, "Call lowers mana_total by its cost")
+	assert_true(gs.mana_current < current_before, "Call lowers usable mana")
+	_assert_approx(gs.mana_max, 100.0, "mana_max (the ceiling) is unchanged")
+	_assert_approx(gs.mana_current, gs.mana_total * (1.0 - gs.instability_gauge / 100.0), "Zero-gap invariant holds")
+
+
+func test_crystal_absorb_ends_collapse() -> void:
+	gs.add_instability(100.0)
+	assert_true(gs.is_heroine_collapsed(), "Collapsed after Peak")
+	gs.crystal_charge = 50.0
+	assert_true(gs.try_absorb_crystal(0.0), "Crystal absorbed")
+	assert_false(gs.is_heroine_collapsed(), "Clean crystal ends the collapse")
+	assert_true(gs.is_heroine_weakened(), "She is standing but weakened")
+	assert_ne(gs.outfit_integrity_tier, GameStateBus.OutfitIntegrityTier.TIER_0_DEPLETED, "No longer TIER_0")
+
+
+func test_content_gate_portrait_cap() -> void:
+	var gate := track(ContentGateBus.new()) as ContentGateBus
+	gate.apply_policy(load("res://data/content_policy_storefront.tres") as ContentPolicy)
+	assert_eq(gate.get_presented_outfit_tier(0), 2, "Storefront portrait never draws below TIER_2")
+	assert_eq(gate.get_presented_outfit_tier(4), 4, "Higher tiers draw as-is")
+	gate.apply_policy(load("res://data/content_policy_full.tres") as ContentPolicy)
+	assert_eq(gate.get_presented_outfit_tier(0), 0, "Full build draws every tier")

@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ContentPolicy" format=3]
+
+[ext_resource type="Script" path="res://data/ContentPolicy.gd" id="1_policy"]
+
+[resource]
+script = ExtResource("1_policy")
+policy_id = &"full"
+max_level_consensual = 5
+max_level_non_consensual = 5
+min_presented_outfit_tier = 0

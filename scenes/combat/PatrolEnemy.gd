@@ -12,6 +12,7 @@ enum State {
 	PINNING_HEROINE = 4, ## Actively pinning heroine in `OBSERVATION_LOOP`
 	PINNING_PROTAGONIST = 5, ## Actively restraining protagonist in `RESCUE_AUTO_TICK`
 	INCAPACITATED = 6, ## Overloaded by heroine Peak or defeated by `[F]` Dash-Assassination / melee
+	HARD_FIGHT = 7, ## Locked in a multi-tick Hard Fight with the heroine after she self-unpinned
 }
 
 var enemy_id: StringName = &"enemy_01"
@@ -44,7 +45,12 @@ func is_active() -> bool:
 
 
 func is_alerted() -> bool:
-	return state == State.ALERT or state == State.PINNING_HEROINE or state == State.PINNING_PROTAGONIST
+	return (
+		state == State.ALERT
+		or state == State.PINNING_HEROINE
+		or state == State.PINNING_PROTAGONIST
+		or state == State.HARD_FIGHT
+	)
 
 
 ## Returns the Action Energy cost per tile for `TickManager` based on current state.
@@ -71,6 +77,8 @@ func get_status_badge() -> String:
 			return "!"
 		State.PINNING_HEROINE, State.PINNING_PROTAGONIST:
 			return "PIN"
+		State.HARD_FIGHT:
+			return "VS"
 		State.INCAPACITATED:
 			return "KO"
 		_:
@@ -80,7 +88,13 @@ func get_status_badge() -> String:
 ## Computes the 3-tick floor patrol intention arrow path (`Array[Vector2i]`, starting with `cell`).
 func get_intent_preview_cells(grid: TacticalGrid, steps: int = 3) -> Array[Vector2i]:
 	var preview: Array[Vector2i] = [cell]
-	if not is_active() or state == State.SUSPICIOUS or state == State.PINNING_HEROINE or state == State.PINNING_PROTAGONIST:
+	if (
+		not is_active()
+		or state == State.SUSPICIOUS
+		or state == State.PINNING_HEROINE
+		or state == State.PINNING_PROTAGONIST
+		or state == State.HARD_FIGHT
+	):
 		return preview
 
 	var goal: Vector2i = cell
@@ -97,7 +111,7 @@ func get_intent_preview_cells(grid: TacticalGrid, steps: int = 3) -> Array[Vecto
 	return preview
 
 
-## Stage 1 Detection: Mana Scent Drift (`~` Icon).
+## Scent Detection: Mana Scent Drift (`~` Icon).
 ## Called every 3 ticks when the heroine's cyan scent ring pulses.
 ## Unalerted enemies within `aura_scent_radius` switch to `SCENT_DRIFT` and emit a purple fog ping.
 func receive_mana_scent_pulse(
@@ -121,7 +135,7 @@ func receive_mana_scent_pulse(
 	return false
 
 
-## Stage 2 Detection: Visual Sight Lock (`?` 1-tick freeze grace window -> `!` Full Alert).
+## Sight Detection: Visual Sight Lock (`?` 1-tick freeze grace window -> `!` Full Alert).
 ## Note: In `PASSIVE_FOLLOW`, enemy vision cones check the lead protagonist cell (or heroine if closer/exposed).
 func evaluate_vision(
 	grid: TacticalGrid,
@@ -131,7 +145,12 @@ func evaluate_vision(
 	vision_range_tiles: float = 5.0,
 	cone_angle_deg: float = 145.0
 ) -> Dictionary:
-	if not is_active() or state == State.PINNING_HEROINE or state == State.PINNING_PROTAGONIST:
+	if (
+		not is_active()
+		or state == State.PINNING_HEROINE
+		or state == State.PINNING_PROTAGONIST
+		or state == State.HARD_FIGHT
+	):
 		return {"spotted": false, "transitioned_to_alert": false}
 
 	var sees_protagonist: bool = grid.is_cell_in_vision_cone(
@@ -179,8 +198,8 @@ func execute_tick_action(
 	if not is_active():
 		return
 
-	if state == State.SUSPICIOUS:
-		# Freezes in place during 1-tick `?` window
+	if state == State.SUSPICIOUS or state == State.HARD_FIGHT:
+		# Freezes in place during the 1-tick `?` window, or while locked in a Hard Fight
 		return
 
 	if state == State.PINNING_HEROINE:

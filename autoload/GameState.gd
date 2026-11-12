@@ -28,6 +28,16 @@ enum DailyPhase {
 	PHASE_NIGHT_HOME = 3,
 }
 
+## Content of an active pin, derived live from `outfit_integrity_tier` (never from a timer).
+## Hard escalation is only reachable at `TIER_0_DEPLETED`, i.e. when she is pinned again during
+## `recovery_cooldown` after a Peak — so it is always avoidable through gameplay.
+enum GrabState {
+	GRAB_NONE = 0,
+	GRAB_OVER_CLOTHES = 1, ## TIER_4 / TIER_3 — she can still self-unpin
+	GRAB_EXPOSED_CONTACT = 2, ## TIER_2 / TIER_1 — needs player rescue before Peak
+	GRAB_HARD_ESCALATION = 3, ## TIER_0 — re-pinned during recovery_cooldown
+}
+
 enum HeroineStance {
 	PASSIVE_FOLLOW = 0,
 	HOLD_COVER = 1,
@@ -83,8 +93,10 @@ var crystal_charge: float = 0.0
 ## Set to true when exposed to contaminated water.
 var crystal_is_contaminated: bool = false
 
-## Temporary debuff state (in combat ticks) following TIER_0_DEPLETED (Peak).
+## Collapse after a Peak (in combat ticks): she is on her knees, TIER_0_DEPLETED, unable to move or act.
 var recovery_cooldown: int = 0
+## Weakened state (in combat ticks) after the collapse: standing, but with low movement speed and low damage.
+var weakened_ticks: int = 0
 ## Maximum number of heavy items (Wall Camera, Molotov, Resonance Crystal) per run.
 var heavy_slots_max: int = 2
 ## Consumed (1 per step) to sprint 2 tiles/tick; regenerates when waiting/walking unalerted.
@@ -114,6 +126,8 @@ var is_self_suppressing: bool = false
 var is_in_camera_light: bool = false
 var is_being_harassed: bool = false
 var grid_distance_to_heroine: float = 1.0
+## Number of Peaks triggered this session (telemetry; lets callers detect a Peak caused by a spend).
+var peak_count: int = 0
 
 
 func _ready() -> void:
@@ -145,6 +159,7 @@ func reset_to_new_game() -> void:
 	crystal_charge = 0.0
 	crystal_is_contaminated = false
 	recovery_cooldown = 0
+	weakened_ticks = 0
 	heavy_slots_max = balance.heavy_slots_max
 	player_stamina = balance.player_stamina_max
 	heroine_dash_cd = 0
@@ -211,8 +226,12 @@ func spend_mana(amount: float) -> void:
 ## - Loses `x%` of current `mana_total` and gains `y%` of `mana_max` (`default x=0.25, y=0.15`).
 ## - Resets `instability_gauge` to `40.0` (`balance.peak_instability_reset`).
 ## - Recalculates `mana_current = mana_total * (1.0 - instability_gauge / 100.0)`.
-## - Enters `recovery_cooldown` (`TIER_0_DEPLETED`, 0 knockback).
+## - Enters `recovery_cooldown` (collapse, `TIER_0_DEPLETED`, 0 knockback), then `weakened_ticks`.
+## - Costs `peak_slg_tick_cost` SLG ticks only when an attacker drove her to Peak (`is_being_harassed`).
 func trigger_peak(is_muffled_hold: bool = false, consume_slg_tick: bool = true) -> void:
+	peak_count += 1
+	var has_attacker: bool = is_being_harassed
+	weakened_ticks = 0
 	var x: float = balance.peak_total_mana_loss_ratio
 	var y: float = balance.peak_max_mana_gain_ratio
 	mana_total = clampf(mana_total * (1.0 - x) + (y * mana_max), 0.0, mana_max)
@@ -234,8 +253,85 @@ func trigger_peak(is_muffled_hold: bool = false, consume_slg_tick: bool = true) 
 	recovery_cooldown_changed.emit(recovery_cooldown)
 	peak_triggered.emit(is_muffled_hold, bloom_radius)
 
-	if consume_slg_tick and not is_muffled_hold and current_daily_phase == DailyPhase.PHASE_EVENING_OPERATIONS:
+	if consume_slg_tick and has_attacker and current_daily_phase == DailyPhase.PHASE_EVENING_OPERATIONS:
 		advance_slg_ticks(balance.peak_slg_tick_cost)
+
+
+# ==============================================================================
+# Pin Encounter Rules (rescue window = instability_gauge only)
+# ==============================================================================
+
+## Current grab state while pinned (`is_being_harassed`), derived from `outfit_integrity_tier`.
+func get_grab_state() -> GrabState:
+	if not is_being_harassed:
+		return GrabState.GRAB_NONE
+	match outfit_integrity_tier:
+		OutfitIntegrityTier.TIER_4_INTACT, OutfitIntegrityTier.TIER_3_COMPROMISED:
+			return GrabState.GRAB_OVER_CLOTHES
+		OutfitIntegrityTier.TIER_0_DEPLETED:
+			return GrabState.GRAB_HARD_ESCALATION
+		_:
+			return GrabState.GRAB_EXPOSED_CONTACT
+
+
+## Maps the current grab state to the content escalation level presenters must request from `ContentGate`.
+func get_grab_escalation_level() -> int:
+	match get_grab_state():
+		GrabState.GRAB_OVER_CLOTHES:
+			return ContentGateBus.EscalationLevel.L1_SURFACE_CONTACT
+		GrabState.GRAB_EXPOSED_CONTACT:
+			return ContentGateBus.EscalationLevel.L2_EXPOSED_CONTACT
+		GrabState.GRAB_HARD_ESCALATION:
+			return ContentGateBus.EscalationLevel.L3_HARD_ESCALATION
+		_:
+			return ContentGateBus.EscalationLevel.L0_NONE
+
+
+## Ticks left before an active pin reaches Peak at the current instability rate (the rescue window).
+func get_pin_ticks_to_peak() -> int:
+	var rate: float = balance.pin_instability_per_tick
+	if rate <= 0.0:
+		return -1
+	return int(ceilf((100.0 - instability_gauge) / rate))
+
+
+func is_heroine_collapsed() -> bool:
+	return recovery_cooldown > 0
+
+
+func is_heroine_weakened() -> bool:
+	return recovery_cooldown <= 0 and weakened_ticks > 0
+
+
+## Movement energy cost multiplier for the heroine (1.0 normally, higher while weakened).
+func get_heroine_move_cost_multiplier() -> float:
+	return balance.weakened_move_cost_multiplier if is_heroine_weakened() else 1.0
+
+
+## Damage multiplier for the heroine (1.0 normally, lower while weakened).
+func get_heroine_damage_multiplier() -> float:
+	return balance.weakened_damage_multiplier if is_heroine_weakened() else 1.0
+
+
+## Sensory Resonance Call: spends `crystal_call_mana_ratio * mana_total` through `spend_mana`, so usable mana
+## drops and `mana_total` / `instability_gauge` update with it. `mana_max` (the ceiling) never changes.
+func perform_crystal_call() -> void:
+	spend_mana(balance.crystal_call_mana_ratio * mana_total)
+
+
+## Self-unpin rule: after `self_unpin_delay_ticks` pinned, she breaks free on her own while her outfit
+## is still `TIER_3_COMPROMISED` or better and she is not collapsed. No timers or stage counters.
+func can_heroine_self_unpin(pin_ticks: int) -> bool:
+	if pin_ticks < balance.self_unpin_delay_ticks or recovery_cooldown > 0:
+		return false
+	return get_effective_mana_ratio() >= balance.tier_3_compromised_min
+
+
+## Spends `self_unpin_mana_cost` to shove the attacker off. Returns false if the spend itself triggered Peak.
+func perform_self_unpin() -> bool:
+	var peaks_before: int = peak_count
+	spend_mana(balance.self_unpin_mana_cost)
+	return peak_count == peaks_before
 
 
 ## Processes 1 combat tick of aura suppression, dash cooldown, and recovery cooldown.
@@ -245,8 +341,12 @@ func process_combat_tick() -> void:
 
 	if recovery_cooldown > 0:
 		recovery_cooldown -= 1
+		if recovery_cooldown == 0:
+			weakened_ticks = balance.peak_weakened_ticks # She stands up, weakened
 		recovery_cooldown_changed.emit(recovery_cooldown)
 		_recalculate_invariant_and_telemetry()
+	elif weakened_ticks > 0:
+		weakened_ticks -= 1
 
 	if is_being_harassed:
 		add_instability(balance.pin_instability_per_tick, false)
@@ -276,6 +376,7 @@ func apply_molotov_to_heroine() -> bool:
 
 
 ## Contact Absorption Rule (`distance <= 2.0 tiles` and `interact_triggered == true`).
+## A clean charge also ends a collapse: she stands up (weakened) and can fight her way out of a pin again.
 func try_absorb_crystal(distance_tiles: float) -> bool:
 	if distance_tiles > balance.crystal_contact_max_distance_tiles:
 		return false
@@ -283,13 +384,16 @@ func try_absorb_crystal(distance_tiles: float) -> bool:
 		return false
 
 	if not crystal_is_contaminated:
-		var ceiling: float = get_mana_available_ceiling()
+		# The charge refills mana_total (up to mana_max) and restores usable mana directly (up to the new
+		# mana_total); instability_gauge is then re-derived from the zero-gap invariant, so it drops.
 		mana_total = clampf(mana_total + crystal_charge, 0.0, mana_max)
-		# Restore usable mana up to the updated ceiling while preserving zero-gap invariant
-		ceiling = mana_total * (1.0 - instability_gauge / 100.0)
-		mana_current = minf(mana_current + crystal_charge, ceiling)
+		mana_current = minf(mana_current + crystal_charge, mana_total)
 		if mana_total > 0.0:
 			instability_gauge = clampf(100.0 * (1.0 - (mana_current / mana_total)), 0.0, 100.0)
+		if recovery_cooldown > 0:
+			recovery_cooldown = 0
+			weakened_ticks = balance.peak_weakened_ticks
+			recovery_cooldown_changed.emit(recovery_cooldown)
 	else:
 		status_effect = StatusEffect.STATUS_AGITATED
 		add_instability(balance.crystal_contamination_instability_spike, false)
@@ -480,6 +584,7 @@ func _process_overnight_sleep() -> void:
 	mana_total = mana_max
 	instability_gauge = clampf(instability_gauge * balance.overnight_instability_retention, 0.0, 100.0)
 	recovery_cooldown = 0
+	weakened_ticks = 0
 	status_effect = StatusEffect.STATUS_NONE
 	player_stamina = balance.player_stamina_max
 	heroine_dash_cd = 0
@@ -502,6 +607,7 @@ func to_save_dictionary() -> Dictionary:
 		"crystal_charge": crystal_charge,
 		"crystal_is_contaminated": crystal_is_contaminated,
 		"recovery_cooldown": recovery_cooldown,
+		"weakened_ticks": weakened_ticks,
 		"heavy_slots_max": heavy_slots_max,
 		"player_stamina": player_stamina,
 		"heroine_dash_cd": heroine_dash_cd,
@@ -524,6 +630,7 @@ func from_save_dictionary(data: Dictionary) -> void:
 	crystal_charge = float(data.get("crystal_charge", 0.0))
 	crystal_is_contaminated = bool(data.get("crystal_is_contaminated", false))
 	recovery_cooldown = int(data.get("recovery_cooldown", 0))
+	weakened_ticks = int(data.get("weakened_ticks", 0))
 	heavy_slots_max = int(data.get("heavy_slots_max", balance.heavy_slots_max))
 	player_stamina = int(data.get("player_stamina", balance.player_stamina_max))
 	heroine_dash_cd = int(data.get("heroine_dash_cd", 0))

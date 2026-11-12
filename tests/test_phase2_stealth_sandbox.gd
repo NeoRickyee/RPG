@@ -189,6 +189,7 @@ func test_separated_follow_ai_periodic_glance_los_mode_switch_and_pin_lock() -> 
 	var pinner := PatrolEnemy.new(&"pinner", Vector2i(2, 6), Vector2.DOWN)
 	pinner.state = PatrolEnemy.State.ALERT
 	sandbox.enemies.append(pinner)
+	gs.add_instability(55.0) # TIER_2: she cannot self-unpin, so the pin persists
 	sandbox._check_enemy_pin_or_melee(pinner)
 	assert_true(tm.is_heroine_pinned, "Heroine is pinned")
 
@@ -275,13 +276,15 @@ func test_illuminated_dash_assassination_and_zero_knockback_double_enemy_chain()
 	pin_enemy_2.state = PatrolEnemy.State.ALERT
 	sandbox.enemies = [pin_enemy_1, pin_enemy_2]
 
+	gs.add_instability(55.0) # TIER_2: no self-unpin, rescue window = 3 ticks
 	sandbox._check_enemy_pin_or_melee(pin_enemy_1)
 	assert_eq(pin_enemy_1.state, PatrolEnemy.State.PINNING_HEROINE, "Enemy #1 pins heroine")
 	assert_eq(tm.current_mode, TickManagerBus.TickMode.OBSERVATION_LOOP, "Enters OBSERVATION_LOOP")
 
-	# Advance observation to Stage 3 (Peak)
-	tm.advance_observation_stage() # Stage 2
-	tm.advance_observation_stage() # Stage 3 -> Peak!
+	# Advance pinned ticks until instability reaches 100% (Peak)
+	tm.advance_observation_tick() # 70
+	tm.advance_observation_tick() # 85
+	tm.advance_observation_tick() # 100 -> Peak!
 
 	# Verify Zero Knockback:
 	# - Enemy #1 (pinning enemy) is incapacitated by her Peak discharge
@@ -320,6 +323,8 @@ func test_post_recovery_regroup_strictly_turn_based_and_never_kos_enemies() -> v
 	tm.register_actor(pinner.enemy_id, 100)
 	tm.register_actor(blocker_enemy.enemy_id, 100)
 
+	gs.add_instability(55.0) # TIER_2: no self-unpin, so the pin resolves only via Peak
+
 	# Step 1: Advance 1 tick so `pinner` at (5,3) routes around protagonist (4,3) -> (5,2) -> (4,2) -> (3,2) and pins heroine at (3,3)
 	tm.request_player_step(false, 1) # pinner -> (5,2)
 	assert_false(tm.is_protagonist_restrained, "Enemy adjacent to protagonist must NOT restrain protagonist")
@@ -329,16 +334,15 @@ func test_post_recovery_regroup_strictly_turn_based_and_never_kos_enemies() -> v
 	assert_false(tm.is_protagonist_restrained, "Protagonist must NOT be restrained")
 
 	# 2. Protagonist walks East while heroine is pinned:
-	#    Walking advances combat ticks (+15.0 instability/tick) without instantly skipping stages in 2 steps!
+	#    Walking advances combat ticks (+15.0 instability/tick): 55 -> 70 -> 85.
 	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(5,3), +15% instability
 	assert_eq(grid.heroine_cell, Vector2i(3, 3), "Heroine remains pinned at (3,3)")
 	assert_true(tm.is_heroine_pinned, "Heroine is still pinned")
-	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(6,3), +15% instability (30% total, still pinned!)
-	assert_true(tm.is_heroine_pinned, "Walking 2 steps must NOT instantly trigger Stage 3 Peak at low instability")
+	sandbox.command_protagonist_move(Vector2i.RIGHT) # P=(6,3), 85% instability, still pinned
+	assert_true(tm.is_heroine_pinned, "Pin persists below 100% instability")
 
-	# Advance observation stages explicitly via Space (`request_player_step`) to reach Stage 3 Peak:
-	tm.request_player_step(false, 1) # Stage 2
-	tm.request_player_step(false, 1) # Stage 3 -> Peak!
+	# `Space` in OBSERVATION_LOOP advances 1 tick: 85 -> 100 -> Peak!
+	tm.request_player_step(false, 1)
 
 	assert_false(pinner.is_active(), "Pinning enemy #1 incapacitated by Peak")
 	assert_true(blocker_enemy.is_active(), "Blocker enemy is still active")
@@ -385,7 +389,8 @@ func test_post_recovery_regroup_strictly_turn_based_and_never_kos_enemies() -> v
 	blocker_enemy.facing = Vector2.DOWN
 	blocker_enemy.state = PatrolEnemy.State.PATROL
 
-	for _step in range(10):
+	# Weakened after the Peak she regroups at half speed for `peak_weakened_ticks`, so allow extra ticks.
+	for _step in range(18):
 		var prev_h: Vector2i = grid.heroine_cell
 		tm.request_player_step(false, 1)
 		var step_dist: int = grid.manhattan_distance(prev_h, grid.heroine_cell)
@@ -819,3 +824,88 @@ func test_wall_piece_scenes_load_and_neighbor_selector_distinguishes_pillar_corn
 	assert_eq(overridden_info["piece_id"] as StringName, &"pillar_1x1", "Explicit WallPiece prop override takes precedence at (7,5)")
 
 
+func test_self_unpin_hard_fight_resolves_or_is_interrupted() -> void:
+	sandbox.enemies.clear()
+	grid.protagonist_cell = Vector2i(4, 3)
+	grid.heroine_cell = Vector2i(3, 3)
+	var pinner := PatrolEnemy.new(&"hf_pinner", Vector2i(3, 2), Vector2.DOWN, [Vector2i(3, 2)])
+	pinner.state = PatrolEnemy.State.ALERT
+	sandbox.enemies = [pinner]
+	sandbox._check_enemy_pin_or_melee(pinner)
+	assert_true(tm.is_heroine_pinned, "Healthy heroine is pinned")
+
+	tm.request_player_step(false, 1) # 1 pinned tick -> self-unpin
+	assert_false(tm.is_heroine_pinned, "She self-unpins at TIER_4")
+	assert_eq(pinner.state, PatrolEnemy.State.HARD_FIGHT, "Attacker is locked in a Hard Fight")
+	assert_true(sandbox.is_heroine_in_hard_fight(), "Controller tracks the Hard Fight")
+
+	var heroine_cell: Vector2i = grid.heroine_cell
+	sandbox.command_protagonist_move(Vector2i.RIGHT)
+	assert_eq(grid.heroine_cell, heroine_cell, "Heroine stays anchored while fighting")
+	for _i in range(gs.balance.hard_fight_ticks):
+		tm.request_player_step(false, 1)
+	assert_false(pinner.is_active(), "Hard Fight ends with the attacker incapacitated")
+	assert_false(sandbox.is_heroine_in_hard_fight(), "Hard Fight cleared")
+
+	# A second alerted enemy reaching her mid-fight pins her and interrupts the fight.
+	gs.reset_to_new_game()
+	tm.reset_tick_manager()
+	tm.register_actor(&"heroine", 80)
+	var p1 := PatrolEnemy.new(&"hf_a", Vector2i(3, 2), Vector2.DOWN, [Vector2i(3, 2)])
+	p1.state = PatrolEnemy.State.ALERT
+	sandbox.enemies = [p1]
+	grid.protagonist_cell = Vector2i(6, 3)
+	grid.heroine_cell = Vector2i(3, 3)
+	sandbox._check_enemy_pin_or_melee(p1)
+	tm.request_player_step(false, 1)
+	assert_eq(p1.state, PatrolEnemy.State.HARD_FIGHT, "First attacker in Hard Fight")
+	var p2 := PatrolEnemy.new(&"hf_b", Vector2i(3, 4), Vector2.UP, [Vector2i(3, 4)])
+	p2.state = PatrolEnemy.State.ALERT
+	sandbox.enemies.append(p2)
+	sandbox._check_enemy_pin_or_melee(p2)
+	assert_true(tm.is_heroine_pinned, "Second enemy pins her mid-fight")
+	assert_eq(p1.state, PatrolEnemy.State.ALERT, "Interrupted Hard Fight returns the first attacker to ALERT")
+	assert_false(sandbox.is_heroine_in_hard_fight(), "Hard Fight interrupted")
+
+
+func test_heroine_solo_speed_is_one_tile_per_tick() -> void:
+	assert_eq(sandbox.companion.get_heroine_move_energy_cost(), gs.balance.heroine_move_energy_cost, "PASSIVE_FOLLOW regroups at 80")
+	gs.heroine_stance = GameStateBus.HeroineStance.HOLD_COVER
+	assert_eq(sandbox.companion.get_heroine_move_energy_cost(), 100, "Operating alone she walks 1 tile/tick")
+	gs.heroine_stance = GameStateBus.HeroineStance.AUTONOMOUS_PURGE
+	assert_eq(sandbox.companion.get_heroine_move_energy_cost(), 100, "AUTONOMOUS_PURGE walks 1 tile/tick")
+	tm.request_player_step(false, 1)
+	assert_eq(tm.get_actor_actions_next_tick(&"heroine"), 1, "Accumulator grants exactly 1 solo step per tick")
+
+
+func test_crystal_is_the_only_rescue_and_shove_does_nothing() -> void:
+	sandbox.enemies.clear()
+	grid.protagonist_cell = Vector2i(4, 3)
+	grid.heroine_cell = Vector2i(3, 3)
+	var pinner := PatrolEnemy.new(&"cr_pinner", Vector2i(3, 2), Vector2.DOWN, [Vector2i(3, 2)])
+	pinner.state = PatrolEnemy.State.ALERT
+	sandbox.enemies = [pinner]
+	gs.add_instability(55.0) # TIER_2: cannot self-unpin
+	sandbox._check_enemy_pin_or_melee(pinner)
+	assert_true(tm.is_heroine_pinned, "Heroine pinned at TIER_2")
+
+	# Stepping onto her cell no longer shoves the attacker off.
+	sandbox.command_protagonist_move(Vector2i.LEFT)
+	assert_true(tm.is_heroine_pinned, "Protagonist cannot shove to rescue")
+	assert_true(pinner.is_active(), "Attacker is untouched")
+
+	# Crystal hand-off restores mana; she climbs back to TIER_3+ and breaks free herself.
+	gs.crystal_charge = 100.0
+	assert_true(sandbox.try_use_crystal(), "Crystal hand-off succeeds in range")
+	assert_false(tm.is_heroine_pinned, "Restored mana lets her self-unpin")
+	assert_eq(pinner.state, PatrolEnemy.State.HARD_FIGHT, "Attacker is locked into a Hard Fight")
+	_assert_approx(gs.crystal_charge, 0.0, "Crystal charge is spent")
+	assert_false(sandbox.try_use_crystal(), "An empty crystal does nothing")
+
+
+func test_crystal_throw_needs_range_and_line_of_sight() -> void:
+	gs.crystal_charge = 50.0
+	grid.heroine_cell = Vector2i(3, 3)
+	grid.protagonist_cell = Vector2i(3 + int(gs.balance.crystal_throw_range_tiles) + 2, 3)
+	assert_false(sandbox.try_use_crystal(), "Out of throw range")
+	_assert_approx(gs.crystal_charge, 50.0, "Charge kept when the throw fails")

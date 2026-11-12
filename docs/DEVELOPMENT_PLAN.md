@@ -14,7 +14,7 @@ All distances, vision cones, sound ripples, and item areas are standardized on t
   - At **`2x` integer camera zoom** (`1 logical tile = 64x64 screen pixels`), the tactical viewport cleanly displays **`21 x 16.875` logical tiles** on screen at once—matching standard room dimensions (`18x12` to `24x16` tiles) with almost zero camera scrolling inside a single room.
 - **Right 30% Diegetic Status & Portrait Dock (`Control`)**: `576x1080` pixels.
   - **Upper 75% (`576x810`)**: Modular 5-Tier Heroine Portrait Dock (`outfit_integrity_tier` from `TIER_4_INTACT` to `TIER_0_DEPLETED`) driven by `portrait_status.gdshader`.
-  - **Lower 25% (`576x270`)**: Resonance Crystal 4-Ring Telemetry Widget + SLG 30-Min Clock + Hands-Free `OBSERVATION_LOOP` controls (`[Auto-Advance 25s]`, `[Lock/Loop Stage]`, `[Next Stage >> (Space)]`).
+  - **Lower 25% (`576x270`)**: Resonance Crystal 4-Ring Telemetry Widget + SLG 30-Min Clock + Hands-Free `OBSERVATION_LOOP` controls (`[Auto-Advance]`, `[Hold / Loop]`, `[Advance >> (Space)]`).
 
 ### 1.2 *Invisible, Inc.* 1x1 Logical Tile Baseline Tuning Table
 *(Note: All numbers are exposed as `@export` or `GameState` constants for rapid playtest balancing.)*
@@ -23,8 +23,8 @@ All distances, vision cones, sound ripples, and item areas are standardized on t
 | :--- | :--- | :--- | :--- |
 | **Room Scale** | Standard Room Size | `18x12` to `24x16` tiles | Fits comfortably in the `21x16` 2x-zoomed viewport so the player can read an entire room's patrol puzzle at a glance. |
 | **Action Energy** | Base Tick Threshold | `100 Energy / tick` | `STEP_DRIVEN` advances 1 tick per standing player step (`2 ticks` per crouched step). |
-| **Speeds** | Protagonist Walk / Crouch / Sprint | `100` (`1.0x`) / `200` (`0.5x`) / `50` (`2.0x`) | Standing walk = `1 tick/step`; Crouch = `2 ticks/step` (`0.5 tiles/tick`, `0` noise); Sprint moves 2 tiles per tick (costs `1 player_stamina` out of `4`, emits `4-tile` sound ripple). |
-| **Speeds** | Heroine Normal / Dash Range | `80 Energy/tile` (`1.25x`) / `6 tiles` | Slightly faster than enemies (`100 Energy/tile`) so she can cleanly disengage after a Boss flank strike or rescue the player. |
+| **Speeds** | Protagonist Walk / Crouch / Sprint | `100` (`1.0x`) / `200` (`0.5x`, to be tuned) / `50` (`2.0x`) | Standing walk = `1 tick/step`; Crouch = `2 ticks/step` (`0.5 tiles/tick`, `0` noise); Sprint moves 2 tiles per tick (costs `1 player_stamina` out of `4`, emits `4-tile` sound ripple). |
+| **Speeds** | Heroine Regroup / Solo / Dash Range | `80 Energy/tile` (`1.25x`) / `100 Energy/tile` (`1.0x`) / `6 tiles` | Regroups slightly faster than enemies so she can disengage after a Boss flank strike or rescue the player; operating alone (`HOLD_COVER` / `AUTONOMOUS_PURGE`) she walks at normal speed so trailing `0.5x` scent-drifters never catch her while she moves. |
 | **Speeds** | Enemy Patrol / Scent Drift / Alert Chase | `100` (`1.0x`) / `200` (`0.5x`) / `80` (`1.25x`) | Scent drift (`~`) is half-speed so players have time to hide behind a pillar and hold `[Hold Close]`. |
 | **Sight Cones** | Player Standing vs. Crouching (`145°`) | `6 tiles` (Stand) / `3.5 tiles` (Crouch) | Standing gives `+1 tile` foresight over enemies and looks over `Low_Cover`; crouching hides behind `Low_Cover` (`[Hidden]` shield). |
 | **Sight Cones** | Enemy & Rival Sight Cone (`145°`) | `5 tiles` (`1-tick ?` grace window) | Stepping into a Red watched tile triggers `?` for 1 tick; stepping out of sight on the next tick downgrades to a single-tile check instead of instant `!` alarm. |
@@ -57,8 +57,11 @@ Invisible to enemies and Rival; immobilizes for `5 ticks` (if Rival is pinned by
      `instability_gauge = 40.0`
   3. **Recalculate Usable Mana (`60%` of new `mana_total`)**:
      `mana_current = mana_total * (1.0 - instability_gauge / 100.0)` (`= mana_total * 0.60`)
-  4. **Zero Knockback & `recovery_cooldown`**:
-     Incapacitates only the `1` enemy currently pinning the heroine (0 knockback), enters `recovery_cooldown` (`TIER_0_DEPLETED`), and costs `1 SLG tick` (`30 min`) if triggered via combat encounter.
+  4. **Pin Rescue Window (Instability Only)**:
+     Each pinned tick adds `pin_instability_per_tick`, so the window is `ceil((100 - instability_gauge) / pin_instability_per_tick)` ticks. While `TIER_3` or better she self-unpins after `self_unpin_delay_ticks` by spending `self_unpin_mana_cost`, turning the pin into a `hard_fight_ticks` Hard Fight. `GrabState` follows `outfit_integrity_tier` live; `GRAB_HARD_ESCALATION` exists only at `TIER_0` (re-pinned during `recovery_cooldown`).
+  5. **Zero Knockback, Collapse & Weakened State**:
+     Incapacitates only the `1` enemy currently pinning the heroine (0 knockback). Every Peak starts a collapse (`recovery_cooldown`, `TIER_0_DEPLETED`), then `peak_weakened_ticks` of low speed and low damage. Only an attacker-driven Peak costs `1 SLG tick` (`30 min`).
+  6. **Crystal**: the only rescue for a pinned heroine (hand-off or 4-tile throw with line of sight); its charge refills `mana_total` and `mana_current`, lowering instability, and ends a collapse. The Sensory Call costs `spend_mana(0.10 * mana_total)` and never lowers `mana_max`.
 
 ---
 
@@ -77,7 +80,8 @@ Invisible to enemies and Rival; immobilizes for `5 ticks` (if Rival is pinned by
   - **Dual-Layer Vision Renderer**: Smooth `145°` `PointLight2D` cones + crisp **1px Red tile-border overlay**, **3-tick dotted floor intent arrows** inside Camera light, **blue `[Hidden]` Low-Cover shield icons**, and **45% pillar opacity fade**.
   - **Protagonist & Heroine Entities (Colored Graybox Shapes + Direction Labels)**:
     - Synchronized crouch (`[Ctrl / C]`), `2-tile` `PASSIVE_FOLLOW` leash with automatic doorway cell-swapping, `[Hold Close / Suppress Aura]` (`12px` sub-tile tween, `aura_scent_radius = 0`, `+2.5` instability/tick), and `[F]` `6-tile` Illuminated Dash-Strike (`5.0` mana, `8-tick` cooldown).
-  - **Standard Patrol Enemy AI**: `PATROL` -> `SCENT_DRIFT (~)` -> `SUSPICIOUS (?, 1-tick grace)` -> `ALERT (!)` -> `PINNING` -> incapacitated at Peak with zero knockback.
+  - **Standard Patrol Enemy AI**: `PATROL` -> `SCENT_DRIFT (~)` -> `SUSPICIOUS (?, 1-tick grace)` -> `ALERT (!)` -> `PINNING` -> (`HARD_FIGHT` after self-unpin) -> incapacitated at Peak with zero knockback.
+  - **Content Gate**: `ContentGate` autoload + `ContentPolicy` resources (full vs. storefront). See `docs/CONTENT_GATING.md`.
 
 ### Phase 3: Procedural Diegetic 70/30 HUD & Developer Telemetry ("Barless Feedback Without Art")
 - **Deliverables**:
@@ -92,13 +96,13 @@ Invisible to enemies and Rival; immobilizes for `5 ticks` (if Rival is pinned by
 - **Deliverables**:
   - **2-Heavy-Slot + Pocket Gadget System**: `ITEM_WALL_CAMERA` (persistent across nights), `ITEM_MOLOTOV` (`3x3` fire + uniform shield vs. `TIER_0_DEPLETED` friendly-fire Game Over), `ITEM_RESONANCE_CRYSTAL` (clean vs. contaminated transfer), `ITEM_SPINNING_CAMERA`, `ITEM_RESTRAINT_TRAP`, `ITEM_MOTION_DOORBELL`, and `ITEM_STONE`.
   - **Bureau Inspector (`LimboAI` / Hierarchical State Machine)**:
-    - 6-tick Amber Diamond fog ping, non-destructive Wall Camera 10-tick Recon Silhouette tag, `5-tile` front vision monster avoidance vs. `215°` blind-spot trap vulnerability, `10-tile` earshot rescue override, `RIVAL_LURK_WATCH` (`2+` enemies vulture cover retreat), and `RIVAL_RECOVERY_EXPLOIT` (vulture return during `recovery_cooldown`).
+    - 6-tick Amber Diamond fog ping, non-destructive Wall Camera 10-tick Recon Silhouette tag, zero-cone `1x3` frontal check vs. `270°` blind-spot trap vulnerability, patrol-route omniscience (avoids unalerted patrols only), 4-tile noise rotation, `10-tile` earshot rescue override, `RIVAL_LURK_WATCH` (`2+` enemies vulture cover retreat), and `RIVAL_RECOVERY_EXPLOIT` (vulture return during `recovery_cooldown`).
   - **Shortcut Brute (`1x1`) & Arena Bosses (`2x2`)**:
     - Highlighted Rear Weak-Point tiles, 3-Beat Hit-and-Run loop (`1–2 tick` stagger, 0 knockback), and all 4 Player Rescue Vectors.
 
 ### Phase 5: SLG Daily Schedule & Full 3-Chapter Greybox Campaign
 - **Deliverables**:
-  - **SLG Daily Loop UI & Event Runner**: Morning Commute (Yamanote vs. Keihin-Tohoku window sightline, Stages 1–3 cap, Escort option), Daytime (Work Shift vs. Recon, `-0.5%` instability/tick), Evening Dungeon (`21:00` curfew auto-extraction), and Night Apartment (`intimacy_level` progression, Crystal charging, Aftermath telemetry log deduction, `85%` overnight instability decay).
+  - **SLG Daily Loop UI & Event Runner**: Morning Commute (Yamanote vs. Keihin-Tohoku window sightline, escalation capped at `L3_HARD_ESCALATION`, Escort option), Daytime (Work Shift vs. Recon, `-0.5%` instability/tick), Evening Dungeon (`21:00` curfew auto-extraction), and Night Apartment (`intimacy_level` progression, Crystal charging, Aftermath telemetry log deduction, `85%` overnight instability decay).
   - **Playable Greybox Campaign**:
     - Chapter 1 (`2–3` flat rooms), Chapter 2 (`5–6` elevation/contaminated water rooms + Forgotten Wall Camera check), and Chapter 3 (Multi-sector quarantine complex + Chipped Contaminated Crystal side-quest).
 

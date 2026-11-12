@@ -9,8 +9,11 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var peak_total_mana_loss_ratio: float = 0.25 ## x% of current mana_total lost on Peak
 @export_range(0.0, 1.0, 0.01) var peak_max_mana_gain_ratio: float = 0.15 ## y% of mana_max gained on Peak
 @export_range(0.0, 100.0, 0.5) var peak_instability_reset: float = 40.0 ## Instability reset value after Peak
-@export var peak_recovery_cooldown_ticks: int = 6 ## Combat ticks spent in TIER_0_DEPLETED recovery_cooldown
-@export var peak_slg_tick_cost: int = 1 ## 1 SLG tick (30 min) lost when Peaking in combat
+@export var peak_recovery_cooldown_ticks: int = 6 ## Collapse: combat ticks spent on her knees in TIER_0_DEPLETED (recovery_cooldown)
+@export var peak_weakened_ticks: int = 8 ## After the collapse she stands up weakened (low speed, low damage) for this many ticks
+@export var weakened_move_cost_multiplier: float = 2.0 ## Movement energy cost multiplier while weakened (2.0 = half speed)
+@export_range(0.05, 1.0, 0.05) var weakened_damage_multiplier: float = 0.5 ## Damage multiplier while weakened (Hard Fights last longer)
+@export var peak_slg_tick_cost: int = 1 ## 1 SLG tick (30 min) lost when an attacker drives her to Peak in combat (none for attacker-less Peaks)
 
 @export_group("Outfit Integrity Thresholds (effective_mana_ratio)")
 @export_range(0.0, 1.0, 0.01) var tier_4_intact_min: float = 0.75
@@ -25,7 +28,7 @@ extends Resource
 @export_range(0.0, 1.0, 0.05) var camera_light_aura_reduction: float = 0.0 ## 0% reduction (camera-lit and unlit areas use the same aura radius)
 @export_range(0.0, 1.0, 0.05) var crouch_aura_reduction: float = 0.0 ## 0% reduction (crouching uses standing aura radius)
 @export var hold_close_instability_per_tick: float = 2.5 ## +2.5 instability/tick during [Hold Close]
-@export var pin_instability_per_tick: float = 15.0 ## +15.0 instability/tick while pinned by an enemy in combat
+@export var pin_instability_per_tick: float = 15.0 ## +15.0 instability/tick while pinned. This rate alone sets the rescue window: ticks_to_peak = (100 - instability_gauge) / rate
 @export var self_suppress_safe_threshold: float = 40.0 ## Safe threshold below which heroine AI self-suppresses
 @export_range(0.0, 1.0, 0.05) var self_suppress_aura_reduction: float = 0.70 ## -70% radius when self-suppressing
 @export var forced_self_suppress_instability_per_tick: float = 4.0 ## Cost if forced above 40% threshold
@@ -33,10 +36,22 @@ extends Resource
 @export var peak_bloom_radius_muffled_tiles: float = 4.0 ## Muffled [Hold Close] Peak bloom radius in tiles
 @export var peak_bloom_freeze_ticks: int = 3 ## Ticks paused during intentional muffled Peak
 
+@export_group("Pin Encounter & Self-Unpin")
+## Pin ticks the heroine endures before she may self-unpin. Eligibility itself is mechanical:
+## she self-unpins only while her outfit_integrity_tier is TIER_3_COMPROMISED or better (tier_3_compromised_min).
+@export var self_unpin_delay_ticks: int = 1
+## Mana spent (via spend_mana) to shove the attacker off and convert the pin into a Hard Fight.
+@export var self_unpin_mana_cost: float = 20.0
+## Ticks the heroine stays locked in a Hard Fight before the attacker is incapacitated.
+## Another alerted enemy reaching her during these ticks can pin her and interrupt the fight.
+@export var hard_fight_ticks: int = 3
+
 @export_group("Diegetic Crystal Telemetry")
 @export var crystal_max_charge: float = 150.0
 @export var crystal_contamination_instability_spike: float = 35.0
-@export var crystal_contact_max_distance_tiles: float = 2.0
+@export var crystal_contact_max_distance_tiles: float = 2.0 ## Hand-off range
+@export var crystal_throw_range_tiles: float = 4.0 ## Throw range (requires clear line of sight)
+@export_range(0.0, 1.0, 0.01) var crystal_call_mana_ratio: float = 0.10 ## Sensory Resonance Call cost: spend_mana(ratio * mana_total)
 @export var crystal_flicker_min_hz: float = 0.5
 @export var crystal_flicker_max_hz: float = 12.0
 @export var crystal_clean_tint: Color = Color("#00E5FF")
@@ -53,11 +68,12 @@ extends Resource
 @export_group("Step-Tick & Action Energy (100-Point Accumulator)")
 @export var base_tick_energy_threshold: int = 100
 @export var rescue_auto_tick_interval_sec: float = 0.35
-@export var observation_auto_advance_sec: float = 25.0
+@export var observation_tick_interval_sec: float = 5.0 ## OBSERVATION_LOOP auto-advances 1 combat tick per interval (hands-free real time)
 @export var protagonist_walk_energy_cost: int = 100 ## 1.0 tile/tick (1 tick per step)
-@export var protagonist_crouch_energy_cost: int = 200 ## 0.5 tiles/tick (2 ticks per crouched step)
+@export var protagonist_crouch_energy_cost: int = 200 ## 0.5 tiles/tick (2 ticks per crouched step) — to be tuned in playtest
 @export var protagonist_sprint_energy_cost: int = 50 ## 2.0 tiles/tick
-@export var heroine_move_energy_cost: int = 80 ## 1.25 tiles/tick
+@export var heroine_move_energy_cost: int = 80 ## 1.25 tiles/tick — PASSIVE_FOLLOW regroup speed
+@export var heroine_solo_energy_cost: int = 100 ## 1.0 tile/tick — operating alone (HOLD_COVER / AUTONOMOUS_PURGE)
 @export var heroine_glance_interval_ticks: int = 3 ## Ticks between periodic LoS glances toward player when separated
 @export var enemy_patrol_energy_cost: int = 100 ## 1.0 tile/tick
 @export var enemy_scent_drift_energy_cost: int = 200 ## 0.5 tiles/tick

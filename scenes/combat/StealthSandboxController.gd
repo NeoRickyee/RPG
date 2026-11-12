@@ -14,6 +14,8 @@ const WALL_CUTAWAY_SHADER: Shader = preload("res://shaders/wall_cutaway.gdshader
 
 ## Wall camera mounts (cells) for painted rooms; each lights `wall_camera_radius_tiles` around it.
 @export var wall_camera_cells: Array[Vector2i] = [Vector2i(14, 1)]
+## Resonance Crystal charge the protagonist carries into the sandbox (`[1]` hands or throws it to the heroine).
+@export var start_crystal_charge: float = 100.0
 
 var _injected_game_state: GameStateBus = null
 var _injected_tick_manager: TickManagerBus = null
@@ -25,6 +27,9 @@ var enemies: Array[PatrolEnemy] = []
 
 var pinning_enemy_heroine: PatrolEnemy = null
 var pinning_enemy_protagonist: PatrolEnemy = null
+## Enemy locked in a Hard Fight with the heroine after she self-unpinned, and ticks left until it drops.
+var hard_fight_enemy: PatrolEnemy = null
+var hard_fight_ticks_remaining: int = 0
 
 var show_debug_telemetry: bool = false
 var _embrace_tween: Tween = null
@@ -132,9 +137,15 @@ func _setup_sandbox() -> void:
 	companion.is_glancing_at_protagonist = false
 	companion.last_mode_feedback = "PASSIVE_FOLLOW"
 
+	if gs != null:
+		gs.crystal_charge = start_crystal_charge
+		gs.crystal_state_changed.emit(gs.crystal_charge, gs.crystal_is_contaminated)
+
 	enemies.clear()
 	pinning_enemy_heroine = null
 	pinning_enemy_protagonist = null
+	hard_fight_enemy = null
+	hard_fight_ticks_remaining = 0
 	_heroine_stepped_with_protagonist_this_turn = false
 	_heroine_steps_this_tick = 0
 
@@ -167,7 +178,7 @@ func _setup_sandbox() -> void:
 		if not tm.observation_encounter_finished.is_connected(_on_observation_encounter_finished):
 			tm.observation_encounter_finished.connect(_on_observation_encounter_finished)
 
-		tm.register_actor(&"heroine", gs.balance.heroine_move_energy_cost if gs != null else 80)
+		tm.register_actor(&"heroine", companion.get_heroine_move_energy_cost())
 		for enemy in enemies:
 			tm.register_actor(enemy.enemy_id, enemy.get_action_energy_cost(gs.balance if gs != null else null))
 
@@ -206,6 +217,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_dash_assassinate_visible_target()
 		return
 
+	if event.is_action_pressed("item_slot_1"):
+		try_use_crystal()
+		return
+
 	if event.is_action_pressed("wait_tick"):
 		var tm: TickManagerBus = _tm()
 		if tm != null:
@@ -238,6 +253,8 @@ func toggle_heroine_mode() -> bool:
 		grid.heroine_facing,
 		is_pinned
 	)
+	if tm != null:
+		tm.set_actor_energy_cost(&"heroine", companion.get_heroine_move_energy_cost())
 	refresh_tactical_overlays()
 	return bool(res.get("changed", false))
 
@@ -249,21 +266,8 @@ func command_protagonist_move(move_delta: Vector2i) -> bool:
 		return false
 
 	var is_heroine_pinned: bool = (tm != null and tm.is_heroine_pinned) or (pinning_enemy_heroine != null and pinning_enemy_heroine.is_active())
+	var is_heroine_anchored: bool = is_heroine_pinned or is_heroine_in_hard_fight()
 	var target_cell: Vector2i = grid.protagonist_cell + move_delta
-
-	# Protagonist Melee Shove Rescue:
-	# If the heroine is currently pinned and the protagonist steps onto her cell (or attacks the pinning enemy),
-	# he shoves/incapacitates the pinning enemy and frees the heroine immediately!
-	if is_heroine_pinned and target_cell == grid.heroine_cell and pinning_enemy_heroine != null:
-		grid.protagonist_facing = Vector2(move_delta)
-		pinning_enemy_heroine.incapacitate()
-		pinning_enemy_heroine = null
-		_heroine_stepped_with_protagonist_this_turn = true
-		if tm != null:
-			tm.request_player_step(true, 1)
-		_heroine_stepped_with_protagonist_this_turn = false
-		refresh_tactical_overlays()
-		return true
 
 	var blocked: Dictionary = {}
 	for enemy in enemies:
@@ -273,7 +277,7 @@ func command_protagonist_move(move_delta: Vector2i) -> bool:
 	var prev_protag: Vector2i = grid.protagonist_cell
 	var prev_heroine: Vector2i = grid.heroine_cell
 	var res: Dictionary = companion.resolve_protagonist_step(
-		grid, prev_protag, prev_heroine, move_delta, blocked, is_heroine_pinned
+		grid, prev_protag, prev_heroine, move_delta, blocked, is_heroine_anchored
 	)
 	if not bool(res["moved"]):
 		return false
@@ -304,8 +308,8 @@ func command_protagonist_move(move_delta: Vector2i) -> bool:
 		)
 
 	if tm != null:
-		# Note: Walking while the heroine is pinned does NOT cancel the pin (`interrupt = false`),
-		# nor does it skip observation stages in 2 steps — instead it advances combat ticks (`+15.0` pin instability/tick)!
+		# Walking while the heroine is pinned does NOT cancel the pin (`interrupt = false`);
+		# each step advances combat ticks, so pin instability keeps rising toward Peak.
 		if tm.current_mode == TickManagerBus.TickMode.OBSERVATION_LOOP:
 			tm.advance_ticks_while_pinned(ticks_for_step)
 		else:
@@ -447,7 +451,7 @@ func _on_entity_action_ready(actor_id: StringName, _remaining_energy: int) -> vo
 		# or after switching mode back to `PASSIVE_FOLLOW`), each `80-Energy` action (`1.25 tiles/tick`)
 		# advances the heroine 1 cardinal tile along `AStarGrid2D` toward the protagonist
 		# (with an automatic 2nd-step vision-cone brake so she never stumbles 2 tiles into an enemy cone)!
-		if not is_heroine_pinned and (gs == null or gs.recovery_cooldown <= 0):
+		if not is_heroine_pinned and not is_heroine_in_hard_fight() and (gs == null or gs.recovery_cooldown <= 0):
 			if gs == null or gs.heroine_stance == GameStateBus.HeroineStance.PASSIVE_FOLLOW:
 				if grid.manhattan_distance(grid.protagonist_cell, grid.heroine_cell) > 1:
 					var blocked: Dictionary = {}
@@ -497,6 +501,9 @@ func _on_combat_tick_completed(tick_index: int) -> void:
 	var gs: GameStateBus = _gs()
 	var tm: TickManagerBus = _tm()
 	grid.decay_fog_echo_pings()
+	_advance_hard_fight()
+	if tm != null:
+		tm.set_actor_energy_cost(&"heroine", companion.get_heroine_move_energy_cost())
 
 	var is_heroine_pinned: bool = (tm != null and tm.is_heroine_pinned) or (pinning_enemy_heroine != null and pinning_enemy_heroine.is_active())
 
@@ -568,6 +575,8 @@ func _check_enemy_pin_or_melee(enemy: PatrolEnemy) -> void:
 	# Standard patrol enemies target and pin ONLY the heroine (never triggering `RESCUE_AUTO_TICK` on the protagonist).
 	if grid.manhattan_distance(enemy.cell, grid.heroine_cell) <= 1:
 		if pinning_enemy_heroine == null or not pinning_enemy_heroine.is_active():
+			# A new pin interrupts any Hard Fight in progress (the fought enemy resumes its chase).
+			_interrupt_hard_fight()
 			enemy.state = PatrolEnemy.State.PINNING_HEROINE
 			enemy.cell = grid.heroine_cell
 			pinning_enemy_heroine = enemy
@@ -575,37 +584,96 @@ func _check_enemy_pin_or_melee(enemy: PatrolEnemy) -> void:
 				gs.is_holding_close = false
 				gs._recalculate_invariant_and_telemetry()
 			if tm != null and not tm.is_heroine_pinned:
-				tm.start_observation_loop(3)
+				tm.start_observation_loop()
 
 
 func _on_peak_triggered(_is_muffled_hold: bool, _bloom_radius_tiles: float) -> void:
-	if pinning_enemy_heroine != null and pinning_enemy_heroine.is_active():
-		pinning_enemy_heroine.incapacitate()
-		pinning_enemy_heroine = null
-	var tm: TickManagerBus = _tm()
-	if tm != null and tm.is_heroine_pinned:
-		tm.exit_observation_loop(true)
+	# Pin resolution is owned by TickManager (`PinResolution.PEAK` -> `_on_observation_encounter_finished`).
 	refresh_tactical_overlays()
 
 
-func _on_observation_encounter_finished(_resolved_via_peak: bool) -> void:
-	if pinning_enemy_heroine != null:
-		if pinning_enemy_heroine.is_active() and pinning_enemy_heroine.state == PatrolEnemy.State.PINNING_HEROINE:
-			pinning_enemy_heroine.state = PatrolEnemy.State.ALERT
-		pinning_enemy_heroine = null
-
+func _on_observation_encounter_finished(resolution: TickManagerBus.PinResolution) -> void:
 	var gs: GameStateBus = _gs()
 	var tm: TickManagerBus = _tm()
-	if gs != null and gs.recovery_cooldown > 0:
-		for enemy in enemies:
-			if enemy.is_active() and grid.grid_distance(enemy.cell, grid.heroine_cell) <= 1.5:
-				enemy.state = PatrolEnemy.State.PINNING_HEROINE
-				enemy.cell = grid.heroine_cell
-				pinning_enemy_heroine = enemy
-				if tm != null:
-					tm.start_observation_loop(3)
-				break
+	var pinner: PatrolEnemy = pinning_enemy_heroine
+	pinning_enemy_heroine = null
+
+	match resolution:
+		TickManagerBus.PinResolution.PEAK:
+			# Zero knockback: the Peak discharge incapacitates only the enemy that was pinning her.
+			if pinner != null and pinner.is_active():
+				pinner.incapacitate()
+			# During recovery_cooldown (TIER_0) an adjacent enemy can immediately start a follow-up pin.
+			if gs != null and gs.recovery_cooldown > 0:
+				for enemy in enemies:
+					if enemy.is_active() and grid.grid_distance(enemy.cell, grid.heroine_cell) <= 1.5:
+						enemy.state = PatrolEnemy.State.PINNING_HEROINE
+						enemy.cell = grid.heroine_cell
+						pinning_enemy_heroine = enemy
+						if tm != null:
+							tm.start_observation_loop()
+						break
+		TickManagerBus.PinResolution.SELF_UNPIN:
+			# She shoved the attacker off: it is locked into a Hard Fight she wins on her own,
+			# unless another alerted enemy reaches her first.
+			if pinner != null and pinner.is_active():
+				pinner.state = PatrolEnemy.State.HARD_FIGHT
+				hard_fight_enemy = pinner
+				# Low damage while weakened stretches the fight (mechanical, not a special rule).
+				var base_ticks: int = gs.balance.hard_fight_ticks if gs != null else 3
+				var dmg: float = gs.get_heroine_damage_multiplier() if gs != null else 1.0
+				hard_fight_ticks_remaining = maxi(1, int(ceilf(float(base_ticks) / maxf(dmg, 0.05))))
 	refresh_tactical_overlays()
+
+
+## `[1]` Resonance Crystal: hand it over (adjacent) or throw it (within `crystal_throw_range_tiles`, clear line of
+## sight). The charge flows into her mana; if that lifts her back to TIER_3 she breaks a pin herself. It is the
+## protagonist's only way to help a pinned heroine. Uses 1 combat tick like any item.
+func try_use_crystal() -> bool:
+	var gs: GameStateBus = _gs()
+	var tm: TickManagerBus = _tm()
+	if gs == null or (gs.crystal_charge <= 0.0 and not gs.crystal_is_contaminated):
+		return false
+	if tm != null and tm.is_protagonist_restrained:
+		return false
+	var dist: float = grid.grid_distance(grid.protagonist_cell, grid.heroine_cell)
+	var in_hand_off_range: bool = dist <= gs.balance.crystal_contact_max_distance_tiles + 0.01
+	var in_throw_range: bool = (
+		dist <= gs.balance.crystal_throw_range_tiles + 0.01
+		and grid.has_line_of_sight(grid.protagonist_cell, grid.heroine_cell, gs.is_crouching, gs.is_crouching)
+	)
+	if not in_hand_off_range and not in_throw_range:
+		return false
+	if not gs.try_absorb_crystal(0.0):
+		return false
+	if tm != null:
+		tm.try_self_unpin_now()
+		tm.request_player_step(false, 1)
+	refresh_tactical_overlays()
+	return true
+
+
+func is_heroine_in_hard_fight() -> bool:
+	return hard_fight_enemy != null and hard_fight_enemy.is_active() and hard_fight_enemy.state == PatrolEnemy.State.HARD_FIGHT
+
+
+func _advance_hard_fight() -> void:
+	if not is_heroine_in_hard_fight():
+		hard_fight_enemy = null
+		hard_fight_ticks_remaining = 0
+		return
+	hard_fight_ticks_remaining -= 1
+	if hard_fight_ticks_remaining <= 0:
+		hard_fight_enemy.incapacitate()
+		hard_fight_enemy = null
+		hard_fight_ticks_remaining = 0
+
+
+func _interrupt_hard_fight() -> void:
+	if is_heroine_in_hard_fight():
+		hard_fight_enemy.state = PatrolEnemy.State.ALERT
+	hard_fight_enemy = null
+	hard_fight_ticks_remaining = 0
 
 
 # ==============================================================================
@@ -877,20 +945,23 @@ func _draw() -> void:
 				gs.instability_gauge,
 				GameStateBus.OutfitIntegrityTier.keys()[gs.outfit_integrity_tier]
 			],
-			"Aura Scent Radius: %.2f tiles | Recovery CD: %d" % [gs.aura_scent_radius, gs.recovery_cooldown],
+			"Aura Scent Radius: %.2f tiles | Collapse: %d | Weakened: %d | Crystal [1]: %.0f" % [
+				gs.aura_scent_radius, gs.recovery_cooldown, gs.weakened_ticks, gs.crystal_charge
+			],
 			"Crouching [Ctrl/C]: %s (2 ticks/step) | Hold Close [E]: %s" % [str(gs.is_crouching), str(gs.is_holding_close)],
 			"Heroine Stance [Q]: %s | Sees Player: %s" % [
 				GameStateBus.HeroineStance.keys()[gs.heroine_stance],
 				str(heroine_sees_player)
 			],
-			"Heroine Pinned: %s (Stage %d/%d) | Dash CD [F]: %d" % [
+			"Heroine Pinned: %s (%s, Peak in %d ticks) | Hard Fight: %d | Dash CD [F]: %d" % [
 				str(is_heroine_pinned),
-				tm.observation_stage,
-				tm.observation_max_stage,
+				GameStateBus.GrabState.keys()[gs.get_grab_state()],
+				gs.get_pin_ticks_to_peak(),
+				hard_fight_ticks_remaining,
 				gs.heroine_dash_cd
 			],
 			"Protagonist: %s | Heroine: %s" % [str(grid.protagonist_cell), str(grid.heroine_cell)],
-			"Controls: [WASD] Move | [Space] Wait | [C] Crouch | [Q] Mode | [E] Hold | [F] Dash",
+			"Controls: [WASD] Move | [Space] Wait | [C] Crouch | [Q] Mode | [E] Hold | [F] Dash | [1] Crystal",
 		]
 		var y_off: float = 40.0
 		for line in lines:
@@ -1031,7 +1102,7 @@ func _draw_3_4_heroine_pawn(
 		draw_string(font, Vector2(torso_rect.position.x + 3, torso_rect.position.y + 15), tier_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#0E1017"))
 
 		if is_pinned and tm != null:
-			var pin_tag := "PINNED [%d/%d]" % [tm.observation_stage, tm.observation_max_stage]
+			var pin_tag := "PINNED [G%d | %dT]" % [int(gs.get_grab_state()), gs.get_pin_ticks_to_peak()]
 			var tag_pos := head_center + Vector2(-42, -22)
 			draw_rect(Rect2(tag_pos + Vector2(-4, -13), Vector2(96, 17)), Color(0.28, 0.02, 0.12, 0.92), true)
 			draw_string(font, tag_pos, pin_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#FF8FA3"))

@@ -42,6 +42,22 @@ func toggle_synchronized_crouch() -> bool:
 	return gs.is_crouching
 
 
+## Heroine movement cost for the 100-point accumulator:
+## `PASSIVE_FOLLOW` regroups at `heroine_move_energy_cost` (1.25 tiles/tick);
+## operating alone (`HOLD_COVER` / `AUTONOMOUS_PURGE`) she walks at `heroine_solo_energy_cost` (1.0 tile/tick).
+## While weakened after a Peak, either cost is multiplied by `weakened_move_cost_multiplier`.
+func get_heroine_move_energy_cost() -> int:
+	var gs: GameStateBus = _gs()
+	if gs == null:
+		return 80
+	var base: int = (
+		gs.balance.heroine_move_energy_cost
+		if gs.heroine_stance == GameStateBus.HeroineStance.PASSIVE_FOLLOW
+		else gs.balance.heroine_solo_energy_cost
+	)
+	return int(roundf(float(base) * gs.get_heroine_move_cost_multiplier()))
+
+
 ## Returns the heroine's current vision cone range in logical tiles (`6.0` standing, `3.5` crouching).
 func get_heroine_vision_range() -> float:
 	var gs: GameStateBus = _gs()
