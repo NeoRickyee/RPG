@@ -7,6 +7,7 @@
 script = ExtResource("1_wall_piece")
 piece_id = &"vert_left_edge"
 baseboard_height_px = 0.0
+has_floor_drop_shadow = false
 tile_type = 1
 
 [node name="RoofFill" type="ColorRect" parent="."]
@@ -22,17 +23,3 @@ texture = ExtResource("2_walls")
 centered = false
 region_enabled = true
 region_rect = Rect2(96, 32, 16, 32)
-
-[node name="InnerCornerNE" type="Sprite2D" parent="."]
-position = Vector2(16, -64)
-texture = ExtResource("2_walls")
-centered = false
-region_enabled = true
-region_rect = Rect2(48, 64, 16, 6)
-
-[node name="InnerCornerSE" type="Sprite2D" parent="."]
-position = Vector2(16, -38)
-texture = ExtResource("2_walls")
-centered = false
-region_enabled = true
-region_rect = Rect2(48, 26, 16, 6)

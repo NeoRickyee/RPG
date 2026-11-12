@@ -34,8 +34,8 @@ const WALL_TEXTURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/
 
 
 func _init() -> void:
-	texture = WALL_TEXTURE
-	region = Rect2(6, 7, 1, 2)
+	texture = null
+	region = Rect2(0, 0, 1, 1)
 	tile_type = 1
 
 
@@ -85,9 +85,7 @@ func extract_draw_layers() -> Array[Dictionary]:
 	return layers
 
 
-func _draw() -> void:
-	if not Engine.is_editor_hint():
-		return
+func _draw_editor_preview() -> void:
 	if not has_composite_children() and texture != null:
 		var size_cells: Vector2i = get_size_cells()
 		var px_region: Rect2 = get_pixel_region()

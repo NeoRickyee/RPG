@@ -791,11 +791,23 @@ func test_wall_piece_scenes_load_and_neighbor_selector_distinguishes_pillar_corn
 	assert_eq(tr_corner["piece_id"] as StringName, &"corner_tr", "Top-Right L-corner turning South (10,5) selects WallCornerTR.tscn")
 	assert_eq(south_end["piece_id"] as StringName, &"south_end_1x1", "South face of 1-thick vertical arm (10,7) selects WallSouthEnd1x1.tscn")
 
-	# Verify North & South thin perimeter walls vs. 1-tile-thick interior horizontal walls:
+	# Verify North, South, West, East flush perimeter walls and 4 perimeter corners:
 	var north_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(4, 0))
 	var south_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(4, g.grid_height - 1))
-	assert_eq(north_perim["piece_id"] as StringName, &"perimeter_north", "North perimeter wall (y=0) selects thin WallPerimeterNorth.tscn")
-	assert_eq(south_perim["piece_id"] as StringName, &"perimeter_south", "South perimeter wall (y=gh-1) selects 2-tile-high thin WallPerimeterSouth.tscn")
+	var west_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(0, 4))
+	var east_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(g.grid_width - 1, 4))
+	var perim_tl: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(0, 0))
+	var perim_tr: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(g.grid_width - 1, 0))
+	var perim_bl: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(0, g.grid_height - 1))
+	var perim_br: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(g.grid_width - 1, g.grid_height - 1))
+	assert_eq(north_perim["piece_id"] as StringName, &"perimeter_north", "North perimeter wall (y=0) selects WallPerimeterNorth.tscn")
+	assert_eq(south_perim["piece_id"] as StringName, &"perimeter_south", "South perimeter wall (y=gh-1) selects WallPerimeterSouth.tscn")
+	assert_eq(west_perim["piece_id"] as StringName, &"vert_right_edge", "West perimeter wall (x=0) selects flush WallVertRightEdge.tscn")
+	assert_eq(east_perim["piece_id"] as StringName, &"vert_left_edge", "East perimeter wall (x=gw-1) selects flush WallVertLeftEdge.tscn")
+	assert_eq(perim_tl["piece_id"] as StringName, &"perimeter_corner_tl", "Top-Left perimeter corner (0,0) selects WallPerimeterCornerTL.tscn")
+	assert_eq(perim_tr["piece_id"] as StringName, &"perimeter_corner_tr", "Top-Right perimeter corner (gw-1,0) selects WallPerimeterCornerTR.tscn")
+	assert_eq(perim_bl["piece_id"] as StringName, &"perimeter_corner_bl", "Bottom-Left perimeter corner (0,gh-1) selects WallPerimeterCornerBL.tscn")
+	assert_eq(perim_br["piece_id"] as StringName, &"perimeter_corner_br", "Bottom-Right perimeter corner (gw-1,gh-1) selects WallPerimeterCornerBR.tscn")
 	assert_true(g.is_2tile_wall_cell(Vector2i(4, g.grid_height - 1)), "South perimeter wall is a 2-tile-high wall cell that participates in cutaway fade")
 
 	# 3. Placing a WallPiece prop override pins that specific `.tscn` scene to the cell while keeping TileType.WALL

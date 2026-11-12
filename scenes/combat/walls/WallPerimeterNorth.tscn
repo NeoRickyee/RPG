@@ -8,6 +8,13 @@ script = ExtResource("1_wall_piece")
 piece_id = &"perimeter_north"
 tile_type = 1
 
+[node name="RoofFill" type="ColorRect" parent="."]
+offset_left = 0.0
+offset_top = -64.0
+offset_right = 32.0
+offset_bottom = -38.0
+color = Color(0, 0, 0, 1)
+
 [node name="TopBorder" type="Sprite2D" parent="."]
 position = Vector2(0, -38)
 texture = ExtResource("2_walls")
@@ -21,4 +28,3 @@ texture = ExtResource("2_walls")
 centered = false
 region_enabled = true
 region_rect = Rect2(192, 224, 32, 64)
-

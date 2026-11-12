@@ -64,10 +64,15 @@ const WALL_PIECE_SCENES: Dictionary = {
 	&"t_junction_north": WALL_SCENE_DIR + "WallTJunctionNorth.tscn",
 	&"vert_left_edge": WALL_SCENE_DIR + "WallVertLeftEdge.tscn",
 	&"vert_right_edge": WALL_SCENE_DIR + "WallVertRightEdge.tscn",
+	&"t_junction_east": WALL_SCENE_DIR + "WallTJunctionEast.tscn",
+	&"t_junction_west": WALL_SCENE_DIR + "WallTJunctionWest.tscn",
 	&"vert_interior_fill": WALL_SCENE_DIR + "WallVertInteriorFill.tscn",
 	&"perimeter_north": WALL_SCENE_DIR + "WallPerimeterNorth.tscn",
-	&"perimeter_side": WALL_SCENE_DIR + "WallPerimeterSide.tscn",
 	&"perimeter_south": WALL_SCENE_DIR + "WallPerimeterSouth.tscn",
+	&"perimeter_corner_tl": WALL_SCENE_DIR + "WallPerimeterCornerTL.tscn",
+	&"perimeter_corner_tr": WALL_SCENE_DIR + "WallPerimeterCornerTR.tscn",
+	&"perimeter_corner_bl": WALL_SCENE_DIR + "WallPerimeterCornerBL.tscn",
+	&"perimeter_corner_br": WALL_SCENE_DIR + "WallPerimeterCornerBR.tscn",
 }
 
 # ==============================================================================
@@ -149,14 +154,9 @@ static func has_wall(grid: Node2D, cell: Vector2i) -> bool:
 
 
 ## True when `cell` is a `TileType.WALL` that renders as a Y-sorted 2-tile-high + top-border wall structure
-## (North perimeter wall, South perimeter wall, and all interior horizontal/vertical walls).
+## (all outer perimeter walls and all interior horizontal/vertical walls).
 static func is_2tile_wall_cell(grid: Node2D, cell: Vector2i) -> bool:
-	if not has_wall(grid, cell):
-		return false
-	var gw: int = int(grid.get("grid_width"))
-	if cell.x <= 0 or cell.x >= gw - 1:
-		return false
-	return true
+	return has_wall(grid, cell)
 
 
 ## Finds the Southmost 2-tile-high wall row in the contiguous vertical column below `cell`.
@@ -176,43 +176,20 @@ static func encode_wall_row_alpha(anchor_row: int) -> float:
 ## Classifies a `TileType.WALL` cell into its `WallSegmentKind`, specific `piece_id`, `.tscn` `scene_path`,
 ## and neighbor flags. Respects explicit `WallPiece` prop overrides registered on `grid`.
 static func classify_wall_cell(grid: Node2D, cell: Vector2i) -> Dictionary:
+	var gw: int = int(grid.get("grid_width")) if grid != null else 0
 	var gh: int = int(grid.get("grid_height")) if grid != null else 0
 	var override_def: Dictionary = _get_cell_override_definition(grid, cell)
 
-	if not is_2tile_wall_cell(grid, cell):
-		var is_south_perim: bool = (cell.y >= gh - 1)
-		var perim_kind: WallSegmentKind = (
-			WallSegmentKind.PERIMETER_SOUTH
-			if is_south_perim
-			else WallSegmentKind.PERIMETER_SIDE
-		)
-		var perim_id: StringName = &"perimeter_south" if is_south_perim else &"perimeter_side"
-		var perim_path: String = String(WALL_PIECE_SCENES.get(perim_id, ""))
-		if not override_def.is_empty():
-			if StringName(override_def.get("piece_id", &"")) != &"":
-				perim_id = override_def["piece_id"] as StringName
-			if not String(override_def.get("scene_path", "")).is_empty():
-				perim_path = String(override_def["scene_path"])
-		return {
-			"kind": perim_kind,
-			"piece_id": perim_id,
-			"scene_path": perim_path,
-			"has_north": has_wall(grid, cell + Vector2i.UP),
-			"has_south": has_wall(grid, cell + Vector2i.DOWN),
-			"has_left": has_wall(grid, cell + Vector2i.LEFT),
-			"has_right": has_wall(grid, cell + Vector2i.RIGHT),
-			"north_has_left": false,
-			"north_has_right": false,
-			"anchor_row": cell.y,
-		}
-
-	var has_north: bool = is_2tile_wall_cell(grid, cell + Vector2i.UP)
-	var has_south: bool = is_2tile_wall_cell(grid, cell + Vector2i.DOWN)
+	var has_north: bool = has_wall(grid, cell + Vector2i.UP)
+	var has_south: bool = has_wall(grid, cell + Vector2i.DOWN)
 	var has_left: bool = has_wall(grid, cell + Vector2i.LEFT)
 	var has_right: bool = has_wall(grid, cell + Vector2i.RIGHT)
 	var north_cell := cell + Vector2i.UP
-	var north_has_left: bool = is_2tile_wall_cell(grid, north_cell + Vector2i.LEFT)
-	var north_has_right: bool = is_2tile_wall_cell(grid, north_cell + Vector2i.RIGHT)
+	var north_has_left: bool = has_wall(grid, north_cell + Vector2i.LEFT)
+	var north_has_right: bool = has_wall(grid, north_cell + Vector2i.RIGHT)
+	var south_cell := cell + Vector2i.DOWN
+	var south_has_left: bool = has_wall(grid, south_cell + Vector2i.LEFT)
+	var south_has_right: bool = has_wall(grid, south_cell + Vector2i.RIGHT)
 
 	var kind: WallSegmentKind = WallSegmentKind.HORIZONTAL_MIDDLE
 	var piece_id: StringName = &"horiz_middle"
@@ -220,7 +197,39 @@ static func classify_wall_cell(grid: Node2D, cell: Vector2i) -> Dictionary:
 
 	if cell.y >= gh - 1:
 		kind = WallSegmentKind.PERIMETER_SOUTH
-		piece_id = &"t_junction_south" if has_north else &"perimeter_south"
+		anchor_row = cell.y
+		if cell.x <= 0 and has_north and has_right:
+			piece_id = &"perimeter_corner_bl"
+		elif cell.x >= gw - 1 and has_north and has_left:
+			piece_id = &"perimeter_corner_br"
+		elif has_north and not north_has_left and not north_has_right:
+			piece_id = &"t_junction_south"
+		elif has_north and (north_has_left or north_has_right):
+			piece_id = &"block_south_middle"
+		else:
+			piece_id = &"perimeter_south"
+	elif cell.y == 0 and not has_north and cell.x <= 0 and has_south and has_right:
+		kind = WallSegmentKind.VERTICAL_TOP
+		anchor_row = 0
+		piece_id = &"perimeter_corner_tl"
+	elif cell.y == 0 and not has_north and cell.x >= gw - 1 and has_south and has_left:
+		kind = WallSegmentKind.VERTICAL_TOP
+		anchor_row = 0
+		piece_id = &"perimeter_corner_tr"
+	elif cell.x <= 0 and has_north and has_south:
+		kind = WallSegmentKind.PERIMETER_SIDE
+		anchor_row = 0
+		if not has_right or (north_has_right and south_has_right):
+			piece_id = &"vert_right_edge"
+		else:
+			piece_id = &"t_junction_east"
+	elif cell.x >= gw - 1 and has_north and has_south:
+		kind = WallSegmentKind.PERIMETER_SIDE
+		anchor_row = 0
+		if not has_left or (north_has_left and south_has_left):
+			piece_id = &"vert_left_edge"
+		else:
+			piece_id = &"t_junction_west"
 	elif has_south:
 		kind = WallSegmentKind.VERTICAL_TOP
 		anchor_row = mini(cell.y + 2, get_southmost_wall_row(grid, cell))
@@ -237,9 +246,9 @@ static func classify_wall_cell(grid: Node2D, cell: Vector2i) -> Dictionary:
 			if not has_left and not has_right:
 				piece_id = &"vert_middle"
 			elif not has_left and has_right:
-				piece_id = &"vert_left_edge"
+				piece_id = &"vert_left_edge" if (north_has_right and south_has_right) else &"t_junction_east"
 			elif has_left and not has_right:
-				piece_id = &"vert_right_edge"
+				piece_id = &"vert_right_edge" if (north_has_left and south_has_left) else &"t_junction_west"
 			else:
 				piece_id = &"vert_interior_fill"
 	elif not has_left and not has_right:
@@ -363,7 +372,13 @@ static func draw_wall_cell(
 		return
 
 	var rgb: Color = _compute_wall_lighting_rgb(grid, cell)
-	var fade_alpha: float = encode_wall_row_alpha(anchor_row)
+	var piece_id: StringName = info.get("piece_id", &"") as StringName
+	var is_solid_outer_perimeter: bool = (
+		int(info["kind"]) == WallSegmentKind.PERIMETER_SIDE
+		or piece_id == &"perimeter_corner_tl"
+		or piece_id == &"perimeter_corner_tr"
+	)
+	var fade_alpha: float = 1.0 if is_solid_outer_perimeter else encode_wall_row_alpha(anchor_row)
 	var fade_tint := Color(rgb.r, rgb.g, rgb.b, fade_alpha)
 	var solid_tint := Color(rgb.r, rgb.g, rgb.b, 1.0)
 

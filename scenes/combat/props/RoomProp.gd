@@ -92,7 +92,13 @@ func get_footprint_offsets() -> Array[Vector2i]:
 
 
 func _draw() -> void:
-	if not Engine.is_editor_hint() or texture == null:
+	if not Engine.is_editor_hint():
+		return
+	_draw_editor_preview()
+
+
+func _draw_editor_preview() -> void:
+	if texture == null:
 		return
 	var size_cells: Vector2i = get_size_cells()
 	var px_region: Rect2 = get_pixel_region()
