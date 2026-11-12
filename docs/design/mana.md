@@ -50,11 +50,13 @@ A Peak can come from a pin, from a long fight, from spending mana to zero, or fr
 
 1. **Discharge.** If an enemy is pinning her, it is incapacitated. The discharge causes no knockback and affects no other enemy. A Peak while she is not pinned incapacitates no one.
 2. **Bloom.** An open Peak blooms 6 tiles. A muffled `[Hold Close]` Peak blooms 4 tiles. How the bloom affects enemies is an open question.
-3. **Collapse.** This is `recovery_cooldown`, lasting `peak_recovery_cooldown_ticks`, or `peak_bloom_freeze_ticks` for a muffled Peak. Instability is held at 100, so `mana_current` is 0 and she is `TIER_0_DEPLETED` by the normal formula. She cannot move or act.
+3. **Collapse.** This is `recovery_cooldown`, lasting `peak_recovery_cooldown_ticks` for every Peak, including `[Hold Close]`. Instability is held at 100, so `mana_current` is 0 and she is `TIER_0_DEPLETED` by the normal formula. She cannot move or act.
 4. **Reset when she stands up.** `mana_total = clamp(mana_total * (1 - x) + y * mana_max, 0, mana_max)` with `x = 0.25` and `y = 0.15`. Instability resets to 40, so `mana_current = 0.6 * mana_total`. Repeated Peaks pull `mana_total` toward `(y / x) * mana_max`.
 5. **Weakened** for `peak_weakened_ticks`. Movement cost is multiplied by `weakened_move_cost_multiplier` and damage by `weakened_damage_multiplier`.
 
 A Peak costs no extra calendar time. Time passes only as ticks pass.
+
+A `[Hold Close]` Peak differs only in presentation: its collapse has its own pixel animation and portrait. The cause is passed with the Peak (`peak_triggered(is_muffled_hold, ...)`), so presenters and events can tell the two apart.
 
 ## Daily persistence
 
@@ -65,7 +67,7 @@ During the day (09:00–17:00), instability decays by only 0.5 per 30-minute tic
 - `crystal_charge` (0–150) is the crystal's stored mana. It is fully insulated while the protagonist carries it.
 - **Transfer.** He hands it over within `crystal_contact_max_distance_tiles`, or throws it within `crystal_throw_range_tiles` with a clear line of sight. Contact transfers the whole charge:
   - **Clean crystal.** `mana_total = min(mana_total + charge, mana_max)` and `mana_current = min(mana_current + charge, mana_total)`. Instability is re-derived from the invariant, so it drops. If this lifts a pinned heroine to `TIER_3` or better, the normal self-unpin rule fires.
-  - **Contaminated crystal.** It adds +35 instability and applies `STATUS_AGITATED`.
+  - **Contaminated crystal.** It adds +50 instability and applies `STATUS_AGITATED`.
   - Either way, the charge resets to 0.
 - **Sensory call.** A call costs `spend_mana(crystal_call_mana_ratio * mana_total)` and makes no noise. See [ui.md](ui.md).
 - **Recharging** happens at the apartment and in safe-zone events (see [campaign.md](campaign.md)).

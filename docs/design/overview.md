@@ -23,8 +23,6 @@ A tactical stealth RPG with a light life-sim (SLG) layer. The player is a non-ma
 
 ## Terminology
 
-The old "Stage N" wording is retired. These are four separate ideas:
-
 | Term | Meaning |
 |---|---|
 | `outfit_integrity_tier` | `TIER_4_INTACT` to `TIER_0_DEPLETED`. How `mana_current` is presented. |

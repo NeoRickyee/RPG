@@ -16,8 +16,9 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 ## Autoloads
 
 - **`GameState`** (`GameStateBus`): mana, instability, outfit tier, Peak, collapse, crystal, SLG clock. Enums: `OutfitIntegrityTier`, `GrabState`, `HeroineStance`, `DailyPhase`, `StatusEffect`.
-- **`TickManager`** (`TickManagerBus`): the energy accumulator and the `TickMode` (`STEP_DRIVEN`, `RESCUE_AUTO_TICK`, `OBSERVATION_LOOP`). Reports `PinResolution` (`PEAK`, `SELF_UNPIN`).
+- **`TickManager`** (`TickManagerBus`): the energy accumulator and the `TickMode` (`STEP_DRIVEN`, `OBSERVATION_LOOP`; the code still has `RESCUE_AUTO_TICK`, which is due for removal). Reports `PinResolution` (`PEAK`, `SELF_UNPIN`).
 - **`ContentGate`** (`ContentGateBus`): presentation ceilings per build. See [content-gating.md](content-gating.md).
+- **`EventDirector`** (planned): picks and plays `GameEvent` resources when game signals fire. See [events.md](../design/events.md).
 
 ## Tuning values
 

@@ -29,7 +29,7 @@ Standard enemies and the Bureau Inspector use the same priority:
 
 1. If the heroine is in sight and not already pinned, the enemy goes for her, and contact follows the facing rule above.
 2. If the protagonist stands on the enemy's path to her, he is knocked aside `protagonist_knockaside_tiles` (1–2, tuning) to a random side, perpendicular to the enemy's path. If both side cells are blocked, he and the enemy swap places. Either way the enemy carries on.
-3. If the heroine is already pinned or out of sight, the enemy goes for the protagonist and pins him on contact. `TickManager` then switches to `RESCUE_AUTO_TICK`, and she drops everything to come and free him.
+3. If the heroine is already pinned or out of sight, the enemy goes for the protagonist and pins him on contact. She drops everything to come and free him. Time keeps working as usual for him: a direction key advances a tick without moving him (see [stealth.md](stealth.md)).
 4. An enemy holding the protagonist lets go of him as soon as it sees the heroine at `TIER_0_DEPLETED`, and goes for her.
 
 ## While she is pinned
@@ -44,9 +44,11 @@ Standard enemies and the Bureau Inspector use the same priority:
   | `TIER_0` | `GRAB_HARD_ESCALATION` | L3 |
 
 - **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, she spends `self_unpin_mana_cost` and breaks free (`PinResolution.SELF_UNPIN`). The attacker is now in an ordinary fight with her (`HARD_FIGHT`). Another enemy that pins her ends that fight. The 20-mana drop is the player's warning on the crystal.
+- **Escape dash.** A common case: she is fighting one enemy face-on when a second pins her from behind. When she breaks free, her AI may Dash on the same tick to a tile where all the engaged enemies are in front of her. It is a normal Dash, with the normal mana cost and cooldown; the only special part is the timing. Her AI decides whether to Dash and how far (see [heroine.md](heroine.md)).
 - **Peak.** Below `TIER_3` she cannot break free. The pin climbs to a Peak (`PinResolution.PEAK`), which incapacitates the attacker and starts her collapse.
 - **Pinned during a collapse.** Instability is held at 100, so the pin cannot push her further. The pin holds through the collapse. When she stands up, the Peak reset applies and the pin continues under the normal rules: she self-unpins at `TIER_3` or better, and otherwise climbs to the next Peak. This is the only path to `TIER_0` grab content, so the player can always avoid it by preventing the second pin.
 - **Peak from enemy hits.** If a fight drains her to a Peak while she is not pinned, nobody is incapacitated. She collapses, the enemy pins her, and the rule above applies.
+- **Room traps.** Traps the game places before the player enters can pin her. The way a trap holds her may differ from an enemy pin; the details are pending. Each trap's scene comes from the event system ([events.md](events.md)). The player's own Restraint Traps never catch her (see [items.md](items.md)).
 
 ## Rescue
 

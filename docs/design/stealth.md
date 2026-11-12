@@ -9,7 +9,13 @@
 
 ## Time
 
-Nothing moves until the protagonist acts. Each move, item use or wait (`Space`) advances one combat tick. Each tick adds energy to every entity's accumulator, and an action runs once the entity has enough energy for it.
+Each tick adds energy to every entity's accumulator, and an action runs once the entity has enough energy for it. Ticks advance in three ways:
+
+1. **Acting.** Moving or using an item advances time by the energy that action costs.
+2. **Waiting.** Pressing `Space` advances one tick with no action.
+3. **Auto-play.** Holding `Space` advances 1 tick per second. Two on-screen buttons do the same hands-free: **Play** runs at 1 tick per second and **Fast** at 3 ticks per second. Pressing the active button again, or moving or using an item, stops auto-play.
+
+The rates are `auto_tick_interval_sec` (1.0) and `auto_tick_fast_interval_sec` (0.33).
 
 | Mover | Energy per tile | Tiles per tick |
 |---|---|---|
@@ -26,9 +32,11 @@ Enemies draw dotted arrows on the tiles they will step onto next.
 
 `TickManager` has three modes:
 
-- **`STEP_DRIVEN`.** The normal mode: one tick per player action.
-- **`RESCUE_AUTO_TICK`.** While the protagonist is pinned, ticks advance automatically every 0.35 s until he is free.
-- **`OBSERVATION_LOOP`.** While the heroine is pinned and the protagonist is unspotted, the encounter plays hands-free. `[Auto-Advance]` runs one tick per `observation_tick_interval_sec`, `[Hold / Loop]` freezes time so the current grab state loops, and `[Advance >>]` (`Space`) steps one tick. Moving or using an item leaves the presentation, but the pin keeps running. If he is spotted or chased, play stays `STEP_DRIVEN`.
+- **`STEP_DRIVEN`.** The normal mode. All three ways of advancing work.
+- **Protagonist pinned.** The same rules apply. A direction key no longer moves him but still advances one tick, and every other control works as usual: `Space`, Play, Fast and items.
+- **`OBSERVATION_LOOP`.** While the heroine is pinned and the protagonist is unspotted, the encounter fills the screen and the same time controls apply: Play, Fast, `Space` to step, and pause, which loops the current grab animation. Moving or using an item leaves the presentation, but the pin keeps running. If he is spotted or chased, play stays `STEP_DRIVEN`.
+
+Full-screen event cutaways pause the clock (see [events.md](events.md)).
 
 ## Vision
 
@@ -44,7 +52,7 @@ Enemies draw dotted arrows on the tiles they will step onto next.
 
 - On open floor, enemies see standing and crouching characters equally, so enemy cones need only one colour.
 - Standing, you see over low cover (desks, crates, half-walls) and your steps make a 1.5-tile noise.
-- Crouching, low cover blocks sight both ways and shows a blue Hidden shield on your tile. Your steps are silent and movement is slower. Her scent ring keeps the same size.
+- Crouching, low cover blocks sight both ways and shows a blue Hidden shield on your tile. Your steps are silent and movement is slower.
 
 **3/4 view readability.** South walls are drawn as thin cutaways. Tall props fade to 45% when a detected character stands behind them. The camera looks ahead 2.5 tiles when you move north or south.
 

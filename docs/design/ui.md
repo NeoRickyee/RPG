@@ -5,7 +5,7 @@ The HUD has no HP, mana or instability bars. The heroine's portrait and the crys
 ## Layout (1920x1080, `canvas_items` stretch)
 
 - **Left 70%** (1344x1080, `SubViewportContainer`): the tactical view at 2x zoom, about 21x16 tiles. It holds the darkness, the light cones, the scent ring and the floor arrows.
-- **Right 30%** (576x1080): the portrait fills the top 75% (576x810). The bottom 25% (576x270) holds the crystal widget, the SLG clock and the observation controls.
+- **Right 30%** (576x1080): the portrait fills the top 75% (576x810). The bottom 25% (576x270) holds the crystal widget, the SLG clock and the time controls.
 - **Bottom strip**: two heavy-slot icons, pocket hotkeys, stance toggles, `[F]` Dash target and `[Hold Close]`.
 - **Palette**: background `#181824`, borders `#4A4E69`, text `#F2E9E4`. Cyan `#00E5FF` stands for mana and vision; magenta `#D500F9` for instability and danger. Everything is skinned through one global `Theme` with 9-slice borders.
 
@@ -40,6 +40,10 @@ When she is out of his sight (beyond 6 tiles, behind walls, and outside camera l
 
 The exact mapping of crystal visuals is expected to change in playtests.
 
-## Observation controls
+## Time controls
 
-These are `[Auto-Advance]`, `[Hold / Loop]` and `[Advance >>]` (`Space`). See `OBSERVATION_LOOP` in [stealth.md](stealth.md).
+The controls are **Pause**, **Play** (1 tick/s), **Fast** (3 ticks/s) and **Step** (`Space`; hold it for 1 tick/s). They are always visible, and the active speed is highlighted. In `OBSERVATION_LOOP`, Pause loops the current grab animation. See [stealth.md](stealth.md).
+
+## Event cutaways
+
+Events can take over the whole screen with a full-screen art cutaway. See [events.md](events.md).

@@ -16,6 +16,7 @@ Each rule is written in one place. Change it there, not in a summary.
 | [design/items.md](docs/design/items.md) | Carry slots and every item |
 | [design/inspector.md](docs/design/inspector.md) | Bureau Inspector AI (Phase 4 draft) |
 | [design/bosses.md](docs/design/bosses.md) | Boss arenas and the Shortcut Brute |
+| [design/events.md](docs/design/events.md) | Data-driven events and full-screen cutaways (traps, story beats) |
 | [design/campaign.md](docs/design/campaign.md) | Chapters, the SLG day, saves, story and side stories |
 | [design/ui.md](docs/design/ui.md) | Split-screen layout, portrait, crystal widget |
 | [tech/architecture.md](docs/tech/architecture.md) | Engine stack, autoloads, canonical variable names |

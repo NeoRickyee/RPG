@@ -16,9 +16,15 @@ When she is separated from him, her own vision cone is drawn. Every 3 ticks she 
 
 The player presses `[F]` on a marked enemy that is unalerted, illuminated and within 6 tiles. She leaps onto it and deals `assassination_damage` for 5 mana, then waits 8 ticks before she can Dash again. Most enemies drop at once; strong ones survive and the fight continues.
 
+## Escape dash
+
+When she breaks free from a pin while other enemies are still on her, her AI may Dash on the same tick she spends `self_unpin_mana_cost`. The aim is a tile from which every enemy engaged with her is inside her front cone, so she is no longer fighting one way while exposed the other.
+
+This is a normal Dash. It costs the normal Dash mana, needs the cooldown to be ready, starts the cooldown, and is limited to the normal Dash range. The only special part is that it happens on the same tick as the unpin. The AI decides whether a Dash is needed and how far to go, and the scoring is tuned in playtests. See [combat.md](combat.md).
+
 ## Hold Close
 
-When they are hidden together behind cover, the protagonist can hold her from behind. Her scent ring drops to 0 at once, and she gains +2.5 instability per tick. If she reaches 100, she Peaks quietly in his arms: the bloom covers 4 tiles instead of 6, and the collapse is short (`peak_bloom_freeze_ticks`). A player can use this to spend her instability on their own terms before a fight, rather than in the middle of one.
+When they are hidden together behind cover, the protagonist can hold her from behind. Her scent ring drops to 0 at once, and she gains +2.5 instability per tick. If she reaches 100, she Peaks quietly in his arms, and the bloom covers 4 tiles instead of 6. Everything else is a normal Peak: the same collapse length, reset and weakened ticks. Only the art differs, with its own collapse animation and portrait. A player can use this to spend her instability on their own terms before a fight, rather than in the middle of one. The cost is a full collapse, during which an enemy that finds her pins her as usual.
 
 ## Self-suppression
 

@@ -17,12 +17,19 @@ What changed, which questions are still open, and what the combat demo still nee
 - Knock-aside is 1–2 tiles to a random side; if both sides are blocked, the protagonist and the enemy swap places.
 - Dropped as hard-coded effects: per-tier stat penalties, the 3-tick immunity after a protagonist rescue, and the automatic emergency retreat after a double defeat (the fail-forward chain in `combat.md` replaces it).
 
+**Round 5** (docs only):
+- Time controls: act, `Space` for one tick, hold `Space` or **Play** for 1 tick/s, **Fast** for 3 ticks/s. These replace the separate observation controls. A pinned protagonist uses the same controls (a direction key advances a tick without moving him), so there is no auto-tick rescue mode.
+- Escape dash: on the tick she self-unpins, her AI may fire a normal Dash (normal mana, cooldown and range) to a tile where every engaged enemy is in front of her. The AI decides whether and how far.
+- A `[Hold Close]` Peak has the same collapse and weakened ticks as any Peak, plus its 4-tile muffled bloom. Only its art differs.
+- Contaminated crystals add +50 instability (`BalanceConfig` updated).
+- Event system: `GameEvent` resources fired by game signals, with conditions, chance and full-screen cutaways. Two trap kinds: player Restraint Traps (enemies and Inspector only) and game-placed room traps (the only ones that can pin her; details pending).
+
 ## Open questions
 
 In priority order. Answer each before the matching code is written.
 
 1. **Crystal during a collapse.** Should a clean charge end the collapse and apply the reset at once (current code), or take effect only when she stands up?
-2. **A pinned protagonist.** Can he use items while held? Does she free him by fighting the pinner under the HP model? What does an Inspector pin on him mean in story terms?
+2. **A pinned protagonist.** Items work while he is held. Still open: does she free him by fighting the pinner under the HP model? What does an Inspector pin on him mean in story terms?
 3. **Molotov on the pinner.** Proposal: fire damages enemies on burning tiles each tick and enemies refuse to stand in fire, so the pinner lets go and flees or burns.
 4. **Crystal hand-off range.** The design says adjacent; `crystal_contact_max_distance_tiles` is 2.0.
 5. **Light and autonomous kills.** A player-ordered Dash needs a lit target. Should light matter for her ambushes in `HOLD_COVER` and `AUTONOMOUS_PURGE`?
@@ -46,9 +53,13 @@ In priority order. Answer each before the matching code is written.
 - [ ] Fight or pin by facing on contact.
 - [ ] Enemy HP per type, heroine damage, `alerted_damage_multiplier`, `assassination_damage`; replace the fixed `hard_fight_ticks`.
 - [ ] Mana cost per heroine attack and per enemy hit.
-- [ ] Target priority, protagonist pins, knock-aside (random side, swap when blocked), release for a `TIER_0` heroine; this makes `RESCUE_AUTO_TICK` reachable.
+- [ ] Target priority, protagonist pins, knock-aside (random side, swap when blocked), release for a `TIER_0` heroine. A pinned protagonist uses normal time controls (a direction key advances a tick); remove `RESCUE_AUTO_TICK`.
 - [ ] Molotov rescue with fire tiles, and the `TIER_0` Game Over.
 - [ ] Enemies chase the last-seen position (code currently chases her live cell).
+- [ ] Time controls: hold-`Space`, Play and Fast; replace `observation_tick_interval_sec` and `rescue_auto_tick_interval_sec` with `auto_tick_interval_sec` / `auto_tick_fast_interval_sec`.
+- [ ] Escape dash: the AI may fire a normal Dash (mana, cooldown, range) on the same tick as a self-unpin.
+- [ ] `[Hold Close]` Peak uses `peak_recovery_cooldown_ticks`; remove `peak_bloom_freeze_ticks`.
+- [ ] `EventDirector` + `GameEvent` resource, and one test event (a room trap).
 - [ ] Follow leash: target a free adjacent cell (`companion_leash_tiles` is still 2.0), pathfind, never teleport.
 
 **Still to build:** chase ripples, the snarl pause, the 1-tile sense halo; the noise system and `STATE_INVESTIGATE_NOISE`; sprint and stamina; the Peak bloom effect; self-suppression AI; `AUTONOMOUS_PURGE`; pocket items; the Phase 3 HUD; moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor; retrying the in-editor MCP test run (it crashed twice during hot reload).
