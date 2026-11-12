@@ -1,0 +1,73 @@
+# Stealth: Grid, Time, Sight and Scent
+
+## Grid
+
+- One tile is 32x32 px. Movement is 4-directional (`AStarGrid2D`, no diagonals).
+- Every human-sized character occupies one tile: a 32x32 collider, a 32x48 walk sprite and a 64x64 encounter sprite. Only the Shortcut Brute and the large bosses differ (see [bosses.md](bosses.md)).
+- Rooms are 18x12 to 24x16 tiles, so a whole room fits on screen at 2x zoom.
+- Close-contact moves such as a lunge or `[Hold Close]` play a 0.15–0.25 s sprite tween of 10–14 px across the tile edge. Logical positions never leave the grid.
+
+## Time
+
+Nothing moves until the protagonist acts. Each move, item use or wait (`Space`) advances one combat tick. Each tick adds energy to every entity's accumulator, and an action runs once the entity has enough energy for it.
+
+| Mover | Energy per tile | Tiles per tick |
+|---|---|---|
+| Protagonist walk | 100 | 1 |
+| Protagonist crouch | 200 (tuning) | 0.5, silent |
+| Protagonist sprint | 50 | 2, costs 1 `player_stamina` |
+| Heroine regroup (`PASSIVE_FOLLOW`) | 80 | 1.25 |
+| Heroine alone (`HOLD_COVER`, `AUTONOMOUS_PURGE`) | 100 | 1 |
+| Enemy patrol | 100 | 1 |
+| Enemy scent drift | 200 | 0.5 |
+| Enemy chase | 80 | 1.25 |
+
+Enemies draw dotted arrows on the tiles they will step onto next.
+
+`TickManager` has three modes:
+
+- **`STEP_DRIVEN`.** The normal mode: one tick per player action.
+- **`RESCUE_AUTO_TICK`.** While the protagonist is pinned, ticks advance automatically every 0.35 s until he is free.
+- **`OBSERVATION_LOOP`.** While the heroine is pinned and the protagonist is unspotted, the encounter plays hands-free. `[Auto-Advance]` runs one tick per `observation_tick_interval_sec`, `[Hold / Loop]` freezes time so the current grab state loops, and `[Advance >>]` (`Space`) steps one tick. Moving or using an item leaves the presentation, but the pin keeps running. If he is spotted or chased, play stays `STEP_DRIVEN`.
+
+## Vision
+
+- Every cone is 145°. Walls and tall props block it.
+- Enemy cones reach 5 tiles. The player's cone reaches 6 tiles standing and 3.5 crouching. Friendly characters also sense a 1-tile halo around themselves, so an enemy right behind them is never invisible.
+- Vision is drawn in two layers: a soft light cone for atmosphere, and a crisp red border on every tile an enemy actually watches. The borders are checked by raycast to tile centres, so the edge of a cone is never ambiguous.
+- **Fog.** Without camera light, an enemy and its cone stay hidden until it enters the player's own cone. There is no free peeking around corners.
+- **Camera light.** Inside a Wall Camera or Spinning Camera area, enemies show their red borders and 3-tick patrol arrows. Light does not change the scent ring.
+
+## Crouch and low cover
+
+`[Ctrl / C]` crouches the protagonist, and the heroine too while she is in `PASSIVE_FOLLOW`.
+
+- On open floor, enemies see standing and crouching characters equally, so enemy cones need only one colour.
+- Standing, you see over low cover (desks, crates, half-walls) and your steps make a 1.5-tile noise.
+- Crouching, low cover blocks sight both ways and shows a blue Hidden shield on your tile. Your steps are silent and movement is slower. Her scent ring keeps the same size.
+
+**3/4 view readability.** South walls are drawn as thin cutaways. Tall props fade to 45% when a detected character stands behind them. The camera looks ahead 2.5 tiles when you move north or south.
+
+## Scent
+
+The heroine gives off a mana scent ring:
+
+```
+aura_scent_radius = lerp(3.5, 8.0, instability_gauge / 100)
+```
+
+The ring is drawn as a static pink circle with pink highlights on the affected floor tiles. It pulses every 3 ticks. An enemy inside the ring switches to `SCENT_DRIFT` and drifts toward her at half speed. Because she walks at full speed, drifters fall behind while she moves and only catch up when she stops to fight. The `~` icon shows only over enemies the player can actually see; there is no free radar.
+
+`[Hold Close]` and her self-suppression shrink the ring (see [heroine.md](heroine.md)).
+
+## Detection
+
+Enemy states are `PATROL`, `SCENT_DRIFT` (`~`), `SUSPICIOUS` (`?`) and `ALERT` (`!`).
+
+- When a target enters an enemy's cone, the enemy freezes on `?` for one tick. Breaking line of sight within that tick drops the enemy back to a quiet check of a single cell. Staying in sight raises `!`, which alerts allies within 8 tiles.
+- Chasing enemies move at 1.25x, pause one tick to snarl after every 6 ticks of chasing, and head for the last tile where they saw the target. They leave red footstep ripples only while chasing, so blind corners stay tense.
+- **Tracking.** Enemies go to the last place they saw the heroine (who takes priority), the protagonist or the Inspector. The AI may read exact positions internally, as long as its visible behaviour only reacts to what it could see, smell or hear.
+
+## Noise
+
+Noise sources: a walking step (1.5 tiles), a sprinting step (4), a stone (4 tiles for 2 ticks) and a Motion Doorbell (6). An enemy that hears a noise goes to `STATE_INVESTIGATE_NOISE`. The noise system is not built yet.

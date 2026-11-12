@@ -8,7 +8,7 @@ extends Node2D
 ## Authoring layers (children of this node) painted with `stealth_room_tileset.tres`, applied in this order.
 const ROOM_LAYER_NAMES: Array[StringName] = [&"GroundLayer", &"PropsLayer"]
 
-## Optional child node holding multi-cell `RoomProp` scenes (tall cabinets, tables, chair rows); see `docs/ROOM_AUTHORING.md`.
+## Optional child node holding multi-cell `RoomProp` scenes (tall cabinets, tables, chair rows); see `docs/tech/room-authoring.md`.
 const PROP_CONTAINER_NAME: StringName = &"Props"
 const WALL_CUTAWAY_SHADER: Shader = preload("res://shaders/wall_cutaway.gdshader")
 

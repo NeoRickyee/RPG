@@ -1,97 +1,56 @@
-# Design Checklist (`docs/DESIGN_CHECKLIST.md`)
+# Design Checklist
 
-Tracks what changed in the design and code, which design questions are still open, where the design
-documents contradict each other or the code, and what the combat demo still needs. Rule of thumb for every
-item: **outcomes come from game state (instability, outfit tier, mana, HP, energy, line of sight), not from
-special-case effects or timers.** Numbers are placeholders until a playable demo can be tuned. The game targets
-a specific adult genre, so some goals intentionally differ from a conventional stealth game.
+What changed, which questions are still open, and what the combat demo still needs. Rule for every item: outcomes come from game state, not from special-case effects or timers. Update this file whenever a decision lands.
 
-Design sources (working copies, edit these): [`docs/design/STORY_DESIGN_LIBRARY.md`](design/STORY_DESIGN_LIBRARY.md)
-and [`docs/design/ARCHITECTURE_SPEC.md`](design/ARCHITECTURE_SPEC.md) (exported from the Google Docs on 2026-11-12;
-the Google Docs are no longer updated).
+## Done
 
----
+**Rounds 1–2** (`e19251f`): pins end only through Peak or self-unpin; grab state follows the outfit tier; collapse and then weakened after every Peak; crystal rescue through mana refill; crystal call; heroine solo speed; `ContentGate`. 35 tests pass headless.
 
-## 1. Done
+**Round 3** (docs only): HP and damage model; mana cost per attack and per hit; Peak order (collapse at 100% instability, reset when it ends); target priority and knock-aside; last-seen tracking; Crystal and Molotov as the rescue tools; 1-tile follow leash.
 
-### Round 1–2 (2026-11-12) — committed in `e19251f`, pushed on branch `design/combat-rules-sync`
-- [x] Pins end only through Peak or self-unpin; no stage timers. Grab state follows outfit tier live.
-- [x] Self-unpin at `TIER_3`+ (spends `self_unpin_mana_cost`), attacker enters `HARD_FIGHT`; a new pin interrupts the fight.
-- [x] Collapse then weakened after every Peak; SLG tick cost only for attacker-driven Peaks.
-- [x] Shove rescue removed; Crystal hand-off/throw refills mana so self-unpin fires; crystal absorb bug fixed.
-- [x] Crystal call, heroine solo speed, `ContentGate` + `ContentPolicy` (escalation ceilings, storefront portrait floor).
-- [x] 35 tests pass headless.
-- [x] Google Docs synced for rounds 1–2, then exported to `docs/design/*.md` (`54d6794`).
+**Round 4** (docs only):
+- The design docs were split by system into `docs/design/` and `docs/tech/`, with each rule kept in one place. All Google Docs references are gone.
+- Fight or pin is decided by her facing: contact from inside her cone starts a fight, contact from her blind spot pins her, and any contact during a collapse pins her.
+- A pin during a collapse holds until she stands up, then continues under the normal rules.
+- A Peak from enemy hits incapacitates nobody; the enemy then pins her.
+- Peaks no longer cost a 30-minute SLG tick. Time passes only as ticks pass.
+- Knock-aside is 1–2 tiles to a random side; if both sides are blocked, the protagonist and the enemy swap places.
+- Dropped as hard-coded effects: per-tier stat penalties, the 3-tick immunity after a protagonist rescue, and the automatic emergency retreat after a double defeat (the fail-forward chain in `combat.md` replaces it).
 
-### Round 3 (2026-11-12) — docs only, no code yet
-- [x] Combat Resolution Model added (Arch 5.7, Story 5.5): enemy HP, heroine damage, reduced damage vs alerted enemies, assassination damage vs strong enemies, mana cost per heroine attack and per enemy hit, Peak from exhaustion in any stance.
-- [x] Peak order: attacker incapacitated at Peak → collapse with instability held at 100% (`TIER_0` by formula, no override) → reset when the collapse ends → weakened.
-- [x] Target priority and contact pins for enemies and the Inspector; protagonist knock-aside; enemies drop the protagonist for a `TIER_0` heroine.
-- [x] Enemy tracking to last-seen positions (heroine priority); internal exact positions allowed if behaviour matches spec.
-- [x] Rescue tools outside boss arenas: Crystal and Molotov (`TIER_1`+). Boss arenas keep their four vectors.
-- [x] Follow leash = free adjacent cell, pathfind, never teleport. Scent ring unchanged by camera light. Sprint about 2 tiles/tick.
-- [x] Inspector lurks close behind cover, cheats to know her state, moves the instant she is unpinned.
-- [x] Doc fixes: camera aura -30% removed, sprint "4 cells" fixed, 2-tile leash text fixed, Molotov Game Over now consistent (`mana_current == 0` during collapse), crystal absorb formula corrected, crystal no longer "always breaks a pin".
-- [x] AGENTS.md section 5 round-3 decisions; index points at `docs/design/`.
+## Open questions
 
----
+In priority order. Answer each before the matching code is written.
 
-## 2. Open design questions (affect the combat build)
+1. **Crystal during a collapse.** Should a clean charge end the collapse and apply the reset at once (current code), or take effect only when she stands up?
+2. **A pinned protagonist.** Can he use items while held? Does she free him by fighting the pinner under the HP model? What does an Inspector pin on him mean in story terms?
+3. **Molotov on the pinner.** Proposal: fire damages enemies on burning tiles each tick and enemies refuse to stand in fire, so the pinner lets go and flees or burns.
+4. **Crystal hand-off range.** The design says adjacent; `crystal_contact_max_distance_tiles` is 2.0.
+5. **Light and autonomous kills.** A player-ordered Dash needs a lit target. Should light matter for her ambushes in `HOLD_COVER` and `AUTONOMOUS_PURGE`?
+6. **Self-suppression.** When exactly does her AI use it below 40? Keep or drop the forced command above 40?
+7. **Peak bloom.** Is the 6-tile or 4-tile bloom a noise, a one-off scent pulse, or both?
+8. **Evening clock.** How do combat ticks advance the SLG clock toward the 21:00 curfew?
+9. **Rescue immunity.** Only if playtests show instant re-pins after a rescue: solve it with a mechanic, not a timer.
+10. **Inspector (Phase 4).** His "follow and only hard-pin at `TIER_1`/`TIER_0`" draft conflicts with the shared target priority. Also open: the grab level at `TIER_1`, what triggers each 1-tick harassment freeze, and what his "2.5x drain" is measured against.
 
-Priority order. Answer these before the matching code is written.
+## Known gaps in the docs
 
-1. **Pin or fight on contact?** "Enemies pin on contact" and "she counter-attacks enemies within 1.5 tiles / Hard Fight with `!` enemies" both apply when an alerted enemy reaches her. Which happens? Options: (a) turn order decides: if she acts first she attacks (fight), if the enemy acts first it pins; (b) facing decides: contact inside her 145° vision cone starts a fight, contact from her 215° blind spot or while she is mid-fight/collapsed pins her; (c) every contact pins, and fights only happen when she initiates (assassination, self-unpin).
-2. **Peak from enemy hits (no pin).** When an enemy hit drains her to 0 mana during a fight, does her Peak discharge incapacitate that enemy (like a pin Peak), and does it cost the 30-minute SLG tick?
-3. **Pin during the collapse.** Instability is held at 100%, so a re-pin during the collapse cannot raise it or trigger another Peak. Proposal: the pin holds through the collapse; when she stands up the reset (40%) applies and the pin continues under normal rules (self-unpin if `TIER_3`+, otherwise climb to the next Peak). Confirm. (This is where `GRAB_HARD_ESCALATION` content plays.)
-4. **Crystal during the collapse.** Code currently ends the collapse early on a clean crystal. With the new order, the crystal would refill mana while instability is held at 100%. Should a crystal end the collapse (apply the reset immediately), or only take effect when she stands up?
-5. **Knock-aside details.** 1 or 2 tiles; direction (perpendicular to the enemy's path, away from it?); what if both side cells are blocked (no knock-aside, enemy paths around, or he gets pinned)?
-6. **A pinned protagonist.** He has no mana: is he simply held until the heroine frees him (by attacking the pinner under the HP model)? Can he still use items while held? What does an Inspector pin on the protagonist mean in story terms?
-7. **Molotov on the pinner.** Proposal: fire deals damage per tick to enemies on burning tiles (HP model) and enemies refuse to stand in fire, so the pinner lets go and flees or burns. Confirm.
-8. **Crystal hand-off range.** Arch 3.1 says `<= 1 tile`; `BalanceConfig.crystal_contact_max_distance_tiles = 2.0`.
-9. **Unalerted kills and light.** Player-ordered Dash needs an illuminated target; `AUTONOMOUS_PURGE` / `HOLD_COVER` ambushes do not mention light. Should lighting matter for her autonomous kills?
-10. **Self-suppression trigger.** When does her AI self-suppress (below 40%)? Keep or drop the manual "forced" command above 40% (no input exists)?
-11. **Peak bloom effect.** Open 6-tile / muffled 4-tile bloom "draws enemies near the rim": a noise event, a one-off scent pulse, or both?
-12. **Inspector details (Phase 4).** Grab mapping at `TIER_1` (L2 or L3?), what triggers each 1-tick light-harassment freeze, and the base for "2.5x mana drain".
+- Crystal brightness: the four rings show `mana_total`, but the old formula also divided by distance. Decide whether distance matters.
 
-### Answered this round (kept for reference)
-- Peak in follow mode: yes, through mana exhaustion from attacks (Q1 old).
-- HP/damage model (Q2 old), Hard Fight cost now per-attack mana (Q3 old), collapse tier override replaced by instability held at 100% (Q4 old), grab rules (Q5 old), Molotov rescues (Q6 old), boss vectors kept (Q7 old), Inspector lurk (Q9 old), enemy vision in follow mode replaced by target priority (Q10 old).
+## Code to-do for the combat demo
 
----
+**Code behind the docs:**
+- [ ] Peak order: hold instability at 100 during the collapse and reset when it ends; remove the `TIER_0` override in `GameState._recalculate_invariant_and_telemetry`.
+- [ ] Remove `peak_slg_tick_cost` and any Peak time cost.
+- [ ] Peak without a pin incapacitates nobody.
+- [ ] A pin during a collapse holds, then resumes normal rules after the reset.
+- [ ] Fight or pin by facing on contact.
+- [ ] Enemy HP per type, heroine damage, `alerted_damage_multiplier`, `assassination_damage`; replace the fixed `hard_fight_ticks`.
+- [ ] Mana cost per heroine attack and per enemy hit.
+- [ ] Target priority, protagonist pins, knock-aside (random side, swap when blocked), release for a `TIER_0` heroine; this makes `RESCUE_AUTO_TICK` reachable.
+- [ ] Molotov rescue with fire tiles, and the `TIER_0` Game Over.
+- [ ] Enemies chase the last-seen position (code currently chases her live cell).
+- [ ] Follow leash: target a free adjacent cell (`companion_leash_tiles` is still 2.0), pathfind, never teleport.
 
-## 3. Remaining doc inconsistencies
+**Still to build:** chase ripples, the snarl pause, the 1-tile sense halo; the noise system and `STATE_INVESTIGATE_NOISE`; sprint and stamina; the Peak bloom effect; self-suppression AI; `AUTONOMOUS_PURGE`; pocket items; the Phase 3 HUD; moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor; retrying the in-editor MCP test run (it crashed twice during hot reload).
 
-- [ ] Tier table "Mechanical Triggers" (`TIER_3` "minor stats penalty", `TIER_1` "loses unlit 1v1 fights") are per-tier special cases; with the HP/mana model they should either come from mana or be removed.
-- [ ] "3-tick smoke/adrenaline immunity window" after a protagonist rescue (Arch 4.2) is a hard-coded effect.
-- [ ] Crystal brightness = `mana_total / distance` (Arch 3.1) vs "4 rings show `mana_total`".
-- [ ] Story 5.4 boss text: "trading blows face-to-face drains `35–50` mana" should be restated in HP/damage terms.
-- [ ] Story 5.2 "Preventing Deadlocks on Double-Defeat" still describes a "post-cooldown recovery surge" that frees the protagonist; align with target priority + HP model.
-- [ ] Both docs still open with "Source Reference: Original Game Design Document" (no longer authoritative).
-- [ ] Arch 1 stack table lists `PointLight2D` / LimboAI; the graybox uses grid raycasts and a hand-written state machine (note "target" vs "current").
-
----
-
-## 4. Code to-do for the combat demo
-
-### Code now behind the docs (round 3)
-- [ ] Peak order: hold instability at 100% during the collapse, apply the reset when it ends; remove the `TIER_0` override (`GameState._recalculate_invariant_and_telemetry` uses `recovery_cooldown > 0`).
-- [ ] Enemy HP per type, heroine damage, `alerted_damage_multiplier`, `assassination_damage`; replace fixed `hard_fight_ticks` with HP/damage.
-- [ ] Mana cost per heroine attack and per enemy hit (`spend_mana`).
-- [ ] Target priority + contact pins for the protagonist, knock-aside, release-for-`TIER_0` rule; `RESCUE_AUTO_TICK` becomes reachable.
-- [ ] Molotov rescue (with fire on tiles) and Molotov Game Over at `TIER_0`.
-- [ ] Enemy chase to last-seen position (code chases her live cell even out of sight), heroine priority.
-- [ ] Follow leash: target a free adjacent cell, pathfind, never teleport (check current regroup code against this).
-
-### Still to build
-- [ ] Chase footstep ripples, 1-tick snarl after 6 chase ticks, friendly "Neck-Sense" 1-tile halo.
-- [ ] Noise system: walk 1.5-tile, sprint 4-tile ripple, stone/doorbell lures, `STATE_INVESTIGATE_NOISE`.
-- [ ] Sprint + `player_stamina`.
-- [ ] Peak bloom effect on enemies (question 11). Heroine self-suppression AI (question 10).
-- [ ] `AUTONOMOUS_PURGE` AI.
-- [ ] Pocket items: stone, restraint trap, motion doorbell, spinning camera.
-- [ ] Phase 3 HUD: portrait dock (`ContentGate.get_presented_outfit_tier`), crystal widget, observation controls.
-- [ ] Move enemy spawns/patrols out of `StealthSandboxController._setup_sandbox()` into the editor.
-- [ ] Re-try the in-editor MCP test run after an editor restart (crashed twice during hot reload).
-
-### Deferred (not for the demo)
-Playthrough 2 / NG+, `intimacy_level` progression, save-system changes, character ages, SLG daily loop, Inspector (Phase 4), bosses.
+**Deferred:** Playthrough 2, `intimacy_level`, save-system changes, character ages, the SLG loop, the Inspector, bosses.

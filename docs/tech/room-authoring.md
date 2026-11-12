@@ -1,7 +1,7 @@
-# Room Authoring (`docs/ROOM_AUTHORING.md`)
+# Room Authoring
 
 Rooms are painted in the Godot editor, not coded. The painted data lives in
-[`StealthSandbox.tscn`](../scenes/combat/StealthSandbox.tscn) and is read by
+[`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn) and is read by
 `TacticalGrid.load_from_tile_map_layers()` at startup.
 
 ## Painting a room
@@ -19,7 +19,7 @@ Rules the loader applies:
 - The layers and `Props` container are authoring-only: hidden at runtime. The grid redraws the room with night lighting, fog and Y-sorting.
 - All standing furniture (including 1x2 cabinets and lockers) is placed as `RoomProp` scenes under `Props`.
 - Wall cameras are not tiles: edit `wall_camera_cells` on the `StealthSandbox` root node in the Inspector.
-- For detailed instructions on painting horizontal, vertical, and 1-tile-wide walls, auto-tiling top borders, cutaway dither fading, and mounting wall cameras, see [`docs/WALL_AUTHORING.md`](WALL_AUTHORING.md).
+- For walls (auto-tiling, cutaway fading) and wall cameras, see [wall-authoring.md](wall-authoring.md).
 - Enemy spawns and patrol routes are still in `StealthSandboxController._setup_sandbox()`.
 
 ## Furniture props (`RoomProp` scenes) — for all standing furniture
@@ -82,7 +82,7 @@ to 45%. Undetected characters never fade anything. The tile palette (below) only
 ## Adding new tiles to the palette
 
 Each palette tile carries custom data: `tile_type` (`TacticalGrid.TileType`), `variant`, `is_decal`, `pass_axis`.
-Add a line to [`tools/build_room_tileset.gd`](../tools/build_room_tileset.gd) and regenerate:
+Add a line to [`tools/build_room_tileset.gd`](../../tools/build_room_tileset.gd) and regenerate:
 
 ```powershell
 Godot_v4.7.2-stable_win64.exe --headless --path . --script res://tools/build_room_tileset.gd

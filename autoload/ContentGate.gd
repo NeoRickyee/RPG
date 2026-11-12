@@ -9,7 +9,7 @@ extends Node
 ## Build selection uses export-preset custom features:
 ## - `content_storefront_safe` -> `content_policy_storefront.tres`
 ## - `content_full` (or no tag, e.g. running from the editor) -> `content_policy_full.tres`
-## See `docs/CONTENT_GATING.md` for export preset setup.
+## See `docs/tech/content-gating.md` for export preset setup.
 
 ## Encounter escalation ladder (replaces the old overloaded "Stage N" wording).
 ## L1–L2 are surface contact; L3+ is Hard Escalation and must always be avoidable through gameplay.

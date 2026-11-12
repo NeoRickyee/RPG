@@ -1,4 +1,4 @@
-# Content Gating (`docs/CONTENT_GATING.md`)
+# Content Gating
 
 The game ships as two builds from one codebase:
 

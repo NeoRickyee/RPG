@@ -1,0 +1,33 @@
+# Heroine AI
+
+She is a capable partner, not an escort mission. The player gives her a stance, and she never wanders into trouble while following him. Detailed targeting and pathfinding beyond these rules are still to be designed.
+
+## Stances
+
+The player switches stance with `[Q]`, and only while she can see him: within 1.5 tiles, or inside her vision cone.
+
+- **`PASSIVE_FOLLOW`** (default). She aims for a free cell next to the protagonist. When he steps away she steps into the cell he left, so she never falls behind. When they overlap they swap, so she never blocks a doorway. When she is separated (after a Dash, a pin, or a stance change), she pathfinds back at 80 energy per tile. A cyan path shows her intent: `1T` for one step, `2T>>` for two. She brakes before a second step that would enter an enemy cone. She never teleports. She fights only when an enemy reaches her (see [combat.md](combat.md)), and she Dashes only when the player presses `[F]`.
+- **`HOLD_COVER`.** She waits behind her current cover and ambushes unalerted enemies that come within 2 cells.
+- **`AUTONOMOUS_PURGE`.** She works on her own, navigating and clearing rooms, and Dashes illuminated targets by herself.
+
+When she is separated from him, her own vision cone is drawn. Every 3 ticks she glances toward him if he is in range and in line of sight.
+
+## Dash-Strike
+
+The player presses `[F]` on a marked enemy that is unalerted, illuminated and within 6 tiles. She leaps onto it and deals `assassination_damage` for 5 mana, then waits 8 ticks before she can Dash again. Most enemies drop at once; strong ones survive and the fight continues.
+
+## Hold Close
+
+When they are hidden together behind cover, the protagonist can hold her from behind. Her scent ring drops to 0 at once, and she gains +2.5 instability per tick. If she reaches 100, she Peaks quietly in his arms: the bloom covers 4 tiles instead of 6, and the collapse is short (`peak_bloom_freeze_ticks`). A player can use this to spend her instability on their own terms before a fight, rather than in the middle of one.
+
+## Self-suppression
+
+Below 40 instability she can shrink her own scent ring by 70% at no cost. Above 40 her AI never does it, so she cannot ruin the player's instability plan. The old design allowed a forced command above 40 (+4 instability per tick), but no input exists for it yet.
+
+## Freeing the protagonist
+
+When he is pinned and she is free, she drops everything and takes the shortest path to him, then fights his attacker.
+
+## Arriving late
+
+If the player works late and joins at 19:30, her progress from 17:00 to 19:30 is resolved as a summary (rooms cleared, mana spent, encounters). It is shown through breadcrumbs: downed monsters and opened doors. From the moment both of them are on the map, her AI runs live.
