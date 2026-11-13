@@ -396,7 +396,7 @@ func refresh_overlays() -> void:
 	var p_range: float = b.player_vision_crouching_tiles if crouching else b.player_vision_standing_tiles
 	var e_range: float = b.enemy_vision_tiles
 
-	player_lit_cells = _to_set(map.compute_cone_cells(p.cell, p.facing, p_range, cone_deg, crouching))
+	player_lit_cells = sim.get_player_seen_cells()
 	player_vision_poly = compute_smooth_vision_fan_polygon(p.cell, p.facing, p_range, cone_deg, crouching)
 
 	heroine_lit_cells = _to_set(map.compute_cone_cells(h.cell, h.facing, p_range, cone_deg, crouching))
@@ -673,8 +673,13 @@ func _draw_watched_cells() -> void:
 
 
 ## Static pink circle at `aura_scent_radius` plus a highlight on every affected walkable tile.
+## Her scent ring shows only while she is visible, so it never gives away where she hides.
+func is_scent_ring_shown() -> bool:
+	return sim != null and sim.body.aura_scent_radius > 0.05 and is_heroine_visible_to_player()
+
+
 func _draw_scent_ring() -> void:
-	if sim == null or sim.body.aura_scent_radius <= 0.05:
+	if not is_scent_ring_shown():
 		return
 	var pink_fill := Color(0.96, 0.44, 0.72, 0.10)
 	var pink_tile_border := Color(0.98, 0.50, 0.78, 0.32)

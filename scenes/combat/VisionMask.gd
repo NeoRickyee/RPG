@@ -1,8 +1,8 @@
 class_name VisionMask
 extends SubViewport
 ## Offscreen light mask for `scene_lit.gdshader`: white wherever the player's light reaches, black elsewhere,
-## one texel per grid pixel. The light is his vision shape, every camera's light shape and burning tiles, plus
-## his own tile. Shapes come from `SimGridMap.get_vision_polygon(..., into_blockers = true)`, so the near side of
+## one texel per grid pixel. The light is his vision cone and sense halo, every camera's light shape and
+## burning tiles, plus his own tile. Shapes come from `SimGridMap.get_vision_polygon(..., into_blockers = true)`, so the near side of
 ## walls and furniture is lit too. Rules never read this; they use the same shapes without `into_blockers`.
 
 const PX_PER_TILE: float = 32.0
@@ -37,11 +37,9 @@ func update_from(grid: TacticalGrid, sim: CombatSim) -> void:
 	_squares.clear()
 	if sim != null:
 		var p: Protagonist = sim.protagonist
-		var range_tiles: float = (
-			sim.balance.player_vision_crouching_tiles if p.is_crouching else sim.balance.player_vision_standing_tiles
-		)
 		var origin: Vector2 = map.cell_center(p.cell)
-		_add_shape(origin, map.get_vision_polygon(origin, p.facing, range_tiles, sim.balance.vision_cone_angle_deg, p.is_crouching, true), false)
+		_add_shape(origin, sim.get_player_cone_polygon(true), false)
+		_add_shape(origin, sim.get_player_halo_polygon(true), true)
 		_squares.append(p.cell)
 		for c in sim.get_burning_cells().keys():
 			_squares.append(c as Vector2i)

@@ -89,6 +89,7 @@ extends Resource
 @export var vision_cone_angle_deg: float = 145.0
 @export var player_vision_standing_tiles: float = 6.0
 @export var player_vision_crouching_tiles: float = 3.5
+@export var player_sense_halo_tiles: float = 1.5 ## He also senses all around him out to this radius (1.5 = the 8 tiles around him; walls still block)
 @export var enemy_vision_tiles: float = 5.0
 @export_range(0.05, 1.0, 0.05) var vision_tile_min_coverage: float = 0.25 ## Share of a tile a vision or light shape must cover for the tile to count as seen (every viewer and camera)
 @export var enemy_alert_broadcast_tiles: float = 8.0

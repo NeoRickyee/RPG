@@ -482,16 +482,31 @@ func test_fog_of_war_enemy_visibility_heroine_intent_preview_and_2nd_step_cone_b
 		"Enemy inside Wall Camera light IS displayed"
 	)
 
-	# She hides in the fog by the enemy rule: shown inside his cone, hidden right behind him, shown in debug mode.
+	# She hides in the fog by the enemy rule: shown inside his cone or his sense halo, hidden further behind him,
+	# shown in debug mode. Her scent ring hides with her.
 	assert_true(grid.is_heroine_visible_to_player(), "Heroine in front of him (inside his cone) is shown")
 	sim.heroine.cell = Vector2i(3, 7)
 	grid.refresh_overlays()
-	assert_false(grid.is_heroine_visible_to_player(), "Heroine behind him in unlit fog is hidden")
+	assert_true(grid.is_heroine_visible_to_player(), "Heroine right behind him is inside his sense halo")
+	assert_true(grid.is_scent_ring_shown(), "Her scent ring shows while she is visible")
+	sim.heroine.cell = Vector2i(4, 7)
+	grid.refresh_overlays()
+	assert_false(grid.is_heroine_visible_to_player(), "Heroine two tiles behind him in unlit fog is hidden")
+	assert_false(grid.is_scent_ring_shown(), "Her scent ring hides with her")
 	assert_false(grid.is_enemy_visible_to_player(fog_enemy), "Her cone never reveals enemies to the player")
 	grid.show_heroine_debug = true
 	assert_true(grid.is_heroine_visible_to_player(), "Debug mode shows her through the fog")
 	grid.show_heroine_debug = false
+
+	# His sense halo: an enemy right behind him is shown, even diagonally; one two tiles behind is not.
+	var behind := PatrolEnemy.new(&"behind", Vector2i(3, 6), Vector2.UP, [Vector2i(3, 6)])
+	var far_behind := PatrolEnemy.new(&"far_behind", Vector2i(5, 7), Vector2.UP, [Vector2i(5, 7)])
+	_set_enemies([fog_enemy, cam_enemy, behind, far_behind])
 	sim.heroine.cell = Vector2i(1, 7)
+	grid.refresh_overlays()
+	assert_true(grid.is_enemy_visible_to_player(behind), "Diagonally behind him is inside the halo")
+	assert_false(grid.is_enemy_visible_to_player(far_behind), "Two tiles behind him is outside the halo")
+	_set_enemies([fog_enemy, cam_enemy])
 	grid.refresh_overlays()
 
 	# 2. Verify Heroine Next-Turn Step Preview (`grid.heroine_intent_cells`) distinguishes 1-tile vs. 2-tile turns:

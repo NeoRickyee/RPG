@@ -41,7 +41,7 @@ Full-screen event cutaways pause the clock (see [events.md](events.md)).
 ## Vision
 
 - Every cone is 145°. Walls and tall props block it. A cone is an exact shape cut off by whatever blocks it, and a tile counts as seen once that shape covers at least a quarter of it (`vision_tile_min_coverage`). The same rule holds for every viewer (him, her, enemies) and for camera light.
-- Enemy cones reach 5 tiles. The player's cone reaches 6 tiles standing and 3.5 crouching. He also senses a 1-tile halo around himself (the 8 cells around him, walls still block), so an enemy or the heroine right behind him is never invisible.
+- Enemy cones reach 5 tiles. The player's cone reaches 6 tiles standing and 3.5 crouching. He also senses a 1-tile halo around himself (`player_sense_halo_tiles` 1.5: the 8 tiles around him, walls still block), so an enemy or the heroine right behind him is never invisible. The halo lights the scene like his cone.
 - **The player's light.** His cone and camera light are not drawn as tiles. They light the scene: everything they reach keeps its colour, and the rest of the map is grey, dark and cool. A wall, prop or character half inside the light is lit only on that half. A character's overlays (its cone, red borders, badges, her path) show only while it stands on a tile he sees.
 - Enemy vision is drawn as a soft cone plus a crisp red border on every tile the enemy actually watches, so the edge of a cone is never ambiguous.
 - **Fog.** Without camera light, an enemy and its cone stay hidden until it enters the player's own cone. There is no free peeking around corners. The heroine follows the same rule: outside his cone and any light she is hidden, and her own sight never reveals anything to the player.

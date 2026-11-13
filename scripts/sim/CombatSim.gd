@@ -905,6 +905,30 @@ func is_cell_lit(cell: Vector2i) -> bool:
 
 
 ## Union of the vision cones of every active enemy that is not holding someone.
+## His vision cone (tile units). `into_blockers` extends it across the first wall or prop it hits (for lighting).
+func get_player_cone_polygon(into_blockers: bool = false) -> PackedVector2Array:
+	var p: Protagonist = protagonist
+	var range_tiles: float = balance.player_vision_crouching_tiles if p.is_crouching else balance.player_vision_standing_tiles
+	return map.get_vision_polygon(map.cell_center(p.cell), p.facing, range_tiles, balance.vision_cone_angle_deg, p.is_crouching, into_blockers)
+
+
+## His sense halo all around him (tile units, a full circle of `player_sense_halo_tiles`; walls still block).
+func get_player_halo_polygon(into_blockers: bool = false) -> PackedVector2Array:
+	var p: Protagonist = protagonist
+	return map.get_vision_polygon(map.cell_center(p.cell), Vector2.ZERO, balance.player_sense_halo_tiles, 360.0, p.is_crouching, into_blockers)
+
+
+## Walkable tiles he sees with his own eyes: his cone, his halo and his own tile (camera and fire light not
+## included; see `is_cell_lit`).
+func get_player_seen_cells() -> Dictionary:
+	var cells: Dictionary = {protagonist.cell: true}
+	for c in map.compute_covered_cells(get_player_cone_polygon()):
+		cells[c] = true
+	for c in map.compute_covered_cells(get_player_halo_polygon()):
+		cells[c] = true
+	return cells
+
+
 func get_enemy_vision_cells() -> Dictionary:
 	var cells: Dictionary = {}
 	for enemy in enemies:

@@ -25,8 +25,6 @@ In priority order. Answer each before the matching code is written.
 ## Code to-do for the combat demo
 
 **Next:**
-- **1-tile sense halo.** He sees the 8 cells around him whatever way he faces (walls still block), so an enemy or the heroine right behind him is shown. Without it she disappears whenever she follows directly behind him.
-- **Scent ring only in his sight.** Draw her scent ring and its floor highlights only while she is visible to the player (`TacticalGrid.is_heroine_visible_to_player`), so the ring never gives away where she hides.
 - A cutaway UI for `EventDirector.event_started` (it auto-finishes today).
 - On-screen Play and Fast buttons (keys `P` and `O` for now).
 - Molotov targeting (key `2` throws on whoever holds one of them).
