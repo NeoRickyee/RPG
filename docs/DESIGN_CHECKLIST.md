@@ -38,6 +38,11 @@ What changed, which questions are still open, and what the combat demo still nee
 - Enemy AIs share a `SquadBlackboard` (shared values and per-enemy posts); only the fire escape posts to it so far.
 - Play and Fast work through `TickManager` (`toggle_play`, `toggle_fast`, `set_auto_play`, `auto_play_changed`) and the keys `P` and `O`; the on-screen buttons wait for the UI stage.
 
+**Round 8** (code and docs):
+- Fire drains her `molotov_heroine_burn_mana_per_tick` (4, needs tuning) every tick she stands in it, on top of the impact cost; at `TIER_0` it is the Game Over. Free, she walks out by the shortest way.
+- He never throws a Molotov whose 3x3 area covers his own tile, and cannot step into fire.
+- Freed from a pin, she is up at once unless she is in a Peak collapse.
+
 ## Open questions
 
 In priority order. Answer each before the matching code is written.

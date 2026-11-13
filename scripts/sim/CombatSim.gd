@@ -247,7 +247,21 @@ func _tick_heroine_pin() -> void:
 
 
 func _heroine_action() -> void:
-	if heroine.moved_with_protagonist or not _heroine_can_act() or is_heroine_fighting():
+	if heroine.moved_with_protagonist or not _heroine_can_act():
+		heroine.energy.clear()
+		return
+
+	# Standing in fire: get out first, even mid-fight (the fighters follow and re-engage).
+	if is_burning(heroine.cell):
+		var units: Dictionary = get_active_enemy_cells()
+		units[protagonist.cell] = true
+		var exit: Array[Vector2i] = map.find_exit_path(heroine.cell, get_burning_cells(), units)
+		if exit.size() >= 2:
+			_disengage_fighters()
+			_move_heroine(exit[1])
+			return
+
+	if is_heroine_fighting():
 		heroine.energy.clear()
 		return
 
@@ -396,13 +410,16 @@ func _flee_fire(enemy: PatrolEnemy) -> void:
 		enemy.move_to(next)
 
 
-## Pinners in fire let go, every enemy on a burning tile takes `molotov_fire_damage_per_tick`, then fires age.
+## Pinners in fire let go, every enemy on a burning tile takes `molotov_fire_damage_per_tick`, the heroine on a
+## burning tile pays `molotov_heroine_burn_mana_per_tick` (Game Over at `TIER_0`), then fires age.
 func _burn_fires() -> void:
 	_release_pinners_in_fire()
 	var burning: Dictionary = get_burning_cells()
 	for enemy in enemies:
 		if enemy.is_active() and burning.has(enemy.cell):
 			enemy.take_damage(balance.molotov_fire_damage_per_tick)
+	if burning.has(heroine.cell):
+		gs.apply_fire_to_heroine(balance.molotov_heroine_burn_mana_per_tick)
 	for i in range(fires.size() - 1, -1, -1):
 		fires[i].ttl_ticks -= 1
 		if fires[i].ttl_ticks <= 0:
@@ -824,15 +841,12 @@ func command_throw_molotov(target_cell: Vector2i) -> bool:
 		return false
 	if not map.has_line_of_sight(protagonist.cell, target_cell, false, false):
 		return false
-	molotov_count -= 1
 	var zone := FireZone.new()
 	zone.ttl_ticks = balance.molotov_duration_ticks
-	var half: int = balance.molotov_size_tiles / 2
-	for dy in range(-half, half + 1):
-		for dx in range(-half, half + 1):
-			var c: Vector2i = target_cell + Vector2i(dx, dy)
-			if map.is_walkable(c):
-				zone.cells.append(c)
+	zone.cells = get_molotov_area(target_cell)
+	if zone.cells.has(protagonist.cell):
+		return false # He will not throw it where it would burn himself
+	molotov_count -= 1
 	fires.append(zone)
 	if is_burning(heroine.cell):
 		gs.apply_molotov_to_heroine()
@@ -840,6 +854,18 @@ func command_throw_molotov(target_cell: Vector2i) -> bool:
 	if not is_game_over:
 		spend_player_ticks(1)
 	return true
+
+
+## Walkable cells a Molotov landing on `target_cell` would set on fire.
+func get_molotov_area(target_cell: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var half: int = balance.molotov_size_tiles / 2
+	for dy in range(-half, half + 1):
+		for dx in range(-half, half + 1):
+			var c: Vector2i = target_cell + Vector2i(dx, dy)
+			if map.is_walkable(c):
+				cells.append(c)
+	return cells
 
 
 ## Where `[2]` throws in the sandbox: on whoever holds one of them, else nowhere (`NO_CELL`).

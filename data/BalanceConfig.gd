@@ -100,10 +100,11 @@ extends Resource
 @export var wall_camera_radius_tiles: float = 7.0
 @export var spinning_camera_cone_tiles: float = 5.0
 @export var spinning_camera_duration_ticks: int = 10
-@export var molotov_size_tiles: int = 3 ## 3x3 tile area
+@export var molotov_size_tiles: int = 3 ## 3x3 tile area (1 tile around the impact)
 @export var molotov_duration_ticks: int = 8
 @export var molotov_heroine_shield_mana_cost: float = 15.0
 @export var molotov_fire_damage_per_tick: float = 8.0 ## Damage to each enemy on a burning tile, every tick
+@export var molotov_heroine_burn_mana_per_tick: float = 4.0 ## spend_mana each tick she stands on a burning tile (tuning)
 @export var molotov_throw_range_tiles: float = 6.0
 @export var restraint_trap_pin_ticks: int = 5
 @export var doorbell_noise_radius_tiles: float = 6.0

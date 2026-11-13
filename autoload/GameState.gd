@@ -399,10 +399,16 @@ func can_ai_self_suppress() -> bool:
 ## - `TIER_1_CRITICAL` or better: her uniform shields her for `spend_mana(molotov_heroine_shield_mana_cost)`.
 ## - `TIER_0_DEPLETED` (which includes every collapse): the game's only Combat Game Over.
 func apply_molotov_to_heroine() -> bool:
+	return apply_fire_to_heroine(balance.molotov_heroine_shield_mana_cost)
+
+
+## Fire touching her: her uniform absorbs it for `spend_mana(mana_cost)`, or at `TIER_0_DEPLETED` it is the
+## Combat Game Over. Used for the impact and for every tick she stands on a burning tile. Returns false on Game Over.
+func apply_fire_to_heroine(mana_cost: float) -> bool:
 	if outfit_integrity_tier == OutfitIntegrityTier.TIER_0_DEPLETED:
 		combat_friendly_fire_game_over.emit()
 		return false
-	spend_mana(balance.molotov_heroine_shield_mana_cost)
+	spend_mana(mana_cost)
 	return true
 
 

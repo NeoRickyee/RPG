@@ -309,6 +309,24 @@ func _get_astar_2d_path(
 	return result
 
 
+## Shortest path from `from_cell` to the nearest walkable cell outside `area` (e.g. fire), avoiding
+## `solid_cells`. Searches up to `max_radius` tiles out. Returns `[]` when there is no way out.
+func find_exit_path(from_cell: Vector2i, area: Dictionary, solid_cells: Dictionary, max_radius: int = 4) -> Array[Vector2i]:
+	var best_path: Array[Vector2i] = []
+	var r: int = 1
+	while best_path.is_empty() and r <= max_radius:
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var cand: Vector2i = from_cell + Vector2i(dx, dy)
+				if area.has(cand) or solid_cells.has(cand) or not is_walkable(cand):
+					continue
+				var path: Array[Vector2i] = get_grid_path_avoiding(from_cell, cand, solid_cells, {}, 1.0, false)
+				if path.size() >= 2 and (best_path.is_empty() or path.size() < best_path.size()):
+					best_path = path
+		r += 1
+	return best_path
+
+
 # ==============================================================================
 # Line of Sight & Vision Cones
 # ==============================================================================

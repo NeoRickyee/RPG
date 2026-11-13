@@ -167,18 +167,7 @@ func decide_goal(heroine_is_pinned: bool, aura_is_suppressed: bool) -> Vector2i:
 ## blackboard (`KEY_FIRE_ESCAPE_TARGET`) and return the next step toward it (`cell` when trapped).
 ## Coordination between several burning enemies is reserved for later; they can read each other's posts.
 func plan_fire_escape(map: SimGridMap, burning: Dictionary, solid_cells: Dictionary) -> Vector2i:
-	var best_path: Array[Vector2i] = []
-	var r: int = 1
-	while best_path.is_empty() and r <= 4:
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				var cand: Vector2i = cell + Vector2i(dx, dy)
-				if burning.has(cand) or solid_cells.has(cand) or not map.is_walkable(cand):
-					continue
-				var path: Array[Vector2i] = map.get_grid_path_avoiding(cell, cand, solid_cells, {}, 1.0, false)
-				if path.size() >= 2 and (best_path.is_empty() or path.size() < best_path.size()):
-					best_path = path
-		r += 1
+	var best_path: Array[Vector2i] = map.find_exit_path(cell, burning, solid_cells)
 	if best_path.is_empty():
 		return cell
 	if blackboard != null:

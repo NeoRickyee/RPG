@@ -55,7 +55,7 @@ Standard enemies and the Bureau Inspector use the same priority:
 The protagonist cannot fight or shove an attacker off. Outside boss arenas he has two tools:
 
 - **Resonance Crystal.** Its charge refills her mana. If that lifts her to `TIER_3`, she self-unpins on her own. A clean charge currently also ends a collapse early; that is under review.
-- **Molotov.** Fire on the pinning enemy breaks the pin. Every enemy on a burning tile takes `molotov_fire_damage_per_tick` each tick and runs for the nearest tile out of the fire; one that cannot get out burns. While she still has her uniform (`TIER_1` or better), it shields her at the cost of `spend_mana(15.0)`. At `TIER_0` the fire injures her, which is the game's only Combat Game Over ("Critical Friendly-Fire Injury", load the pre-combat save).
+- **Molotov.** Fire on the pinning enemy breaks the pin. Every enemy on a burning tile takes `molotov_fire_damage_per_tick` each tick and runs for the nearest tile out of the fire; one that cannot get out burns. Freed, she is up at once unless she is in a Peak collapse. Each tick she stands in fire costs her `molotov_heroine_burn_mana_per_tick`. While she still has her uniform (`TIER_1` or better), it shields her at the cost of `spend_mana(15.0)`. At `TIER_0` the fire injures her, which is the game's only Combat Game Over ("Critical Friendly-Fire Injury", load the pre-combat save).
 
 Boss arenas add their own rescue options (see [bosses.md](bosses.md)).
 

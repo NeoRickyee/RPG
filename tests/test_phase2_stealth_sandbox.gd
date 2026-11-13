@@ -1195,6 +1195,73 @@ func test_play_and_fast_controls_are_ready_for_on_screen_buttons() -> void:
 	assert_true(InputMap.has_action("time_play") and InputMap.has_action("time_fast"), "Keyboard controls exist")
 
 
+func test_molotov_never_burns_the_thrower_and_he_cannot_walk_into_fire() -> void:
+	sim.enemies.clear()
+	sim.protagonist.cell = Vector2i(6, 7)
+	sim.heroine.cell = Vector2i(6, 12)
+	sim.molotov_count = 1
+	assert_eq(sim.get_molotov_area(Vector2i(7, 2)).size(), 9, "A Molotov burns 3x3 on open floor: 1 tile around the impact")
+	assert_false(sim.command_throw_molotov(Vector2i(7, 7)), "Too close: the fire would cover his own tile")
+	assert_eq(sim.molotov_count, 1, "A refused throw keeps the Molotov")
+	assert_true(sim.command_throw_molotov(Vector2i(8, 7)), "Two tiles away is fine")
+	assert_false(sim.is_burning(sim.protagonist.cell), "He is never in his own fire")
+	assert_eq(sim.fires[0].ttl_ticks, gs.balance.molotov_duration_ticks - 1, "Lasts molotov_duration_ticks (one already burned)")
+	assert_false(sim.command_move(Vector2i.RIGHT), "He cannot step into fire")
+	assert_eq(sim.protagonist.cell, Vector2i(6, 7), "He stays out")
+
+
+func test_heroine_pays_mana_each_tick_in_fire_and_walks_out_when_free() -> void:
+	sim.enemies.clear()
+	sim.protagonist.cell = Vector2i(9, 7)
+	sim.heroine.cell = Vector2i(5, 7)
+	gs.add_instability(55.0)
+	sim.pins.start_heroine_pin(null, &"test_trap") # Held in place: she cannot leave the fire
+	sim.molotov_count = 1
+	assert_true(sim.command_throw_molotov(Vector2i(5, 7)), "Thrown on her")
+	var after_throw: float = gs.mana_total
+	sim.command_wait()
+	_assert_approx(after_throw - gs.mana_total, gs.balance.molotov_heroine_burn_mana_per_tick, "Each tick in fire costs her molotov_heroine_burn_mana_per_tick", 0.05)
+
+	# Free, she leaves the fire on her own.
+	sim.pins.end_heroine_pin()
+	for _i in range(3):
+		if not sim.is_burning(sim.heroine.cell):
+			break
+		sim.command_wait()
+	assert_false(sim.is_burning(sim.heroine.cell), "Free, she walks out of the fire by the shortest way")
+
+
+func test_saved_from_a_pin_she_acts_at_once_unless_she_is_collapsed() -> void:
+	sim.enemies.clear()
+	sim.protagonist.cell = Vector2i(3, 2)
+	sim.heroine.cell = Vector2i(3, 8)
+	sim.heroine.facing = Vector2.DOWN
+	var grabber := _alerted_enemy(&"grabber", Vector2i(3, 7)) # Behind her
+	gs.add_instability(55.0)
+	sim._check_contact(grabber)
+	sim.molotov_count = 1
+	var before: Vector2i = sim.heroine.cell
+	assert_true(sim.command_throw_molotov(Vector2i(3, 6)), "Fire on the pinner, not on her")
+	assert_false(sim.is_burning(sim.heroine.cell), "She is outside the fire")
+	assert_false(sim.pins.is_heroine_pinned(), "The pin is broken")
+	assert_ne(sim.heroine.cell, before, "She is up and moving on the same tick")
+
+	# Collapsed: freed, but she stays down until the collapse ends.
+	sim.reset_encounter()
+	gs.reset_to_new_game()
+	sim.heroine.cell = Vector2i(3, 8)
+	sim.heroine.facing = Vector2.DOWN
+	gs.trigger_peak()
+	var grabber_2 := _alerted_enemy(&"grabber_2", Vector2i(3, 7))
+	sim._check_contact(grabber_2)
+	assert_true(sim.pins.is_heroine_pinned(), "Pinned during the collapse")
+	sim.molotov_count = 1
+	assert_true(sim.command_throw_molotov(Vector2i(3, 6)), "Fire on the pinner")
+	assert_false(sim.pins.is_heroine_pinned(), "The pin is broken")
+	assert_eq(sim.heroine.cell, Vector2i(3, 8), "Still collapsed: she does not move")
+	assert_false(sim.is_game_over, "The fire did not touch her")
+
+
 func test_molotov_on_a_tier0_heroine_is_the_only_game_over() -> void:
 	sim.enemies.clear()
 	sim.protagonist.cell = Vector2i(6, 7)
