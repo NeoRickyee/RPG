@@ -79,7 +79,6 @@ extends Resource
 @export var protagonist_sprint_energy_cost: int = 50 ## 2.0 tiles/tick
 @export var heroine_move_energy_cost: int = 80 ## 1.25 tiles/tick — PASSIVE_FOLLOW regroup speed
 @export var heroine_solo_energy_cost: int = 100 ## 1.0 tile/tick — operating alone (HOLD_COVER / AUTONOMOUS_PURGE)
-@export var heroine_glance_interval_ticks: int = 3 ## Ticks between periodic LoS glances toward player when separated
 @export var enemy_patrol_energy_cost: int = 100 ## 1.0 tile/tick
 @export var enemy_scent_drift_energy_cost: int = 200 ## 0.5 tiles/tick
 @export var enemy_alert_chase_energy_cost: int = 80 ## 1.25 tiles/tick

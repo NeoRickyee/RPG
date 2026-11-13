@@ -29,9 +29,9 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 | `CombatSim` | Units, player commands, contact (fight or pin), fights, knock-aside, pin consequences, fire, room traps, fog pings, the tick order, and the presentation `TickMode` (`STEP_DRIVEN`, `OBSERVATION_LOOP`). The order of one tick is documented at the top of the file. |
 | `HeroineBody` | Her mana, instability, outfit tier, Peak, collapse, weakened ticks, dash cooldown, the crystal and the aura. Enums: `OutfitIntegrityTier`, `GrabState`, `StatusEffect`. Reads pin state from `PinSystem` and never stores it. |
 | `PinSystem` | The only record of who is pinned, by whom (an enemy or a room trap), and for how many ticks. Reports `Resolution` (`PEAK`, `SELF_UNPIN`, `FIRE`). |
-| `SimGridMap` | Tiles, walkability, chair-row pass axes, pathfinding, line of sight, vision cones, wall-camera light. |
+| `SimGridMap` | Works in tile units, never pixels. Tiles, walkability, chair-row pass axes, pathfinding, line of sight, vision cones, wall-camera light. |
 | `Unit`, `Protagonist`, `Heroine`, `Enemy`, `PatrolEnemy` | Cell, facing, crouch, `ActionEnergy`, and per-unit AI state (`Heroine.Stance`). |
-| `CompanionController` | Heroine AI: follow leash, regroup, glance, stance switch, `[Hold Close]`, Dash-Strike. |
+| `CompanionController` | Heroine AI: follow leash, regroup, stance switch, `[Hold Close]`, Dash-Strike. |
 
 `CombatSim` takes a `SimGridMap`, a `HeroineBody` and a `BalanceConfig`; it depends on no autoload. The sandbox hands it `GameState.heroine`, so mana carries over between encounters and days. Tests build it directly. In the sandbox, `StealthSandboxController` maps input to sim commands, `TacticalGrid` builds the room and draws the floor plane, and `SandboxRenderer` draws the Y-sorted walls, props and pawns.
 

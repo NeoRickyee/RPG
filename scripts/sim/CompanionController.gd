@@ -1,8 +1,7 @@
 class_name CompanionController
 extends RefCounted
 ## Heroine AI and the player's companion commands: 1-tile follow leash, AStar regroup with the
-## 2nd-step vision-cone brake, periodic glance, `[Q]` mode switch, synchronized crouch,
-## `[Hold Close]` and the `[F]` Dash-Strike. Headless: works on `SimGridMap` and the `Heroine` unit.
+## 2nd-step vision-cone brake, `[Q]` mode switch, `[Hold Close]` and the `[F]` Dash-Strike. Headless: works on `SimGridMap` and the `Heroine` unit.
 
 
 ## Outcome of a protagonist step request.
@@ -46,89 +45,31 @@ func get_heroine_vision_range() -> float:
 	return balance.player_vision_crouching_tiles if heroine.is_crouching else balance.player_vision_standing_tiles
 
 
-## She sees him when adjacent (`<= 1.5` tiles) or when he is inside her cone with clear line of sight.
-func can_heroine_see_protagonist(
-	map: SimGridMap,
-	protagonist_cell: Vector2i,
-	heroine_cell: Vector2i,
-	heroine_facing: Vector2
-) -> bool:
-	if map.grid_distance(protagonist_cell, heroine_cell) <= 1.5:
-		return true
-	return map.is_cell_in_vision_cone(
-		heroine_cell,
-		heroine_facing,
-		protagonist_cell,
-		get_heroine_vision_range(),
-		balance.vision_cone_angle_deg,
-		heroine.is_crouching,
-		heroine.is_crouching
-	)
+## Her cone could reach him from where she stands: he is within her vision range (`get_heroine_vision_range`)
+## with clear line of sight, whichever way she faces.
+func can_heroine_see_protagonist(map: SimGridMap, protagonist_cell: Vector2i, heroine_cell: Vector2i) -> bool:
+	if map.grid_distance(protagonist_cell, heroine_cell) > get_heroine_vision_range() + 0.01:
+		return false
+	return map.has_line_of_sight(heroine_cell, protagonist_cell, heroine.is_crouching, heroine.is_crouching)
 
 
-## `[Q]` switches `PASSIVE_FOLLOW <-> HOLD_COVER` only while she is free, standing, and can see him.
+## `[Q]` switches `PASSIVE_FOLLOW <-> HOLD_COVER` only while she is free, standing, and her cone could
+## reach him (`can_heroine_see_protagonist`). Returns whether the stance changed.
 func try_toggle_heroine_mode(
 	map: SimGridMap,
 	protagonist_cell: Vector2i,
 	heroine_cell: Vector2i,
-	heroine_facing: Vector2,
 	is_heroine_pinned: bool
 ) -> bool:
 	if is_heroine_pinned or body.recovery_cooldown > 0:
-		heroine.last_mode_feedback = "BLOCKED (HEROINE PINNED/DEPLETED)"
 		return false
-	if not can_heroine_see_protagonist(map, protagonist_cell, heroine_cell, heroine_facing):
-		heroine.last_mode_feedback = "BLOCKED (OUT OF HEROINE SIGHT)"
+	if not can_heroine_see_protagonist(map, protagonist_cell, heroine_cell):
 		return false
-
 	if heroine.stance == Heroine.Stance.PASSIVE_FOLLOW:
 		heroine.stance = Heroine.Stance.HOLD_COVER
-		heroine.watch_facing = heroine_facing.normalized() if heroine_facing.length_squared() > 0.01 else Vector2.RIGHT
-		heroine.is_glancing_at_protagonist = false
-		heroine.last_mode_feedback = "HOLD_COVER (SEPARATE)"
 	else:
 		heroine.stance = Heroine.Stance.PASSIVE_FOLLOW
-		heroine.is_glancing_at_protagonist = false
-		heroine.last_mode_feedback = "PASSIVE_FOLLOW (REGROUPING)"
 	return true
-
-
-## When separated (`HOLD_COVER` or more than 1.5 tiles apart), every `heroine_glance_interval_ticks` she turns
-## toward the protagonist for one tick if he is in range with clear line of sight. Returns her new facing.
-func evaluate_periodic_glance_facing(
-	map: SimGridMap,
-	protagonist_cell: Vector2i,
-	heroine_cell: Vector2i,
-	current_heroine_facing: Vector2,
-	tick_index: int,
-	is_heroine_pinned: bool
-) -> Vector2:
-	if is_heroine_pinned or body.recovery_cooldown > 0:
-		heroine.is_glancing_at_protagonist = false
-		return current_heroine_facing
-
-	var is_separate: bool = (
-		heroine.stance != Heroine.Stance.PASSIVE_FOLLOW
-		or map.grid_distance(protagonist_cell, heroine_cell) > 1.5
-	)
-	if not is_separate:
-		heroine.is_glancing_at_protagonist = false
-		heroine.watch_facing = current_heroine_facing
-		return current_heroine_facing
-
-	var interval: int = balance.heroine_glance_interval_ticks
-	if interval > 0 and tick_index > 0 and (tick_index % interval == 0):
-		var dist: float = map.grid_distance(heroine_cell, protagonist_cell)
-		if dist <= get_heroine_vision_range() + 0.01 and map.has_line_of_sight(heroine_cell, protagonist_cell, heroine.is_crouching, heroine.is_crouching):
-			var dir_to_player := Vector2(protagonist_cell - heroine_cell)
-			if dir_to_player.length_squared() > 0.01:
-				heroine.is_glancing_at_protagonist = true
-				return dir_to_player.normalized()
-
-	heroine.is_glancing_at_protagonist = false
-	if heroine.stance == Heroine.Stance.HOLD_COVER:
-		return heroine.watch_facing
-	return current_heroine_facing
 
 
 ## `[Hold Close]` needs the pair within 1.5 tiles and at least one of them next to cover.

@@ -497,7 +497,6 @@ static func _draw_wall_piece_layers(
 
 static func _compute_wall_lighting_rgb(grid: Node2D, cell: Vector2i) -> Color:
 	var p_lit: Dictionary = grid.get("player_lit_cells")
-	var h_lit: Dictionary = grid.get("heroine_lit_cells")
 	var c_lit: Dictionary = grid.get("camera_lit_cells")
 	var check_cells: Array[Vector2i] = [
 		cell + Vector2i.DOWN,
@@ -506,6 +505,6 @@ static func _compute_wall_lighting_rgb(grid: Node2D, cell: Vector2i) -> Color:
 		cell + Vector2i.UP,
 	]
 	for adj in check_cells:
-		if p_lit.has(adj) or h_lit.has(adj) or c_lit.has(adj):
+		if p_lit.has(adj) or c_lit.has(adj):
 			return Color(0.72, 0.76, 0.88, 1.0)
 	return Color(0.50, 0.54, 0.66, 1.0)

@@ -28,7 +28,7 @@ The shader is `portrait_status.gdshader`, with these uniforms:
 
 The portrait asks `ContentGate.get_presented_outfit_tier(real_tier)` what to draw. The storefront build never draws below `TIER_2`, so below that cap the portrait must show falling mana through flush, tremor and the crystal instead (see `docs/tech/content-gating.md`).
 
-When she is out of his sight (beyond 6 tiles, behind walls, and outside camera light), her sprite is hidden and the portrait dims to a dark silhouette (`#1A1A24`).
+When she is out of his sight (outside his cone and any camera or fire light, the same rule as enemies), her sprite is hidden and the portrait dims to a dark silhouette (`#1A1A24`). The rim spark on the crystal widget still points to her.
 
 ## Crystal widget
 

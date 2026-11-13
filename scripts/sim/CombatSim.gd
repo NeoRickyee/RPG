@@ -13,8 +13,8 @@ extends RefCounted
 ##   3. Actions: every unit gets `base_tick_energy_threshold` energy and acts while it can pay its current
 ##      cost. Heroine first, then enemies in list order. Enemies standing in fire run out of it; other enemy
 ##      moves can knock the protagonist aside and make contact (fight or pin by her facing).
-##   4. Resolution: fire burns (pinners let go, enemies take damage) and dies down, fog pings age, fights exchange blows, the heroine glances, the scent
-##      pulse fires, enemies look (and remember), alerts spread, and every alerted enemy checks contact.
+##   4. Resolution: fire burns (pinners let go, enemies take damage) and dies down, fog pings age, fights exchange blows, the scent pulse
+##      fires, enemies look (and remember), alerts spread, and every alerted enemy checks contact.
 ##   5. `tick_completed` is emitted for the views.
 
 ## Presentation mode, derived from pin state (time controls are the same in both).
@@ -64,8 +64,6 @@ signal game_over()
 
 ## Ticks a scent ping stays on the map.
 const SCENT_PING_TTL_TICKS: int = 2
-## Intent arrow length shown for lit enemies.
-const ENEMY_INTENT_PREVIEW_STEPS: int = 3
 const NO_CELL := Vector2i(-1, -1)
 const CARDINALS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
@@ -123,9 +121,6 @@ func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing
 	protagonist.energy.clear()
 	heroine.cell = h_cell
 	heroine.facing = h_facing
-	heroine.watch_facing = h_facing
-	heroine.is_glancing_at_protagonist = false
-	heroine.last_mode_feedback = "PASSIVE_FOLLOW"
 	heroine.steps_this_tick = 0
 	heroine.moved_with_protagonist = false
 	heroine.energy.clear()
@@ -223,10 +218,6 @@ func advance_tick() -> void:
 	_burn_fires()
 	_age_fog_pings()
 	_resolve_fights()
-	if not is_heroine_fighting():
-		heroine.facing = companion.evaluate_periodic_glance_facing(
-			map, protagonist.cell, heroine.cell, heroine.facing, tick_count, pins.is_heroine_pinned()
-		)
 	_emit_scent_pulse()
 	_evaluate_enemy_vision()
 	for enemy in enemies:
@@ -308,7 +299,6 @@ func _move_heroine(next_cell: Vector2i) -> void:
 	if next_cell == heroine.cell:
 		return
 	heroine.facing = Vector2(next_cell - heroine.cell).normalized()
-	heroine.watch_facing = heroine.facing
 	heroine.cell = next_cell
 	_on_heroine_entered_cell()
 
@@ -334,7 +324,7 @@ func _engage_protagonist_holder() -> void:
 
 
 func _revive_protagonist() -> void:
-	heroine.face_and_watch(protagonist.cell)
+	heroine.face_cell(protagonist.cell)
 	body.spend_mana(balance.protagonist_revive_mana_cost)
 	protagonist.is_downed = false
 	protagonist_revived.emit()
@@ -560,7 +550,7 @@ func _resolve_fights() -> void:
 	if fighters.is_empty():
 		return
 	var target: Enemy = fighters[0]
-	heroine.face_and_watch(target.cell)
+	heroine.face_cell(target.cell)
 	var damage: float = balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
 	if target.is_alerted():
 		damage *= balance.alerted_damage_multiplier
@@ -646,7 +636,6 @@ func _try_escape_dash() -> void:
 	companion.pay_for_dash(is_cell_lit(best))
 	heroine.cell = best
 	heroine.facing = best_facing
-	heroine.watch_facing = best_facing
 	_disengage_fighters()
 	_on_heroine_entered_cell()
 
@@ -766,7 +755,7 @@ func command_toggle_crouch() -> bool:
 
 
 func command_toggle_heroine_mode() -> bool:
-	return companion.try_toggle_heroine_mode(map, protagonist.cell, heroine.cell, heroine.facing, pins.is_heroine_pinned())
+	return companion.try_toggle_heroine_mode(map, protagonist.cell, heroine.cell, pins.is_heroine_pinned())
 
 
 ## `[Hold Close]`. Returns whether it is active afterwards (always false while she is pinned).
@@ -785,7 +774,7 @@ func command_dash() -> bool:
 	if target == null:
 		return false
 	companion.pay_for_dash(is_cell_lit(target.cell))
-	heroine.face_and_watch(target.cell)
+	heroine.face_cell(target.cell)
 	if target.take_damage(balance.assassination_damage):
 		heroine.cell = target.cell
 	else:

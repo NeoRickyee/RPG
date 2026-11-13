@@ -85,4 +85,4 @@ grid.add_wall_camera(Vector2i(8, 6), 7.0, Vector2i.DOWN)
 # Optional 4th parameter `cone_angle_deg` defaults to 360.0 (current circle) and supports < 360.0 for future vision cones:
 grid.add_wall_camera(Vector2i(8, 6), 7.0, Vector2i.DOWN, 145.0)
 ```
-- **Mount Bracket & Light Origin**: `mount_edge_px` snaps flush to the wall surface, and `light_origin_px` sits **`6 px` (`0.1875` tiles) outside the wall** inside the playable floor cell.
+- **Mount Bracket & Light Origin**: `mount_edge` snaps flush to the wall surface, and `light_origin` sits **`0.1875` tiles (`6 px`) outside the wall** inside the playable floor cell.

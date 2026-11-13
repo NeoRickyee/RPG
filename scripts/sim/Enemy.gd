@@ -120,21 +120,3 @@ func get_action_energy_cost(balance: BalanceConfig) -> int:
 		_:
 			return balance.enemy_patrol_energy_cost
 
-
-## Badge text above the pawn (`""`, `"~"`, `"?"`, `"!"`, `"PIN"`, `"VS"`, `"KO"`).
-func get_status_badge() -> String:
-	match state:
-		State.SCENT_DRIFT:
-			return "~"
-		State.SUSPICIOUS:
-			return "?"
-		State.ALERT:
-			return "!"
-		State.PINNING_HEROINE, State.PINNING_PROTAGONIST:
-			return "PIN"
-		State.HARD_FIGHT:
-			return "VS"
-		State.INCAPACITATED:
-			return "KO"
-		_:
-			return ""

@@ -27,3 +27,6 @@ ITEM_STONE,Throwing Stone,,,
 
 EVT_ROOM_TRAP_BASIC_L0,"A plate clicks underfoot. The trap holds her fast.",,,
 UI_STATUS_FIGHT,Fight,,,
+UI_BADGE_PINNING,PIN,,,
+UI_BADGE_FIGHTING,VS,,,
+UI_BADGE_INCAPACITATED,KO,,,

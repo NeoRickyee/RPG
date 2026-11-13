@@ -25,6 +25,8 @@ const SUSPICIOUS_CONE_COLOR := Color("#FFD166")
 const SCENT_COLOR := Color("#D500F9")
 const INTENT_ARROW_COLOR := Color("#FF9E00")
 const FIRE_COLOR := Color("#FF6D00")
+## Patrol intent arrow length shown for lit enemies (`docs/design/stealth.md`).
+const ENEMY_INTENT_PREVIEW_STEPS: int = 3
 
 
 ## Art for a sprite cell (floor decal).
@@ -59,6 +61,9 @@ class IntentArrow:
 	var color: Color
 
 
+## Logical tile size in pixels. The sim works in tiles; this view converts.
+const TILE_SIZE: int = 32
+
 var map: SimGridMap = SimGridMap.new()
 ## Sim this view reads. Null for a bare map (authoring tests).
 var sim: CombatSim = null
@@ -71,7 +76,7 @@ var grid_height: int:
 		return map.height
 var tile_size: int:
 	get:
-		return map.tile_size
+		return TILE_SIZE
 var camera_lit_cells: Dictionary:
 	get:
 		return map.camera_lit_cells
@@ -97,7 +102,9 @@ var heroine_intent_cells: Array[Vector2i] = []
 var active_enemy_cones: Array[ConeOverlay] = []
 var player_vision_poly: PackedVector2Array = PackedVector2Array()
 var heroine_vision_poly: PackedVector2Array = PackedVector2Array()
-var show_heroine_vision_cone: bool = false
+## Test mode for tuning her AI: draw her vision cone and show her through the fog. Off in the real game,
+## where her cone is never drawn and she hides in the fog like an enemy.
+var show_heroine_debug: bool = false
 var dash_target_cell: Vector2i = Vector2i(-1, -1)
 
 ## Sub-tile sprite offsets (tweened by the controller for `[Hold Close]`).
@@ -138,7 +145,6 @@ func initialize_grid(width: int, height: int) -> void:
 	active_enemy_cones.clear()
 	player_vision_poly = PackedVector2Array()
 	heroine_vision_poly = PackedVector2Array()
-	show_heroine_vision_cone = false
 	queue_redraw()
 
 
@@ -353,7 +359,12 @@ func is_2tile_wall_cell(cell: Vector2i) -> bool:
 
 
 func cell_to_world_center(cell: Vector2i) -> Vector2:
-	return map.cell_to_world_center(cell)
+	return to_px(map.cell_center(cell))
+
+
+## Tile units (as used by `SimGridMap`) to grid-local pixels.
+func to_px(tile_pos: Vector2) -> Vector2:
+	return tile_pos * float(TILE_SIZE)
 
 
 # ==============================================================================
@@ -379,10 +390,6 @@ func refresh_overlays() -> void:
 
 	heroine_lit_cells = _to_set(map.compute_cone_cells(h.cell, h.facing, p_range, cone_deg, crouching))
 	heroine_vision_poly = compute_smooth_vision_fan_polygon(h.cell, h.facing, p_range, cone_deg, crouching)
-	show_heroine_vision_cone = (
-		h.stance != Heroine.Stance.PASSIVE_FOLLOW
-		or map.grid_distance(p.cell, h.cell) > 1.5
-	)
 
 	aura_affected_cells.clear()
 	if body.aura_scent_radius > 0.05:
@@ -395,7 +402,7 @@ func refresh_overlays() -> void:
 		if not enemy.is_active():
 			continue
 		var in_cam: bool = sim.is_cell_lit(enemy.cell)
-		var in_friendly_sight: bool = player_lit_cells.has(enemy.cell) or heroine_lit_cells.has(enemy.cell)
+		var in_friendly_sight: bool = player_lit_cells.has(enemy.cell)
 		if (in_cam or in_friendly_sight) and not enemy.is_pinning():
 			for ec in map.compute_cone_cells(enemy.cell, enemy.facing, e_range, cone_deg, false):
 				watched_enemy_cells[ec] = true
@@ -408,7 +415,7 @@ func refresh_overlays() -> void:
 				cone.color = SCENT_COLOR
 			active_enemy_cones.append(cone)
 		if in_cam:
-			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(map, CombatSim.ENEMY_INTENT_PREVIEW_STEPS, sim.pins.is_heroine_pinned())
+			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(map, ENEMY_INTENT_PREVIEW_STEPS, sim.pins.is_heroine_pinned())
 			if preview.size() >= 2:
 				var arrow := IntentArrow.new()
 				arrow.path = preview
@@ -435,15 +442,27 @@ static func _to_set(cells: Array[Vector2i]) -> Dictionary:
 	return result
 
 
-## Shown only when lit by friendly sight or a camera, or while holding someone.
+## The player sees a cell inside his own cone or in camera or fire light. Her sight is never shared.
+func is_cell_visible_to_player(cell: Vector2i) -> bool:
+	var lit: bool = sim.is_cell_lit(cell) if sim != null else map.is_cell_camera_lit(cell)
+	return player_lit_cells.has(cell) or lit
+
+
+## Shown only when the player sees its cell, or while holding someone.
 ## Enemies in unlit fog are hidden (only their `~` pings show).
 func is_enemy_visible_to_player(enemy: Enemy) -> bool:
 	if enemy == null:
 		return false
 	if enemy.is_pinning():
 		return true
-	var lit: bool = sim.is_cell_lit(enemy.cell) if sim != null else map.is_cell_camera_lit(enemy.cell)
-	return player_lit_cells.has(enemy.cell) or heroine_lit_cells.has(enemy.cell) or lit
+	return is_cell_visible_to_player(enemy.cell)
+
+
+## She hides in the fog by the same rule as an enemy (`show_heroine_debug` always shows her).
+func is_heroine_visible_to_player() -> bool:
+	if sim == null:
+		return false
+	return show_heroine_debug or is_cell_visible_to_player(sim.heroine.cell)
 
 
 ## Visible, or marked by a fog ping on its cell.
@@ -462,7 +481,7 @@ func compute_smooth_vision_fan_polygon(
 	ray_count: int = 48
 ) -> PackedVector2Array:
 	var poly := PackedVector2Array()
-	var origin_px: Vector2 = map.cell_to_world_center(origin_cell)
+	var origin_px: Vector2 = cell_to_world_center(origin_cell)
 	poly.append(origin_px)
 
 	var base_angle: float = facing_dir.angle() if facing_dir.length_squared() > 0.01 else 0.0
@@ -534,7 +553,7 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 	for cam in map.get_cameras():
 		wall_fade_lobes.append({
 			"cell": cam.playable_cell,
-			"center_px": cam.light_origin_px + Vector2(0.0, -8.0),
+			"center_px": to_px(cam.light_origin) + Vector2(0.0, -8.0),
 			"r_inner_px": 32.0,
 			"r_outer_px": 70.0,
 			"max_wall_row": cam.playable_cell.y,
@@ -550,7 +569,7 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 			continue
 		if t != SimGridMap.TileType.WALL:
 			continue
-		var wall_overhang_px: Vector2 = map.cell_to_world_center(c) + Vector2(0.0, -10.0)
+		var wall_overhang_px: Vector2 = cell_to_world_center(c) + Vector2(0.0, -10.0)
 		for lobe: Dictionary in wall_fade_lobes:
 			if c.y < int(lobe["max_wall_row"]):
 				continue # Trigger is in front (south) of this wall
@@ -566,7 +585,7 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 func _add_fade_lobe(cell: Vector2i, center_offset: Vector2, r_inner: float, r_outer: float) -> void:
 	wall_fade_lobes.append({
 		"cell": cell,
-		"center_px": map.cell_to_world_center(cell) + center_offset,
+		"center_px": cell_to_world_center(cell) + center_offset,
 		"r_inner_px": r_inner,
 		"r_outer_px": r_outer,
 		"max_wall_row": cell.y,
@@ -600,7 +619,7 @@ func _draw_floor() -> void:
 			var cell := Vector2i(x, y)
 			var rect := Rect2(x * tile_size, y * tile_size, tile_size, tile_size)
 			var t: SimGridMap.TileType = map.get_tile_type(cell)
-			var is_lit_by_player: bool = player_lit_cells.has(cell) or heroine_lit_cells.has(cell)
+			var is_lit_by_player: bool = player_lit_cells.has(cell)
 			var is_lit_by_cam: bool = map.is_cell_camera_lit(cell)
 
 			var tile_modulate := Color(0.38, 0.41, 0.52, 1.0)
@@ -631,7 +650,7 @@ func _draw_floor() -> void:
 					draw_texture_rect_region(TEX_BATHROOM, rect, Rect2(6 * 32, 5 * 32, 32, 32), Color(0.88, 0.25, 1.0, 0.85))
 				draw_rect(water_rect, SCENT_COLOR, false, 1.0)
 				var ripple_r: float = 4.0 + 5.0 * (0.5 + 0.5 * sin(anim_time * 3.0 + float(x + y)))
-				draw_arc(map.cell_to_world_center(cell), ripple_r, 0.0, TAU, 16, Color(1.0, 0.45, 1.0, 0.60), 1.0)
+				draw_arc(cell_to_world_center(cell), ripple_r, 0.0, TAU, 16, Color(1.0, 0.45, 1.0, 0.60), 1.0)
 
 			if is_lit_by_cam and map.is_walkable(cell):
 				draw_corner_brackets(rect.grow(-2.0), 4.0, Color(0.0, 0.90, 1.0, 0.28), 1.0)
@@ -641,9 +660,12 @@ func _draw_vision_fans() -> void:
 	if player_vision_poly.size() >= 3:
 		draw_colored_polygon(player_vision_poly, Color(0.0, 0.90, 1.0, 0.09))
 		draw_polyline(player_vision_poly, Color(0.0, 0.90, 1.0, 0.28), 1.0)
-	if show_heroine_vision_cone and heroine_vision_poly.size() >= 3:
-		draw_colored_polygon(heroine_vision_poly, Color(0.95, 0.55, 0.85, 0.08))
-		draw_polyline(heroine_vision_poly, Color(0.98, 0.62, 0.88, 0.30), 1.0)
+	if show_heroine_debug and heroine_vision_poly.size() >= 3:
+		draw_colored_polygon(heroine_vision_poly, Color(0.95, 0.55, 0.85, 0.12))
+		draw_polyline(heroine_vision_poly, Color(0.98, 0.62, 0.88, 0.70), 1.5)
+		for cell_key in heroine_lit_cells.keys():
+			var hc: Vector2i = cell_key as Vector2i
+			draw_rect(Rect2(hc.x * tile_size, hc.y * tile_size, tile_size, tile_size).grow(-4.0), Color(0.98, 0.62, 0.88, 0.45), false, 1.0)
 	for cone in active_enemy_cones:
 		if cone.poly.size() >= 3:
 			draw_colored_polygon(cone.poly, Color(cone.color.r, cone.color.g, cone.color.b, 0.14))
@@ -674,7 +696,7 @@ func _draw_scent_ring() -> void:
 		var a_rect := Rect2(ac.x * tile_size, ac.y * tile_size, tile_size, tile_size).grow(-1.5)
 		draw_rect(a_rect, pink_fill, true)
 		draw_rect(a_rect, pink_tile_border, false, 1.0)
-	var heroine_center: Vector2 = map.cell_to_world_center(sim.heroine.cell) + heroine_subtile_offset
+	var heroine_center: Vector2 = cell_to_world_center(sim.heroine.cell) + heroine_subtile_offset
 	draw_arc(heroine_center, sim.body.aura_scent_radius * float(tile_size), 0.0, TAU, 64, Color(1.0, 0.52, 0.80, 0.72), 1.6)
 
 
@@ -696,7 +718,7 @@ func _draw_fire_and_traps() -> void:
 
 ## Heroine next-tick path (1 vs. 2 tiles) and 3-tick enemy patrol arrows.
 func _draw_intent_paths(font: Font) -> void:
-	if heroine_intent_cells.size() >= 2:
+	if heroine_intent_cells.size() >= 2 and is_heroine_visible_to_player():
 		var h_step_count: int = heroine_intent_cells.size() - 1
 		var h_col := Color("#00E5FF") if h_step_count == 1 else Color("#72EFDD")
 		for idx in range(1, heroine_intent_cells.size()):
@@ -708,16 +730,16 @@ func _draw_intent_paths(font: Font) -> void:
 				if font != null:
 					draw_string(font, step_rect.position + Vector2(2, 9), "1T" if h_step_count == 1 else "2T>>", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, h_col)
 		for i in range(heroine_intent_cells.size() - 1):
-			var hp0: Vector2 = map.cell_to_world_center(heroine_intent_cells[i])
-			var hp1: Vector2 = map.cell_to_world_center(heroine_intent_cells[i + 1])
+			var hp0: Vector2 = cell_to_world_center(heroine_intent_cells[i])
+			var hp1: Vector2 = cell_to_world_center(heroine_intent_cells[i + 1])
 			draw_dashed_line(hp0, hp1, h_col, 2.0, 3.5)
 			draw_circle(hp1, 2.8, h_col)
 
 	for arrow in intent_arrows:
 		var path: Array[Vector2i] = arrow.path
 		for i in range(path.size() - 1):
-			var p0: Vector2 = map.cell_to_world_center(path[i])
-			var p1: Vector2 = map.cell_to_world_center(path[i + 1])
+			var p0: Vector2 = cell_to_world_center(path[i])
+			var p1: Vector2 = cell_to_world_center(path[i + 1])
 			draw_dashed_line(p0, p1, arrow.color, 2.0, 4.0)
 			draw_circle(p1, 3.0, arrow.color)
 			if i == path.size() - 2:
@@ -733,7 +755,7 @@ func _draw_intent_paths(font: Font) -> void:
 func _draw_fog_pings_and_dash_reticle(font: Font) -> void:
 	if sim != null:
 		for ping in sim.fog_pings:
-			var p_center: Vector2 = map.cell_to_world_center(ping.cell)
+			var p_center: Vector2 = cell_to_world_center(ping.cell)
 			var p_col: Color = SCENT_COLOR
 			var ring_expand: float = 9.0 + 4.0 * (0.5 + 0.5 * sin(anim_time * 8.0))
 			draw_arc(p_center, ring_expand, 0.0, TAU, 28, p_col, 2.0)

@@ -41,9 +41,9 @@ Full-screen event cutaways pause the clock (see [events.md](events.md)).
 ## Vision
 
 - Every cone is 145°. Walls and tall props block it.
-- Enemy cones reach 5 tiles. The player's cone reaches 6 tiles standing and 3.5 crouching. Friendly characters also sense a 1-tile halo around themselves, so an enemy right behind them is never invisible.
+- Enemy cones reach 5 tiles. The player's cone reaches 6 tiles standing and 3.5 crouching. He also senses a 1-tile halo around himself (the 8 cells around him, walls still block), so an enemy or the heroine right behind him is never invisible.
 - Vision is drawn in two layers: a soft light cone for atmosphere, and a crisp red border on every tile an enemy actually watches. The borders are checked by raycast to tile centres, so the edge of a cone is never ambiguous.
-- **Fog.** Without camera light, an enemy and its cone stay hidden until it enters the player's own cone. There is no free peeking around corners.
+- **Fog.** Without camera light, an enemy and its cone stay hidden until it enters the player's own cone. There is no free peeking around corners. The heroine follows the same rule: outside his cone and any light she is hidden, and her own sight never reveals anything to the player.
 - **Camera light.** Inside a Wall Camera or Spinning Camera area, enemies show their red borders and 3-tick patrol arrows. Light does not change the scent ring.
 
 ## Crouch and low cover
@@ -64,7 +64,7 @@ The heroine gives off a mana scent ring:
 aura_scent_radius = lerp(3.5, 8.0, instability_gauge / 100)
 ```
 
-The ring is drawn as a static pink circle with pink highlights on the affected floor tiles. It pulses every 3 ticks. An enemy inside the ring switches to `SCENT_DRIFT` and drifts toward her at half speed. Because she walks at full speed, drifters fall behind while she moves and only catch up when she stops to fight. The `~` icon shows only over enemies the player can actually see; there is no free radar.
+The ring is drawn as a static pink circle with pink highlights on the affected floor tiles, only while she is in his sight, so it never gives away where she hides. It pulses every 3 ticks. An enemy inside the ring switches to `SCENT_DRIFT` and drifts toward her at half speed. Because she walks at full speed, drifters fall behind while she moves and only catch up when she stops to fight. The `~` icon shows only over enemies the player can actually see; there is no free radar.
 
 `[Hold Close]` and her self-suppression shrink the ring (see [heroine.md](heroine.md)).
 
@@ -74,7 +74,7 @@ Enemy states are `PATROL`, `SCENT_DRIFT` (`~`), `SUSPICIOUS` (`?`) and `ALERT` (
 
 - When a target enters an enemy's cone, the enemy freezes on `?` for one tick. Breaking line of sight within that tick drops the enemy back to a quiet check of a single cell. Staying in sight raises `!`, which alerts allies within 8 tiles.
 - Chasing enemies move at 1.25x, pause one tick to snarl after every 6 ticks of chasing, and head for the last tile where they saw the target. They leave red footstep ripples only while chasing, so blind corners stay tense.
-- **Tracking.** Enemies go to the last place they saw the heroine (who takes priority), the protagonist or the Inspector. The AI may read exact positions internally, as long as its visible behaviour only reacts to what it could see, smell or hear.
+- **Tracking.** Enemies go to the last place they saw the heroine (who takes priority), the protagonist or the Inspector. The AI may read exact positions internally, as long as its visible behaviour only reacts to what it could see, smell or hear. An enemy forgets a last-seen tile only once it can see that tile and the target is gone; if it is facing away, it turns toward the tile first.
 
 ## Noise
 

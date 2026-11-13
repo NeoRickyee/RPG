@@ -46,7 +46,7 @@ static func draw_scene(
 				items.append(wall)
 
 	for cam in grid.map.get_cameras():
-		var cam_item := DrawItem.new(g_pos.y + cam.light_origin_px.y * g_scale.y, DrawItem.Kind.WALL_CAMERA)
+		var cam_item := DrawItem.new(g_pos.y + grid.to_px(cam.light_origin).y * g_scale.y, DrawItem.Kind.WALL_CAMERA)
 		cam_item.camera = cam
 		items.append(cam_item)
 
@@ -72,9 +72,10 @@ static func draw_scene(
 	var h_world: Vector2 = g_pos + (grid.cell_to_world_center(sim.heroine.cell) + grid.heroine_subtile_offset) * g_scale
 	if is_pinned:
 		h_world += Vector2(-8.0, 2.0)
-	var heroine_item := DrawItem.new(h_world.y + 14.0, DrawItem.Kind.HEROINE)
-	heroine_item.pos = h_world
-	items.append(heroine_item)
+	if grid.is_heroine_visible_to_player():
+		var heroine_item := DrawItem.new(h_world.y + 14.0, DrawItem.Kind.HEROINE)
+		heroine_item.pos = h_world
+		items.append(heroine_item)
 
 	var p_world: Vector2 = g_pos + (grid.cell_to_world_center(sim.protagonist.cell) + grid.protagonist_subtile_offset) * g_scale
 	var protagonist_item := DrawItem.new(p_world.y + 14.0, DrawItem.Kind.PROTAGONIST)
@@ -107,7 +108,7 @@ static func draw_scene(
 static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> void:
 	var body: HeroineBody = sim.body
 	var heroine_sees_player: bool = sim.companion.can_heroine_see_protagonist(
-		sim.map, sim.protagonist.cell, sim.heroine.cell, sim.heroine.facing
+		sim.map, sim.protagonist.cell, sim.heroine.cell
 	)
 	var lines: Array[String] = [
 		"=== KLEI STEALTH SANDBOX (F1 TELEMETRY) ===",
@@ -156,11 +157,11 @@ static func _fight_summary(sim: CombatSim) -> String:
 	return "none" if parts.is_empty() else ", ".join(parts)
 
 
-## Wall camera: bracket on the wall face (`mount_edge_px`), housing and pulsing lens in front (`light_origin_px`).
+## Wall camera: bracket on the wall face (`mount_edge`), housing and pulsing lens in front (`light_origin`).
 static func _draw_wall_camera_mount(canvas: CanvasItem, grid: TacticalGrid, cam: SimGridMap.WallCamera, g_pos: Vector2, g_scale: Vector2) -> void:
 	var facing: Vector2 = Vector2(cam.facing)
-	var edge_world: Vector2 = g_pos + cam.mount_edge_px * g_scale
-	var lens_world: Vector2 = g_pos + cam.light_origin_px * g_scale
+	var edge_world: Vector2 = g_pos + grid.to_px(cam.mount_edge) * g_scale
+	var lens_world: Vector2 = g_pos + grid.to_px(cam.light_origin) * g_scale
 	var perp := Vector2(-facing.y, facing.x)
 	canvas.draw_line(edge_world - perp * 8.0, edge_world + perp * 8.0, Color("#2B3040"), 4.0)
 	canvas.draw_line(edge_world, lens_world, Color("#1A1E2B"), 5.0)
@@ -186,7 +187,7 @@ static func _draw_room_prop(
 	var is_tall: bool = prop.tile_type == SimGridMap.TileType.PILLAR
 	var is_lit: bool = false
 	for cell in prop.footprint:
-		if grid.player_lit_cells.has(cell) or grid.heroine_lit_cells.has(cell) or grid.map.is_cell_camera_lit(cell) or (grid.sim != null and grid.sim.is_burning(cell)):
+		if grid.is_cell_visible_to_player(cell):
 			is_lit = true
 			break
 	var alpha: float = 0.45 if faded else 1.0
@@ -226,11 +227,29 @@ static func _draw_enemy_pawn(canvas: CanvasItem, foot_center: Vector2, enemy: En
 	canvas.draw_circle(head_center, 11.0, body_col)
 	canvas.draw_line(head_center, head_center + enemy.facing * 18.0, Color.WHITE, 2.5)
 
-	var badge: String = enemy.get_status_badge()
+	var badge: String = status_badge(enemy.state)
 	if font != null and not badge.is_empty():
 		var badge_pos := head_center + Vector2(-10, -18)
 		canvas.draw_rect(Rect2(badge_pos + Vector2(-4, -14), Vector2(32, 18)), Color(0.06, 0.07, 0.11, 0.88), true)
 		canvas.draw_string(font, badge_pos, badge, HORIZONTAL_ALIGNMENT_CENTER, 26, 13, body_col.lightened(0.35))
+
+
+## Badge above an enemy pawn: `~`, `?` and `!` are symbols, the rest go through `tr()`; `""` for none.
+static func status_badge(state: Enemy.State) -> String:
+	match state:
+		Enemy.State.SCENT_DRIFT:
+			return "~"
+		Enemy.State.SUSPICIOUS:
+			return "?"
+		Enemy.State.ALERT:
+			return "!"
+		Enemy.State.PINNING_HEROINE, Enemy.State.PINNING_PROTAGONIST:
+			return TranslationServer.translate("UI_BADGE_PINNING")
+		Enemy.State.HARD_FIGHT:
+			return TranslationServer.translate("UI_BADGE_FIGHTING")
+		Enemy.State.INCAPACITATED:
+			return TranslationServer.translate("UI_BADGE_INCAPACITATED")
+	return ""
 
 
 ## Heroine pawn (`32x48px` standing / `32x32px` crouching, pinned or collapsed).
@@ -262,10 +281,6 @@ static func _draw_heroine_pawn(canvas: CanvasItem, grid: TacticalGrid, sim: Comb
 		var tag_pos := head_center + Vector2(-42, -22)
 		canvas.draw_rect(Rect2(tag_pos + Vector2(-4, -13), Vector2(96, 17)), Color(0.28, 0.02, 0.12, 0.92), true)
 		canvas.draw_string(font, tag_pos, pin_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#FF8FA3"))
-	elif sim.heroine.is_glancing_at_protagonist:
-		var glance_pos := head_center + Vector2(-34, -20)
-		canvas.draw_rect(Rect2(glance_pos + Vector2(-4, -12), Vector2(78, 16)), Color(0.08, 0.16, 0.24, 0.90), true)
-		canvas.draw_string(font, glance_pos, "[LOOKING - Q]", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#FF99C8"))
 	elif sim.heroine.stance == Heroine.Stance.HOLD_COVER:
 		var hold_pos := head_center + Vector2(-24, -20)
 		canvas.draw_rect(Rect2(hold_pos + Vector2(-4, -12), Vector2(54, 16)), Color(0.08, 0.12, 0.20, 0.88), true)

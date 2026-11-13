@@ -24,6 +24,8 @@ const HOLD_CLOSE_TWEEN_SEC: float = 0.18
 @export var start_molotovs: int = 1
 ## Game-placed room traps (cells); each pins the heroine once.
 @export var room_trap_cells: Array[Vector2i] = [Vector2i(6, 12)]
+## Test mode for tuning her AI: draw her vision cone and show her through the fog (toggle with `F2`).
+@export var heroine_debug_view: bool = false
 
 var _injected_game_state: GameStateBus = null
 var _injected_tick_manager: TickManagerBus = null
@@ -82,6 +84,7 @@ func _setup_sandbox() -> void:
 		grid.scale = Vector2(2.0, 2.0)
 		grid.position = Vector2(0.0, 84.0)
 		grid.z_index = -1
+		grid.show_heroine_debug = heroine_debug_view
 		add_child(grid)
 		if not _load_painted_room(gs.balance):
 			grid.build_default_sandbox_room(gs.balance.wall_camera_radius_tiles)
@@ -145,7 +148,7 @@ func _collect_room_props(parent: Node, out: Array[RoomProp]) -> void:
 
 
 # ==============================================================================
-# Input (`WASD`, `Space`, `Ctrl/C`, `Q`, `E`, `F`, `1`, `F1`)
+# Input (`WASD`, `Space`, `Ctrl/C`, `Q`, `E`, `F`, `1`, `2`, `F1`, `F2`)
 # ==============================================================================
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -159,6 +162,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("debug_telemetry"):
 		show_debug_telemetry = not show_debug_telemetry
 		queue_redraw()
+	elif event.is_action_pressed("debug_heroine_vision"):
+		heroine_debug_view = not heroine_debug_view
+		grid.show_heroine_debug = heroine_debug_view
 	elif event.is_action_pressed("time_play"):
 		if tm != null:
 			tm.toggle_play()

@@ -21,10 +21,9 @@ enum PassAxis {
 
 const DEFAULT_WIDTH: int = 21
 const DEFAULT_HEIGHT: int = 15
-## Logical tile size in pixels. Camera mounts are placed in this pixel space so the lit area matches the art.
-const TILE_SIZE: int = 32
-## Pixels the camera lens sits in front of the wall face.
-const CAMERA_LENS_OFFSET_PX: float = 6.0
+## How far the camera lens sits in front of the wall face, in tiles. All positions here are in tile units
+## (cell (x, y) spans x..x+1); views convert to pixels.
+const CAMERA_LENS_OFFSET_TILES: float = 0.1875
 
 
 ## A wall-mounted camera and the floor it lights.
@@ -34,13 +33,12 @@ class WallCamera:
 	var facing: Vector2i ## Direction from the wall into the room
 	var radius_tiles: float
 	var cone_angle_deg: float ## 360 = omnidirectional
-	var mount_edge_px: Vector2 ## Wall face position (map pixel space)
-	var light_origin_px: Vector2 ## Lens position (map pixel space)
+	var mount_edge: Vector2 ## Wall face position (tile units)
+	var light_origin: Vector2 ## Lens position (tile units); light is measured from here
 
 
 var width: int = DEFAULT_WIDTH
 var height: int = DEFAULT_HEIGHT
-var tile_size: int = TILE_SIZE
 
 var astar: AStarGrid2D = AStarGrid2D.new()
 ## Built-in `AStar2D` graph used when directional chair rows exist.
@@ -69,7 +67,6 @@ func initialize(p_width: int, p_height: int) -> void:
 	_astar_2d_dirty = true
 
 	astar.region = Rect2i(0, 0, width, height)
-	astar.cell_size = Vector2(tile_size, tile_size)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
 	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
@@ -160,8 +157,9 @@ func manhattan_distance(a: Vector2i, b: Vector2i) -> int:
 	return absi(a.x - b.x) + absi(a.y - b.y)
 
 
-func cell_to_world_center(cell: Vector2i) -> Vector2:
-	return Vector2(cell.x * tile_size + tile_size * 0.5, cell.y * tile_size + tile_size * 0.5)
+## Centre of `cell` in tile units.
+func cell_center(cell: Vector2i) -> Vector2:
+	return Vector2(cell) + Vector2(0.5, 0.5)
 
 
 func is_adjacent_to_cover(cell: Vector2i) -> bool:
@@ -450,18 +448,18 @@ func _resolve_wall_camera_mount(cell: Vector2i, facing: Vector2i) -> WallCamera:
 			if resolved_facing == Vector2i.ZERO:
 				resolved_facing = Vector2i.DOWN
 
-	var edge_px: Vector2 = cell_to_world_center(playable_cell)
-	var light_px: Vector2 = edge_px
+	var edge: Vector2 = cell_center(playable_cell)
+	var light: Vector2 = edge
 	if wall_cell != playable_cell:
-		edge_px = cell_to_world_center(wall_cell) + Vector2(resolved_facing) * (float(tile_size) * 0.5)
-		light_px = edge_px + Vector2(resolved_facing) * CAMERA_LENS_OFFSET_PX
+		edge = cell_center(wall_cell) + Vector2(resolved_facing) * 0.5
+		light = edge + Vector2(resolved_facing) * CAMERA_LENS_OFFSET_TILES
 
 	var cam := WallCamera.new()
 	cam.playable_cell = playable_cell
 	cam.wall_cell = wall_cell
 	cam.facing = resolved_facing
-	cam.mount_edge_px = edge_px
-	cam.light_origin_px = light_px
+	cam.mount_edge = edge
+	cam.light_origin = light
 	return cam
 
 
@@ -482,7 +480,7 @@ func _rebuild_camera_lit_cells() -> void:
 	camera_lit_cells.clear()
 	for cam in _cameras:
 		var cam_cell: Vector2i = cam.playable_cell
-		var light_px: Vector2 = cam.light_origin_px
+		var light: Vector2 = cam.light_origin
 		var cone_deg: float = cam.cone_angle_deg
 		var facing_vec: Vector2 = Vector2(cam.facing).normalized()
 		var cos_half_cone: float = cos(deg_to_rad(cone_deg * 0.5)) if cone_deg < 359.9 else -1.0
@@ -492,11 +490,11 @@ func _rebuild_camera_lit_cells() -> void:
 				var c := cam_cell + Vector2i(dx, dy)
 				if not is_in_bounds(c) or not is_walkable(c):
 					continue
-				var target_px: Vector2 = cell_to_world_center(c)
-				if light_px.distance_to(target_px) / float(tile_size) > cam.radius_tiles + 0.20:
+				var target: Vector2 = cell_center(c)
+				if light.distance_to(target) > cam.radius_tiles + 0.20:
 					continue
 				if cone_deg < 359.9 and c != cam_cell and facing_vec.length_squared() > 0.001:
-					if facing_vec.dot((target_px - light_px).normalized()) < cos_half_cone - 0.0001:
+					if facing_vec.dot((target - light).normalized()) < cos_half_cone - 0.0001:
 						continue
 				if has_line_of_sight(cam_cell, c, false, false):
 					camera_lit_cells[c] = true

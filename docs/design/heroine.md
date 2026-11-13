@@ -4,13 +4,13 @@ She is a capable partner, not an escort mission. The player gives her a stance, 
 
 ## Stances
 
-The player switches stance with `[Q]`, and only while she can see him: within 1.5 tiles, or inside her vision cone.
+The player switches stance with `[Q]`, and only while her vision cone could reach him from where she stands: he is within her vision range (6 tiles standing, 3.5 crouching) with clear line of sight, whichever way she faces.
 
 - **`PASSIVE_FOLLOW`** (default). She aims for a free cell next to the protagonist. When he steps away she steps into the cell he left, so she never falls behind. When they overlap they swap, so she never blocks a doorway. When she is separated (after a Dash, a pin, or a stance change), she pathfinds back at 80 energy per tile. A cyan path shows her intent: `1T` for one step, `2T>>` for two. She brakes before a second step that would enter an enemy cone. She never teleports. She fights only when an enemy reaches her (see [combat.md](combat.md)), and she Dashes only when the player presses `[F]`.
 - **`HOLD_COVER`.** She waits behind her current cover and ambushes unalerted enemies that come within 2 cells.
 - **`AUTONOMOUS_PURGE`.** She works on her own, navigating and clearing rooms, and Dashes illuminated targets by herself.
 
-When she is separated from him, her own vision cone is drawn. Every 3 ticks she glances toward him if he is in range and in line of sight.
+Her vision cone is never drawn and her sight is not shared with the player, but her AI uses it for every decision (fight or pin on contact, the escape dash, Dash targets). She hides in the fog like an enemy (see [stealth.md](stealth.md)). A test mode (`F2`, or `heroine_debug_view` on the sandbox) draws her cone and shows her through the fog for tuning her AI.
 
 ## Dash-Strike
 

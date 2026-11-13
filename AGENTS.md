@@ -23,7 +23,7 @@ Each rule is written in one place. Change it there, not in a summary.
 | [tech/content-gating.md](docs/tech/content-gating.md) | Full vs. storefront builds, `ContentGate` |
 | [tech/room-authoring.md](docs/tech/room-authoring.md), [tech/wall-authoring.md](docs/tech/wall-authoring.md) | Painting rooms, props, walls, wall cameras |
 | [DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) | Phases and what is in scope now |
-| [DESIGN_CHECKLIST.md](docs/DESIGN_CHECKLIST.md) | Decisions log, open questions, the code to-do list. Update it whenever a decision lands. |
+| [DESIGN_CHECKLIST.md](docs/DESIGN_CHECKLIST.md) | Open questions and the code to-do list. When an item lands, write the rule into its doc and delete the item. |
 
 All numbers are playtest placeholders. `data/BalanceConfig.gd` holds the defaults.
 

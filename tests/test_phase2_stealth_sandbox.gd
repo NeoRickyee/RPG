@@ -159,7 +159,7 @@ func test_companion_leash_doorway_swap_and_synchronized_crouch() -> void:
 	assert_eq(sim.heroine.cell, Vector2i(5, 7), "Heroine stays 1 tile behind protagonist while crouching without teleporting")
 
 
-func test_separated_follow_ai_periodic_glance_los_mode_switch_and_pin_lock() -> void:
+func test_separated_follow_ai_los_mode_switch_and_pin_lock() -> void:
 	sim.enemies.clear()
 	sim.protagonist.cell = Vector2i(3, 7)
 	sim.heroine.cell = Vector2i(2, 7)
@@ -170,26 +170,21 @@ func test_separated_follow_ai_periodic_glance_los_mode_switch_and_pin_lock() -> 
 	assert_true(mode_ok, "Mode switch succeeds when adjacent")
 	assert_eq(sim.heroine.stance, Heroine.Stance.HOLD_COVER, "Heroine is now in HOLD_COVER")
 
-	# 2. Protagonist walks behind a pillar / out of heroine's vision cone to (2, 4) (above her right-facing cone)
-	sim.protagonist.cell = Vector2i(2, 4)
-	sim.heroine.facing = Vector2.DOWN # Facing away from (2, 4)
-	sim.heroine.watch_facing = Vector2.DOWN
-	var blocked_switch: bool = sim.command_toggle_heroine_mode()
-	assert_false(blocked_switch, "Mode switch must be blocked when protagonist is outside heroine's vision cone")
+	# 2. A pillar between them blocks [Q], even 2 tiles apart: pillar (5, 5) sits between (4, 5) and (6, 5).
+	sim.heroine.cell = Vector2i(4, 5)
+	sim.protagonist.cell = Vector2i(6, 5)
+	assert_false(sim.command_toggle_heroine_mode(), "Mode switch is blocked without line of sight")
 	assert_eq(sim.heroine.stance, Heroine.Stance.HOLD_COVER, "Remains in HOLD_COVER")
 
-	# 3. Periodic Glance: Heroine at (2, 7) has unobstructed LoS to protagonist at (2, 4) (3 tiles North).
-	# On tick multiple of 3, she shifts her vision cone toward the protagonist!
-	sim.heroine.facing = sim.companion.evaluate_periodic_glance_facing(
-		map, sim.protagonist.cell, sim.heroine.cell, sim.heroine.facing, 3, sim.pins.is_heroine_pinned()
-	)
-	assert_true(sim.heroine.is_glancing_at_protagonist, "Heroine glances toward protagonist in LoS on glance tick")
-	assert_true(
-		sim.companion.can_heroine_see_protagonist(map, sim.protagonist.cell, sim.heroine.cell, sim.heroine.facing),
-		"Protagonist is now inside heroine's shifted vision cone"
-	)
+	# 3. Clear line of sight but beyond her vision range also blocks [Q].
+	sim.heroine.cell = Vector2i(2, 2)
+	sim.protagonist.cell = Vector2i(2, 12)
+	assert_false(sim.command_toggle_heroine_mode(), "Mode switch is blocked beyond her vision range")
 
-	# 4. Now player can switch mode back to PASSIVE_FOLLOW while she is glancing at him:
+	# 4. Within range with clear line of sight [Q] works whichever way she faces.
+	sim.heroine.cell = Vector2i(2, 7)
+	sim.protagonist.cell = Vector2i(2, 4)
+	sim.heroine.facing = Vector2.DOWN # Facing away from him
 	var mode_back: bool = sim.command_toggle_heroine_mode()
 	assert_true(mode_back, "Mode switch succeeds while protagonist is in heroine's sight")
 	assert_eq(sim.heroine.stance, Heroine.Stance.PASSIVE_FOLLOW, "Switched back to PASSIVE_FOLLOW")
@@ -452,12 +447,24 @@ func test_fog_of_war_enemy_visibility_heroine_intent_preview_and_2nd_step_cone_b
 
 	assert_false(
 		grid.is_enemy_visible_to_player(fog_enemy),
-		"Enemy in unlit Fog of War (outside player/heroine sight and camera light) must NOT be displayed"
+		"Enemy in unlit Fog of War (outside player sight and camera light) must NOT be displayed"
 	)
 	assert_true(
 		grid.is_enemy_visible_to_player(cam_enemy),
 		"Enemy inside Wall Camera light IS displayed"
 	)
+
+	# She hides in the fog by the enemy rule: shown inside his cone, hidden right behind him, shown in debug mode.
+	assert_true(grid.is_heroine_visible_to_player(), "Heroine in front of him (inside his cone) is shown")
+	sim.heroine.cell = Vector2i(3, 7)
+	grid.refresh_overlays()
+	assert_false(grid.is_heroine_visible_to_player(), "Heroine behind him in unlit fog is hidden")
+	assert_false(grid.is_enemy_visible_to_player(fog_enemy), "Her cone never reveals enemies to the player")
+	grid.show_heroine_debug = true
+	assert_true(grid.is_heroine_visible_to_player(), "Debug mode shows her through the fog")
+	grid.show_heroine_debug = false
+	sim.heroine.cell = Vector2i(1, 7)
+	grid.refresh_overlays()
 
 	# 2. Verify Heroine Next-Turn Step Preview (`grid.heroine_intent_cells`) distinguishes 1-tile vs. 2-tile turns:
 	sim.enemies.clear()
@@ -689,8 +696,8 @@ func test_wall_camera_mount_and_dither_fade_back_side_and_camera_without_front_t
 	assert_eq(mount.wall_cell, Vector2i(10, 0), "Camera mounts onto the wall cell (10,0)")
 	assert_eq(mount.playable_cell, Vector2i(10, 1), "Camera projects into playable cell (10,1)")
 	assert_eq(mount.facing, Vector2i.DOWN, "Camera on North wall faces DOWN into room")
-	var edge_px: Vector2 = mount.mount_edge_px
-	var light_px: Vector2 = mount.light_origin_px
+	var edge_px: Vector2 = g.to_px(mount.mount_edge)
+	var light_px: Vector2 = g.to_px(mount.light_origin)
 	_assert_approx(edge_px.y, 32.0, "Wall border edge is at y=32px")
 	_assert_approx(light_px.y, 38.0, "Camera light origin sits 6px outside the wall inside playable cell (10,1)")
 	assert_true(g.map.is_cell_camera_lit(Vector2i(10, 1)), "Playable cell in front of camera is illuminated")
