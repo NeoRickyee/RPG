@@ -21,20 +21,14 @@ class StepResult:
 const NO_CELL := Vector2i(-1, -1)
 
 var heroine: Heroine
-var gs: GameStateBus
+var body: HeroineBody
 var balance: BalanceConfig
 
 
-func _init(p_heroine: Heroine, p_gs: GameStateBus, p_balance: BalanceConfig) -> void:
+func _init(p_heroine: Heroine, p_body: HeroineBody, p_balance: BalanceConfig) -> void:
 	heroine = p_heroine
-	gs = p_gs
+	body = p_body
 	balance = p_balance
-
-
-## `[Ctrl / C]`: toggles crouch for both characters. Crouching keeps the standing aura radius.
-func toggle_synchronized_crouch() -> bool:
-	gs.set_crouching(not gs.is_crouching)
-	return gs.is_crouching
 
 
 ## Heroine energy cost per step: `heroine_move_energy_cost` while following, `heroine_solo_energy_cost`
@@ -42,14 +36,14 @@ func toggle_synchronized_crouch() -> bool:
 func get_heroine_move_energy_cost() -> int:
 	var base: int = (
 		balance.heroine_move_energy_cost
-		if gs.heroine_stance == GameStateBus.HeroineStance.PASSIVE_FOLLOW
+		if heroine.stance == Heroine.Stance.PASSIVE_FOLLOW
 		else balance.heroine_solo_energy_cost
 	)
-	return int(roundf(float(base) * gs.get_heroine_move_cost_multiplier()))
+	return int(roundf(float(base) * body.get_heroine_move_cost_multiplier()))
 
 
 func get_heroine_vision_range() -> float:
-	return balance.player_vision_crouching_tiles if gs.is_crouching else balance.player_vision_standing_tiles
+	return balance.player_vision_crouching_tiles if heroine.is_crouching else balance.player_vision_standing_tiles
 
 
 ## She sees him when adjacent (`<= 1.5` tiles) or when he is inside her cone with clear line of sight.
@@ -67,8 +61,8 @@ func can_heroine_see_protagonist(
 		protagonist_cell,
 		get_heroine_vision_range(),
 		balance.vision_cone_angle_deg,
-		gs.is_crouching,
-		gs.is_crouching
+		heroine.is_crouching,
+		heroine.is_crouching
 	)
 
 
@@ -80,20 +74,20 @@ func try_toggle_heroine_mode(
 	heroine_facing: Vector2,
 	is_heroine_pinned: bool
 ) -> bool:
-	if is_heroine_pinned or gs.recovery_cooldown > 0:
+	if is_heroine_pinned or body.recovery_cooldown > 0:
 		heroine.last_mode_feedback = "BLOCKED (HEROINE PINNED/DEPLETED)"
 		return false
 	if not can_heroine_see_protagonist(map, protagonist_cell, heroine_cell, heroine_facing):
 		heroine.last_mode_feedback = "BLOCKED (OUT OF HEROINE SIGHT)"
 		return false
 
-	if gs.heroine_stance == GameStateBus.HeroineStance.PASSIVE_FOLLOW:
-		gs.heroine_stance = GameStateBus.HeroineStance.HOLD_COVER
+	if heroine.stance == Heroine.Stance.PASSIVE_FOLLOW:
+		heroine.stance = Heroine.Stance.HOLD_COVER
 		heroine.watch_facing = heroine_facing.normalized() if heroine_facing.length_squared() > 0.01 else Vector2.RIGHT
 		heroine.is_glancing_at_protagonist = false
 		heroine.last_mode_feedback = "HOLD_COVER (SEPARATE)"
 	else:
-		gs.heroine_stance = GameStateBus.HeroineStance.PASSIVE_FOLLOW
+		heroine.stance = Heroine.Stance.PASSIVE_FOLLOW
 		heroine.is_glancing_at_protagonist = false
 		heroine.last_mode_feedback = "PASSIVE_FOLLOW (REGROUPING)"
 	return true
@@ -109,12 +103,12 @@ func evaluate_periodic_glance_facing(
 	tick_index: int,
 	is_heroine_pinned: bool
 ) -> Vector2:
-	if is_heroine_pinned or gs.recovery_cooldown > 0:
+	if is_heroine_pinned or body.recovery_cooldown > 0:
 		heroine.is_glancing_at_protagonist = false
 		return current_heroine_facing
 
 	var is_separate: bool = (
-		gs.heroine_stance != GameStateBus.HeroineStance.PASSIVE_FOLLOW
+		heroine.stance != Heroine.Stance.PASSIVE_FOLLOW
 		or map.grid_distance(protagonist_cell, heroine_cell) > 1.5
 	)
 	if not is_separate:
@@ -125,14 +119,14 @@ func evaluate_periodic_glance_facing(
 	var interval: int = balance.heroine_glance_interval_ticks
 	if interval > 0 and tick_index > 0 and (tick_index % interval == 0):
 		var dist: float = map.grid_distance(heroine_cell, protagonist_cell)
-		if dist <= get_heroine_vision_range() + 0.01 and map.has_line_of_sight(heroine_cell, protagonist_cell, gs.is_crouching, gs.is_crouching):
+		if dist <= get_heroine_vision_range() + 0.01 and map.has_line_of_sight(heroine_cell, protagonist_cell, heroine.is_crouching, heroine.is_crouching):
 			var dir_to_player := Vector2(protagonist_cell - heroine_cell)
 			if dir_to_player.length_squared() > 0.01:
 				heroine.is_glancing_at_protagonist = true
 				return dir_to_player.normalized()
 
 	heroine.is_glancing_at_protagonist = false
-	if gs.heroine_stance == GameStateBus.HeroineStance.HOLD_COVER:
+	if heroine.stance == Heroine.Stance.HOLD_COVER:
 		return heroine.watch_facing
 	return current_heroine_facing
 
@@ -146,8 +140,8 @@ func can_hold_close(map: SimGridMap, protagonist_cell: Vector2i, heroine_cell: V
 
 ## Turns `[Hold Close]` on or off. Returns whether it is active afterwards.
 func set_hold_close(enabled: bool, map: SimGridMap, protagonist_cell: Vector2i, heroine_cell: Vector2i) -> bool:
-	gs.set_holding_close(enabled and can_hold_close(map, protagonist_cell, heroine_cell))
-	return gs.is_holding_close
+	body.set_holding_close(enabled and can_hold_close(map, protagonist_cell, heroine_cell))
+	return body.is_holding_close
 
 
 ## Resolves a protagonist step:
@@ -167,10 +161,10 @@ func resolve_protagonist_step(
 	if not map.can_move_between(protagonist_cell, target_cell) or blocked_enemy_cells.has(target_cell):
 		return result
 
-	if gs.is_holding_close:
-		gs.is_holding_close = false
+	if body.is_holding_close:
+		body.set_holding_close(false)
 
-	var heroine_can_move: bool = (not is_heroine_anchored) and gs.recovery_cooldown <= 0
+	var heroine_can_move: bool = (not is_heroine_anchored) and body.recovery_cooldown <= 0
 
 	if target_cell == heroine_cell:
 		if not heroine_can_move or not map.can_move_between(heroine_cell, protagonist_cell):
@@ -184,14 +178,14 @@ func resolve_protagonist_step(
 
 	var new_heroine_cell: Vector2i = heroine_cell
 	var stepped_with_player: bool = false
-	if heroine_can_move and gs.heroine_stance == GameStateBus.HeroineStance.PASSIVE_FOLLOW:
+	if heroine_can_move and heroine.stance == Heroine.Stance.PASSIVE_FOLLOW:
 		var old_manhattan: int = map.manhattan_distance(protagonist_cell, heroine_cell)
 		var new_dist: float = map.grid_distance(target_cell, heroine_cell)
 		if old_manhattan == 1 and new_dist > 1.05 and map.can_move_between(heroine_cell, protagonist_cell):
 			new_heroine_cell = protagonist_cell
 			stepped_with_player = true
 
-	gs.set_heroine_position_telemetry(
+	body.set_heroine_position_telemetry(
 		maxf(1.0, map.grid_distance(target_cell, new_heroine_cell)),
 		map.is_cell_camera_lit(new_heroine_cell)
 	)
@@ -248,7 +242,7 @@ func step_heroine_follow_ai(
 ) -> Vector2i:
 	if is_heroine_pinned:
 		return heroine_cell
-	if gs.recovery_cooldown > 0 or gs.heroine_stance != GameStateBus.HeroineStance.PASSIVE_FOLLOW:
+	if body.recovery_cooldown > 0 or heroine.stance != Heroine.Stance.PASSIVE_FOLLOW:
 		return heroine_cell
 	if map.manhattan_distance(heroine_cell, protagonist_cell) <= balance.companion_leash_tiles:
 		return heroine_cell
@@ -283,7 +277,7 @@ func step_heroine_follow_ai(
 	if step_index_in_tick >= 1 and danger_vision_cells.has(next_cell):
 		return heroine_cell
 	if update_game_state:
-		gs.set_heroine_position_telemetry(
+		body.set_heroine_position_telemetry(
 			maxf(1.0, map.grid_distance(protagonist_cell, next_cell)),
 			map.is_cell_camera_lit(next_cell)
 		)
@@ -304,7 +298,7 @@ func get_heroine_next_turn_preview_cells(
 	var preview: Array[Vector2i] = []
 	if is_heroine_pinned or actions_next_tick <= 0:
 		return preview
-	if gs.recovery_cooldown > 0 or gs.heroine_stance != GameStateBus.HeroineStance.PASSIVE_FOLLOW:
+	if body.recovery_cooldown > 0 or heroine.stance != Heroine.Stance.PASSIVE_FOLLOW:
 		return preview
 	if map.manhattan_distance(heroine_cell, protagonist_cell) <= balance.companion_leash_tiles:
 		return preview
@@ -362,12 +356,11 @@ func can_execute_dash_strike(
 
 ## Dash is ready: no cooldown, standing, and enough usable mana.
 func can_dash_now() -> bool:
-	return gs.heroine_dash_cd <= 0 and gs.recovery_cooldown <= 0 and gs.mana_current >= balance.heroine_dash_mana_cost
+	return body.heroine_dash_cd <= 0 and body.recovery_cooldown <= 0 and body.mana_current >= balance.heroine_dash_mana_cost
 
 
 ## Pays for a Dash (mana and cooldown). Moving her and hitting a target is done by `CombatSim`.
 func pay_for_dash(lands_in_light: bool) -> void:
-	gs.spend_mana(balance.heroine_dash_mana_cost)
-	gs.heroine_dash_cd = balance.heroine_dash_cooldown_ticks
-	gs.is_in_camera_light = lands_in_light
-	gs.refresh_telemetry()
+	body.spend_mana(balance.heroine_dash_mana_cost)
+	body.start_dash_cooldown()
+	body.set_in_camera_light(lands_in_light)

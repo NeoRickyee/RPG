@@ -6,9 +6,9 @@ extends RefCounted
 ## The rules are in `docs/design/combat.md`, `mana.md`, `heroine.md` and `stealth.md`.
 ##
 ## One combat tick (`advance_tick`) always runs in this order:
-##   1. Heroine body: `GameState.process_combat_tick()` (cooldowns, collapse and stand-up, pin / hold / suppress
+##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, pin / hold / suppress
 ##      instability). A Peak resolves the pin at once (`_on_peak_triggered`).
-##   2. Pin clock: count the pinned tick; she self-unpins if `GameState.can_heroine_self_unpin` allows it,
+##   2. Pin clock: count the pinned tick; she self-unpins if `HeroineBody.can_heroine_self_unpin` allows it,
 ##      and may escape-dash on the same tick.
 ##   3. Actions: every unit gets `base_tick_energy_threshold` energy and acts while it can pay its current
 ##      cost. Heroine first, then enemies in list order. Enemies standing in fire run out of it; other enemy
@@ -70,7 +70,8 @@ const NO_CELL := Vector2i(-1, -1)
 const CARDINALS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
 var map: SimGridMap
-var gs: GameStateBus
+## The heroine's mana, Peak and crystal state (`GameState.heroine` in the game, a fresh one in tests).
+var body: HeroineBody
 var balance: BalanceConfig
 var pins: PinSystem
 var companion: CompanionController
@@ -92,28 +93,28 @@ var blackboard := SquadBlackboard.new()
 var _tick_mode: TickMode = TickMode.STEP_DRIVEN
 
 
-func _init(p_map: SimGridMap, p_gs: GameStateBus, p_balance: BalanceConfig) -> void:
+func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig) -> void:
 	map = p_map
-	gs = p_gs
+	body = p_body
 	balance = p_balance
 	protagonist = Protagonist.new()
 	heroine = Heroine.new()
-	companion = CompanionController.new(heroine, gs, balance)
+	companion = CompanionController.new(heroine, body, balance)
 	pins = PinSystem.new()
 	pins.changed.connect(_on_pins_changed)
-	gs.bind_pin_system(pins)
-	gs.peak_triggered.connect(_on_peak_triggered)
-	gs.combat_friendly_fire_game_over.connect(_on_friendly_fire_game_over)
+	body.bind_pin_system(pins)
+	body.peak_triggered.connect(_on_peak_triggered)
+	body.combat_friendly_fire_game_over.connect(_on_friendly_fire_game_over)
 
 
-## Disconnects from `GameState`. Call before dropping a sim whose `GameState` lives on.
+## Disconnects from the `HeroineBody`. Call before dropping a sim whose body lives on (`GameState.heroine`).
 func release() -> void:
-	if gs.peak_triggered.is_connected(_on_peak_triggered):
-		gs.peak_triggered.disconnect(_on_peak_triggered)
-	if gs.combat_friendly_fire_game_over.is_connected(_on_friendly_fire_game_over):
-		gs.combat_friendly_fire_game_over.disconnect(_on_friendly_fire_game_over)
-	if gs.get_pin_system() == pins:
-		gs.bind_pin_system(null)
+	if body.peak_triggered.is_connected(_on_peak_triggered):
+		body.peak_triggered.disconnect(_on_peak_triggered)
+	if body.combat_friendly_fire_game_over.is_connected(_on_friendly_fire_game_over):
+		body.combat_friendly_fire_game_over.disconnect(_on_friendly_fire_game_over)
+	if body.get_pin_system() == pins:
+		body.bind_pin_system(null)
 
 
 func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing: Vector2) -> void:
@@ -177,7 +178,7 @@ func is_protagonist_spotted() -> bool:
 
 
 func _on_pins_changed() -> void:
-	gs.refresh_telemetry()
+	body.refresh_telemetry()
 	_update_tick_mode()
 
 
@@ -207,7 +208,7 @@ func advance_tick() -> void:
 	heroine.steps_this_tick = 0
 
 	# 1. Heroine body (may Peak and resolve the pin).
-	gs.process_combat_tick()
+	body.process_combat_tick()
 
 	# 2. Pin clock.
 	_tick_heroine_pin()
@@ -240,7 +241,7 @@ func _tick_heroine_pin() -> void:
 	if not pins.is_heroine_pinned():
 		return
 	var pinned_ticks: int = pins.count_pinned_tick()
-	if gs.can_heroine_self_unpin(pinned_ticks) and gs.perform_self_unpin():
+	if body.can_heroine_self_unpin(pinned_ticks) and body.perform_self_unpin():
 		_resolve_heroine_pin(PinSystem.Resolution.SELF_UNPIN)
 		_try_escape_dash()
 	# A spend that triggers Peak has already resolved the pin through `_on_peak_triggered`.
@@ -280,7 +281,7 @@ func _heroine_action() -> void:
 			_step_heroine_toward(protagonist.cell)
 		return
 
-	if gs.heroine_stance != GameStateBus.HeroineStance.PASSIVE_FOLLOW or map.manhattan_distance(protagonist.cell, heroine.cell) <= balance.companion_leash_tiles:
+	if heroine.stance != Heroine.Stance.PASSIVE_FOLLOW or map.manhattan_distance(protagonist.cell, heroine.cell) <= balance.companion_leash_tiles:
 		heroine.energy.clear() # Not regrouping: the 1,1,1,2 cadence starts cleanly when she separates
 		return
 
@@ -300,7 +301,7 @@ func _heroine_action() -> void:
 
 ## Free and standing (not pinned, not collapsed).
 func _heroine_can_act() -> bool:
-	return not pins.is_heroine_pinned() and not gs.is_heroine_collapsed()
+	return not pins.is_heroine_pinned() and not body.is_heroine_collapsed()
 
 
 func _move_heroine(next_cell: Vector2i) -> void:
@@ -334,7 +335,7 @@ func _engage_protagonist_holder() -> void:
 
 func _revive_protagonist() -> void:
 	heroine.face_and_watch(protagonist.cell)
-	gs.spend_mana(balance.protagonist_revive_mana_cost)
+	body.spend_mana(balance.protagonist_revive_mana_cost)
 	protagonist.is_downed = false
 	protagonist_revived.emit()
 
@@ -351,7 +352,7 @@ func _enemy_action(enemy: PatrolEnemy) -> void:
 		_flee_fire(enemy)
 		return
 	blackboard.clear_post(enemy.enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
-	var goal: Vector2i = enemy.decide_goal(pins.is_heroine_pinned(), gs.aura_scent_radius <= 0.01)
+	var goal: Vector2i = enemy.decide_goal(pins.is_heroine_pinned(), body.aura_scent_radius <= 0.01)
 	if goal == NO_CELL:
 		return
 	var target: Enemy.ChaseTarget = enemy.select_chase_target(pins.is_heroine_pinned()) if enemy.state == Enemy.State.ALERT else Enemy.ChaseTarget.NONE
@@ -419,7 +420,7 @@ func _burn_fires() -> void:
 		if enemy.is_active() and burning.has(enemy.cell):
 			enemy.take_damage(balance.molotov_fire_damage_per_tick)
 	if burning.has(heroine.cell):
-		gs.apply_fire_to_heroine(balance.molotov_heroine_burn_mana_per_tick)
+		body.apply_fire_to_heroine(balance.molotov_heroine_burn_mana_per_tick)
 	for i in range(fires.size() - 1, -1, -1):
 		fires[i].ttl_ticks -= 1
 		if fires[i].ttl_ticks <= 0:
@@ -438,7 +439,7 @@ func _emit_scent_pulse() -> void:
 	if interval <= 0 or tick_count % interval != 0:
 		return
 	for enemy in enemies:
-		if enemy.receive_mana_scent_pulse(map, heroine.cell, gs.aura_scent_radius):
+		if enemy.receive_mana_scent_pulse(map, heroine.cell, body.aura_scent_radius):
 			fog_pings.append(FogPing.new(enemy.cell, FogPing.Kind.SCENT, SCENT_PING_TTL_TICKS))
 
 
@@ -448,7 +449,7 @@ func _evaluate_enemy_vision() -> void:
 			_check_release_protagonist_for_heroine(enemy)
 			continue
 		var seen: PatrolEnemy.VisionResult = enemy.evaluate_vision(
-			map, protagonist.cell, heroine.cell, gs.is_crouching, balance.enemy_vision_tiles, balance.vision_cone_angle_deg
+			map, protagonist.cell, heroine.cell, heroine.is_crouching, balance.enemy_vision_tiles, balance.vision_cone_angle_deg
 		)
 		if seen.transitioned_to_alert:
 			_broadcast_alert(enemy, seen.target_cell, seen.target_is_heroine)
@@ -456,9 +457,9 @@ func _evaluate_enemy_vision() -> void:
 
 ## Target priority rule 4: an enemy holding him lets go as soon as it sees her at `TIER_0_DEPLETED`.
 func _check_release_protagonist_for_heroine(enemy: Enemy) -> void:
-	if pins.is_heroine_pinned() or gs.outfit_integrity_tier != GameStateBus.OutfitIntegrityTier.TIER_0_DEPLETED:
+	if pins.is_heroine_pinned() or body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
 		return
-	if not map.is_cell_in_vision_cone(enemy.cell, enemy.facing, heroine.cell, balance.enemy_vision_tiles, balance.vision_cone_angle_deg, false, gs.is_crouching):
+	if not map.is_cell_in_vision_cone(enemy.cell, enemy.facing, heroine.cell, balance.enemy_vision_tiles, balance.vision_cone_angle_deg, false, heroine.is_crouching):
 		return
 	_release_protagonist()
 	enemy.alert_on(heroine.cell, true)
@@ -483,7 +484,7 @@ func _check_contact(enemy: Enemy) -> void:
 	if not enemy.is_active() or enemy.state != Enemy.State.ALERT or is_burning(enemy.cell):
 		return
 	if not pins.is_heroine_pinned() and map.manhattan_distance(enemy.cell, heroine.cell) <= 1:
-		if gs.is_heroine_collapsed() or not heroine_sees(enemy.cell):
+		if body.is_heroine_collapsed() or not heroine_sees(enemy.cell):
 			_pin_heroine(enemy)
 		else:
 			_start_fight(enemy)
@@ -500,7 +501,7 @@ func _check_contact(enemy: Enemy) -> void:
 ## True when `cell` is inside her vision cone (with line of sight).
 func heroine_sees(cell: Vector2i) -> bool:
 	return map.is_cell_in_vision_cone(
-		heroine.cell, heroine.facing, cell, companion.get_heroine_vision_range(), balance.vision_cone_angle_deg, gs.is_crouching, false
+		heroine.cell, heroine.facing, cell, companion.get_heroine_vision_range(), balance.vision_cone_angle_deg, heroine.is_crouching, false
 	)
 
 
@@ -508,7 +509,7 @@ func _pin_heroine(enemy: Enemy) -> void:
 	_disengage_fighters()
 	enemy.state = Enemy.State.PINNING_HEROINE
 	enemy.face_toward_cell(heroine.cell)
-	gs.set_holding_close(false)
+	body.set_holding_close(false)
 	pins.start_heroine_pin(enemy)
 	heroine_pin_started.emit(enemy, &"")
 
@@ -560,17 +561,17 @@ func _resolve_fights() -> void:
 		return
 	var target: Enemy = fighters[0]
 	heroine.face_and_watch(target.cell)
-	var damage: float = balance.heroine_attack_damage * gs.get_heroine_damage_multiplier()
+	var damage: float = balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
 	if target.is_alerted():
 		damage *= balance.alerted_damage_multiplier
-	gs.spend_mana(balance.heroine_attack_mana_cost)
+	body.spend_mana(balance.heroine_attack_mana_cost)
 	target.take_damage(damage)
 
 	for enemy in get_fighting_enemies():
-		if gs.is_heroine_collapsed():
+		if body.is_heroine_collapsed():
 			break
-		gs.spend_mana(enemy.attack_mana_cost)
-	if gs.is_heroine_collapsed():
+		body.spend_mana(enemy.attack_mana_cost)
+	if body.is_heroine_collapsed():
 		_disengage_fighters()
 
 
@@ -600,9 +601,9 @@ func _resolve_heroine_pin(resolution: PinSystem.Resolution) -> void:
 
 ## Re-checks self-unpin right away (after a crystal restored her mana). Returns true if she was eligible.
 func try_self_unpin_now() -> bool:
-	if not pins.is_heroine_pinned() or not gs.can_heroine_self_unpin(pins.heroine_pin_ticks):
+	if not pins.is_heroine_pinned() or not body.can_heroine_self_unpin(pins.heroine_pin_ticks):
 		return false
-	if gs.perform_self_unpin():
+	if body.perform_self_unpin():
 		_resolve_heroine_pin(PinSystem.Resolution.SELF_UNPIN)
 		_try_escape_dash()
 	return true
@@ -692,7 +693,7 @@ func _on_heroine_entered_cell() -> void:
 		if trap.armed and trap.cell == heroine.cell:
 			trap.armed = false
 			_disengage_fighters()
-			gs.set_holding_close(false)
+			body.set_holding_close(false)
 			pins.start_heroine_pin(null, trap.trap_id)
 			trap_triggered.emit(trap)
 			heroine_pin_started.emit(null, trap.trap_id)
@@ -717,7 +718,7 @@ func command_move(move_delta: Vector2i) -> bool:
 		return false
 	var prev_heroine: Vector2i = heroine.cell
 	var step: CompanionController.StepResult = companion.resolve_protagonist_step(
-		map, protagonist.cell, heroine.cell, move_delta, _blocked_for_protagonist(), is_heroine_anchored() or gs.is_heroine_collapsed()
+		map, protagonist.cell, heroine.cell, move_delta, _blocked_for_protagonist(), is_heroine_anchored() or body.is_heroine_collapsed()
 	)
 	if not step.moved:
 		return false
@@ -728,11 +729,11 @@ func command_move(move_delta: Vector2i) -> bool:
 		_move_heroine(step.heroine_cell)
 
 	if map.get_tile_type(protagonist.cell) == SimGridMap.TileType.CONTAMINATED_WATER:
-		gs.contaminate_crystal()
+		body.contaminate_crystal()
 
 	# A crouched step costs `protagonist_crouch_energy_cost`, i.e. that many ticks' worth of energy.
 	var ticks_for_step: int = 1
-	if gs.is_crouching:
+	if protagonist.is_crouching:
 		ticks_for_step = maxi(
 			1,
 			int(roundf(float(balance.protagonist_crouch_energy_cost) / float(maxi(1, balance.base_tick_energy_threshold))))
@@ -756,8 +757,12 @@ func command_wait() -> void:
 	spend_player_ticks(1)
 
 
+## `[Ctrl / C]`: both crouch or both stand. Crouching keeps the standing aura radius.
 func command_toggle_crouch() -> bool:
-	return companion.toggle_synchronized_crouch()
+	var crouch: bool = not protagonist.is_crouching
+	protagonist.is_crouching = crouch
+	heroine.is_crouching = crouch
+	return crouch
 
 
 func command_toggle_heroine_mode() -> bool:
@@ -813,17 +818,17 @@ func _landing_next_to(target_cell: Vector2i) -> Vector2i:
 ## (within `crystal_throw_range_tiles` with clear line of sight). Works while he is held. The charge flows
 ## into her mana; if that lifts her back to TIER_3 she breaks a pin herself. Costs one tick.
 func command_use_crystal() -> bool:
-	if is_game_over or protagonist.is_downed or (gs.crystal_charge <= 0.0 and not gs.crystal_is_contaminated):
+	if is_game_over or protagonist.is_downed or (body.crystal_charge <= 0.0 and not body.crystal_is_contaminated):
 		return false
 	var dist: float = map.grid_distance(protagonist.cell, heroine.cell)
 	var in_hand_off_range: bool = dist <= balance.crystal_contact_max_distance_tiles + 0.01
 	var in_throw_range: bool = (
 		dist <= balance.crystal_throw_range_tiles + 0.01
-		and map.has_line_of_sight(protagonist.cell, heroine.cell, gs.is_crouching, gs.is_crouching)
+		and map.has_line_of_sight(protagonist.cell, heroine.cell, protagonist.is_crouching, heroine.is_crouching)
 	)
 	if not in_hand_off_range and not in_throw_range:
 		return false
-	if not gs.try_absorb_crystal(0.0):
+	if not body.try_absorb_crystal(0.0):
 		return false
 	try_self_unpin_now()
 	spend_player_ticks(1)
@@ -849,7 +854,7 @@ func command_throw_molotov(target_cell: Vector2i) -> bool:
 	molotov_count -= 1
 	fires.append(zone)
 	if is_burning(heroine.cell):
-		gs.apply_molotov_to_heroine()
+		body.apply_molotov_to_heroine()
 	_release_pinners_in_fire()
 	if not is_game_over:
 		spend_player_ticks(1)

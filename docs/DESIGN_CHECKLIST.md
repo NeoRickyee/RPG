@@ -81,6 +81,7 @@ In priority order. Answer each before the matching code is written.
 - [x] `[Hold Close]` Peak uses `peak_recovery_cooldown_ticks`; remove `peak_bloom_freeze_ticks`.
 - [x] `EventDirector` + `GameEvent` resource, and one test event (a room trap).
 - [x] Follow leash: target a free adjacent cell (`companion_leash_tiles` is now 1), pathfind, never teleport.
+- [x] Split `GameState`: the heroine's mana, Peak and crystal move to `HeroineBody` (`scripts/sim/`); stance moves to `Heroine`, crouch to `Unit`. `GameState` keeps the calendar, progression and versioned saves. `mana_max` and `spell_strain_factor` are no longer saved (they come from `BalanceConfig`).
 
 **Next:** a cutaway UI for `EventDirector.event_started` (it auto-finishes today); on-screen Play and Fast buttons (keys `P` and `O` for now); Molotov targeting (key `2` throws on whoever holds one of them).
 

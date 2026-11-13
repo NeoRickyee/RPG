@@ -1,6 +1,6 @@
 # Mana, Instability and Peak
 
-Implemented in `autoload/GameState.gd`. Defaults live in `data/BalanceConfig.gd`.
+Implemented in `scripts/sim/HeroineBody.gd`. Defaults live in `data/BalanceConfig.gd`.
 
 ## The three numbers
 

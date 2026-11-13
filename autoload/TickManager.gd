@@ -130,5 +130,5 @@ func _on_pin_resolved(resolution: PinSystem.Resolution) -> void:
 
 ## In `OBSERVATION_LOOP`, "paused" (auto-play off) loops the current grab animation.
 func _emit_observation_state() -> void:
-	var grab: int = int(sim.gs.get_grab_state()) if sim != null else 0
+	var grab: int = int(sim.body.get_grab_state()) if sim != null else 0
 	observation_state_changed.emit(grab, auto_play == AutoPlay.OFF and not space_held)

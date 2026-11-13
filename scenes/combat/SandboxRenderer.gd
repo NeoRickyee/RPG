@@ -31,7 +31,6 @@ static func draw_scene(
 	show_telemetry: bool
 ) -> void:
 	var font: Font = ThemeDB.fallback_font
-	var gs: GameStateBus = sim.gs
 	var is_pinned: bool = sim.pins.is_heroine_pinned()
 	var g_scale: Vector2 = grid.scale
 	var g_pos: Vector2 = grid.position
@@ -106,32 +105,32 @@ static func draw_scene(
 
 
 static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> void:
-	var gs: GameStateBus = sim.gs
+	var body: HeroineBody = sim.body
 	var heroine_sees_player: bool = sim.companion.can_heroine_see_protagonist(
 		sim.map, sim.protagonist.cell, sim.heroine.cell, sim.heroine.facing
 	)
 	var lines: Array[String] = [
 		"=== KLEI STEALTH SANDBOX (F1 TELEMETRY) ===",
 		"Tick: %d | Mode: %s" % [sim.tick_count, CombatSim.TickMode.keys()[sim.get_tick_mode()]],
-		"Mana Total: %.1f / %.1f | Usable (Current): %.1f" % [gs.mana_total, gs.mana_max, gs.mana_current],
+		"Mana Total: %.1f / %.1f | Usable (Current): %.1f" % [body.mana_total, body.mana_max, body.mana_current],
 		"Instability: %.1f%% | Outfit Tier: %s" % [
-			gs.instability_gauge,
-			GameStateBus.OutfitIntegrityTier.keys()[gs.outfit_integrity_tier]
+			body.instability_gauge,
+			HeroineBody.OutfitIntegrityTier.keys()[body.outfit_integrity_tier]
 		],
 		"Aura Scent Radius: %.2f tiles | Collapse: %d | Weakened: %d | Crystal [1]: %.0f" % [
-			gs.aura_scent_radius, gs.recovery_cooldown, gs.weakened_ticks, gs.crystal_charge
+			body.aura_scent_radius, body.recovery_cooldown, body.weakened_ticks, body.crystal_charge
 		],
-		"Crouching [Ctrl/C]: %s (2 ticks/step) | Hold Close [E]: %s" % [str(gs.is_crouching), str(gs.is_holding_close)],
+		"Crouching [Ctrl/C]: %s (2 ticks/step) | Hold Close [E]: %s" % [str(sim.protagonist.is_crouching), str(body.is_holding_close)],
 		"Heroine Stance [Q]: %s | Sees Player: %s" % [
-			GameStateBus.HeroineStance.keys()[gs.heroine_stance],
+			Heroine.Stance.keys()[sim.heroine.stance],
 			str(heroine_sees_player)
 		],
 		"Heroine Pinned: %s (%s, Peak in %d ticks) | Fighting: %s | Dash CD [F]: %d" % [
 			str(sim.pins.is_heroine_pinned()),
-			GameStateBus.GrabState.keys()[gs.get_grab_state()],
-			gs.get_pin_ticks_to_peak(),
+			HeroineBody.GrabState.keys()[body.get_grab_state()],
+			body.get_pin_ticks_to_peak(),
 			_fight_summary(sim),
-			gs.heroine_dash_cd
+			body.heroine_dash_cd
 		],
 		"Protagonist: %s%s | Heroine: %s | Molotovs [2]: %d" % [
 			str(sim.protagonist.cell),
@@ -236,11 +235,11 @@ static func _draw_enemy_pawn(canvas: CanvasItem, foot_center: Vector2, enemy: En
 
 ## Heroine pawn (`32x48px` standing / `32x32px` crouching, pinned or collapsed).
 static func _draw_heroine_pawn(canvas: CanvasItem, grid: TacticalGrid, sim: CombatSim, foot_center: Vector2, is_pinned: bool, font: Font) -> void:
-	var gs: GameStateBus = sim.gs
+	var body: HeroineBody = sim.body
 	_draw_ellipse(canvas, foot_center + Vector2(0, 10), Vector2(18, 7), Color(0, 0, 0, 0.50))
 
-	var is_crouching: bool = gs.is_crouching
-	var is_depleted: bool = gs.recovery_cooldown > 0
+	var is_crouching: bool = sim.heroine.is_crouching
+	var is_depleted: bool = body.recovery_cooldown > 0
 	var base_col := Color("#00E5FF") if not (is_depleted or is_pinned) else Color("#F72585")
 	var torso_h: float = 24.0 if (is_crouching or is_pinned or is_depleted) else 36.0
 	var torso_rect := Rect2(foot_center.x - 12.0, foot_center.y + 6.0 - torso_h, 24.0, torso_h - 6.0)
@@ -256,10 +255,10 @@ static func _draw_heroine_pawn(canvas: CanvasItem, grid: TacticalGrid, sim: Comb
 
 	if font == null:
 		return
-	canvas.draw_string(font, Vector2(torso_rect.position.x + 3, torso_rect.position.y + 15), "T%d" % int(gs.outfit_integrity_tier), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#0E1017"))
+	canvas.draw_string(font, Vector2(torso_rect.position.x + 3, torso_rect.position.y + 15), "T%d" % int(body.outfit_integrity_tier), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#0E1017"))
 
 	if is_pinned:
-		var pin_tag := "PINNED [G%d | %dT]" % [int(gs.get_grab_state()), gs.get_pin_ticks_to_peak()]
+		var pin_tag := "PINNED [G%d | %dT]" % [int(body.get_grab_state()), body.get_pin_ticks_to_peak()]
 		var tag_pos := head_center + Vector2(-42, -22)
 		canvas.draw_rect(Rect2(tag_pos + Vector2(-4, -13), Vector2(96, 17)), Color(0.28, 0.02, 0.12, 0.92), true)
 		canvas.draw_string(font, tag_pos, pin_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#FF8FA3"))
@@ -267,7 +266,7 @@ static func _draw_heroine_pawn(canvas: CanvasItem, grid: TacticalGrid, sim: Comb
 		var glance_pos := head_center + Vector2(-34, -20)
 		canvas.draw_rect(Rect2(glance_pos + Vector2(-4, -12), Vector2(78, 16)), Color(0.08, 0.16, 0.24, 0.90), true)
 		canvas.draw_string(font, glance_pos, "[LOOKING - Q]", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#FF99C8"))
-	elif gs.heroine_stance == GameStateBus.HeroineStance.HOLD_COVER:
+	elif sim.heroine.stance == Heroine.Stance.HOLD_COVER:
 		var hold_pos := head_center + Vector2(-24, -20)
 		canvas.draw_rect(Rect2(hold_pos + Vector2(-4, -12), Vector2(54, 16)), Color(0.08, 0.12, 0.20, 0.88), true)
 		canvas.draw_string(font, hold_pos, "[HOLD]", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#A8DADC"))
@@ -284,7 +283,7 @@ static func _draw_heroine_pawn(canvas: CanvasItem, grid: TacticalGrid, sim: Comb
 static func _draw_protagonist_pawn(canvas: CanvasItem, grid: TacticalGrid, sim: CombatSim, foot_center: Vector2, font: Font) -> void:
 	_draw_ellipse(canvas, foot_center + Vector2(0, 10), Vector2(19, 8), Color(0, 0, 0, 0.50))
 
-	var is_crouching: bool = sim.gs.is_crouching or sim.protagonist.is_downed
+	var is_crouching: bool = sim.protagonist.is_crouching or sim.protagonist.is_downed
 	var base_col := Color("#4EA8DE") if not sim.protagonist.is_downed else Color("#5C677D")
 	var torso_h: float = 25.0 if is_crouching else 38.0
 	var torso_rect := Rect2(foot_center.x - 13.0, foot_center.y + 6.0 - torso_h, 26.0, torso_h - 6.0)

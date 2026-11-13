@@ -1,9 +1,9 @@
 class_name PinSystem
 extends RefCounted
 ## Single owner of pin state: who is held, by whom (an enemy or a room trap), and for how many ticks.
-## Everything else (`GameState`, `TickManager`, the views, events) asks this object.
+## Everything else (`HeroineBody`, `TickManager`, the views, events) asks this object.
 ##
-## It only records state. What a pin does to mana lives in `GameState.process_combat_tick()`;
+## It only records state. What a pin does to mana lives in `HeroineBody.process_combat_tick()`;
 ## how pins start and end (contact by facing, Peak discharge, self-unpin, fire) lives in `CombatSim`.
 
 ## Emitted whenever any pin starts or ends.

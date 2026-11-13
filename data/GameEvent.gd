@@ -5,8 +5,8 @@ extends Resource
 ## Events present what the rules already decided; they never invent outcomes.
 
 enum Trigger {
-	PEAK, ## `GameState.peak_triggered`
-	STOOD_UP, ## `GameState.heroine_stood_up`
+	PEAK, ## `HeroineBody.peak_triggered`
+	STOOD_UP, ## `HeroineBody.heroine_stood_up`
 	HEROINE_PIN_STARTED, ## `CombatSim.heroine_pin_started` (an enemy or a trap)
 	TRAP_TRIGGERED, ## `CombatSim.trap_triggered`
 	TICK, ## `CombatSim.tick_completed`
@@ -55,6 +55,8 @@ enum Check { ANY, YES, NO }
 class Context:
 	var trigger: Trigger
 	var sim: CombatSim
+	var body: HeroineBody
+	## Campaign state; null when no `GameState` is bound (tests).
 	var gs: GameStateBus
 	var is_muffled_hold: bool = false
 	var trap_id: StringName = &""
@@ -65,13 +67,13 @@ func conditions_pass(ctx: Context) -> bool:
 		return false
 	if not _check(heroine_pinned, ctx.sim != null and ctx.sim.pins.is_heroine_pinned()):
 		return false
-	if not _check(heroine_collapsed, ctx.gs.is_heroine_collapsed()):
+	if not _check(heroine_collapsed, ctx.body.is_heroine_collapsed()):
 		return false
 	if trigger == Trigger.PEAK and not _check(peak_is_hold_close, ctx.is_muffled_hold):
 		return false
-	if int(ctx.gs.outfit_integrity_tier) > max_outfit_tier:
+	if int(ctx.body.outfit_integrity_tier) > max_outfit_tier:
 		return false
-	if ctx.gs.chapter_day_index < min_chapter_day:
+	if ctx.gs != null and ctx.gs.chapter_day_index < min_chapter_day:
 		return false
 	if trap_id != &"" and ctx.trap_id != trap_id:
 		return false
@@ -87,10 +89,10 @@ static func _check(check: Check, value: bool) -> bool:
 	return true
 
 
-func apply_effects(gs: GameStateBus) -> void:
+func apply_effects(body: HeroineBody, gs: GameStateBus = null) -> void:
 	if add_instability != 0.0:
-		gs.add_instability(add_instability)
+		body.add_instability(add_instability)
 	if spend_mana > 0.0:
-		gs.spend_mana(spend_mana)
-	if set_event_flags != 0:
+		body.spend_mana(spend_mana)
+	if set_event_flags != 0 and gs != null:
 		gs.event_flags |= set_event_flags

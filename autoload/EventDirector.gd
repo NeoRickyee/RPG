@@ -1,7 +1,7 @@
 class_name EventDirectorBus
 extends Node
 ## Picks and plays `GameEvent` resources when game signals fire (`EventDirector` autoload).
-## Listens to the bound `CombatSim` and its `GameState`. For each trigger it collects the events whose
+## Listens to the bound `CombatSim` and its `HeroineBody`. For each trigger it collects the events whose
 ## conditions and limits pass, rolls each one's chance, picks one by weight, presents it (pausing the clock
 ## while a cutaway is up) and then applies its effects. See `docs/design/events.md`.
 
@@ -20,6 +20,7 @@ var current_event: GameEvent = null
 
 var _tick_manager: TickManagerBus = null
 var _content_gate: ContentGateBus = null
+var _game_state: GameStateBus = null
 var _fired_once: Dictionary = {} ## event_id -> true
 var _last_fired_tick: Dictionary = {} ## event_id -> tick
 
@@ -41,22 +42,24 @@ func load_events_from_dir(dir_path: String) -> void:
 				events.append(ev)
 
 
-func bind_sim(p_sim: CombatSim, tm: TickManagerBus = null, gate: ContentGateBus = null) -> void:
+## `campaign` gives conditions the calendar and effects the event flags (optional in tests).
+func bind_sim(p_sim: CombatSim, tm: TickManagerBus = null, gate: ContentGateBus = null, campaign: GameStateBus = null) -> void:
 	if sim != null:
 		sim.trap_triggered.disconnect(_on_trap_triggered)
 		sim.heroine_pin_started.disconnect(_on_pin_started)
 		sim.tick_completed.disconnect(_on_tick_completed)
-		sim.gs.peak_triggered.disconnect(_on_peak)
-		sim.gs.heroine_stood_up.disconnect(_on_stood_up)
+		sim.body.peak_triggered.disconnect(_on_peak)
+		sim.body.heroine_stood_up.disconnect(_on_stood_up)
 	sim = p_sim
 	_tick_manager = tm
 	_content_gate = gate
+	_game_state = campaign
 	if sim != null:
 		sim.trap_triggered.connect(_on_trap_triggered)
 		sim.heroine_pin_started.connect(_on_pin_started)
 		sim.tick_completed.connect(_on_tick_completed)
-		sim.gs.peak_triggered.connect(_on_peak)
-		sim.gs.heroine_stood_up.connect(_on_stood_up)
+		sim.body.peak_triggered.connect(_on_peak)
+		sim.body.heroine_stood_up.connect(_on_stood_up)
 
 
 ## Fires `trigger` and returns the event that played, or null.
@@ -94,7 +97,7 @@ func finish_current_event() -> void:
 	if ev.pauses_clock and _tick_manager != null:
 		_tick_manager.set_paused(false)
 	if sim != null:
-		ev.apply_effects(sim.gs)
+		ev.apply_effects(sim.body, _game_state)
 	event_finished.emit(ev)
 
 
@@ -126,7 +129,8 @@ func _context(trigger: GameEvent.Trigger) -> GameEvent.Context:
 	var ctx := GameEvent.Context.new()
 	ctx.trigger = trigger
 	ctx.sim = sim
-	ctx.gs = sim.gs
+	ctx.body = sim.body
+	ctx.gs = _game_state
 	return ctx
 
 

@@ -88,10 +88,10 @@ func _setup_sandbox() -> void:
 
 	if sim != null:
 		sim.release()
-	sim = CombatSim.new(grid.map, gs, gs.balance)
+	sim = CombatSim.new(grid.map, gs.heroine, gs.balance)
 	grid.bind_sim(sim)
 	sim.place_units(PROTAGONIST_START, Vector2.RIGHT, HEROINE_START, Vector2.RIGHT)
-	gs.set_crystal_charge(start_crystal_charge)
+	gs.heroine.set_crystal_charge(start_crystal_charge)
 	sim.molotov_count = start_molotovs
 	for i in range(room_trap_cells.size()):
 		sim.add_room_trap(StringName("room_trap_%02d" % (i + 1)), room_trap_cells[i])
@@ -103,14 +103,14 @@ func _setup_sandbox() -> void:
 
 	sim.tick_completed.connect(_on_sim_tick_completed)
 	sim.pin_resolved.connect(_on_sim_pin_resolved)
-	if not gs.peak_triggered.is_connected(_on_peak_triggered):
-		gs.peak_triggered.connect(_on_peak_triggered)
+	if not sim.body.peak_triggered.is_connected(_on_peak_triggered):
+		sim.body.peak_triggered.connect(_on_peak_triggered)
 	var tm: TickManagerBus = _tm()
 	if tm != null:
 		tm.bind_sim(sim)
 	var director := _autoload("EventDirector") as EventDirectorBus
 	if director != null:
-		director.bind_sim(sim, tm, _autoload("ContentGate") as ContentGateBus)
+		director.bind_sim(sim, tm, _autoload("ContentGate") as ContentGateBus, gs)
 	refresh_tactical_overlays()
 
 
@@ -170,7 +170,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("stance_toggle"):
 		sim.command_toggle_heroine_mode()
 	elif event.is_action_pressed("hold_close"):
-		toggle_hold_close(not sim.gs.is_holding_close)
+		toggle_hold_close(not sim.body.is_holding_close)
 	elif event.is_action_pressed("wait_tick"):
 		sim.command_wait()
 		if tm != null:

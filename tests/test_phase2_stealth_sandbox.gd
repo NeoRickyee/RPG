@@ -8,6 +8,7 @@ extends McpTestSuite
 ## The sim is built directly on the code-built room; `TacticalGrid` is bound to it only for view assertions.
 
 var gs: GameStateBus
+var body: HeroineBody
 var tm: TickManagerBus
 var sim: CombatSim
 var grid: TacticalGrid
@@ -32,14 +33,15 @@ func setup() -> void:
 	gs = track(GameStateBus.new()) as GameStateBus
 	gs.apply_balance_config(gs.balance)
 	gs.reset_to_new_game()
+	body = gs.heroine
 
 	grid = track(TacticalGrid.new()) as TacticalGrid
 	grid.build_default_sandbox_room(gs.balance.wall_camera_radius_tiles)
 	map = grid.map
-	sim = CombatSim.new(map, gs, gs.balance)
+	sim = CombatSim.new(map, body, gs.balance)
 	grid.bind_sim(sim)
 	sim.place_units(Vector2i(3, 7), Vector2.RIGHT, Vector2i(2, 7), Vector2.RIGHT)
-	gs.set_crystal_charge(100.0)
+	body.set_crystal_charge(100.0)
 
 	tm = track(TickManagerBus.new()) as TickManagerBus
 	tm.bind_sim(sim)
@@ -142,11 +144,11 @@ func test_companion_leash_doorway_swap_and_synchronized_crouch() -> void:
 	assert_eq(sim.heroine.cell, Vector2i(4, 7), "Heroine smoothly steps 1 tile to (4,7)")
 
 	# 3. Synchronized Crouch keeps aura_scent_radius identical to standing AND scales step ticks by x2 (2 ticks/step)
-	var standing_aura: float = gs.aura_scent_radius
+	var standing_aura: float = body.aura_scent_radius
 	var tick_before_crouch_step: int = sim.tick_count
-	sim.companion.toggle_synchronized_crouch()
-	assert_true(gs.is_crouching, "Crouch toggled on")
-	_assert_approx(gs.aura_scent_radius, standing_aura, "Crouching uses the exact same aura_scent_radius as standing")
+	sim.command_toggle_crouch()
+	assert_true(sim.heroine.is_crouching, "Crouch toggled on")
+	_assert_approx(body.aura_scent_radius, standing_aura, "Crouching uses the exact same aura_scent_radius as standing")
 
 	sim.command_move(Vector2i.RIGHT) # P=(6,7), H=(5,7) while crouching
 	assert_eq(
@@ -166,7 +168,7 @@ func test_separated_follow_ai_periodic_glance_los_mode_switch_and_pin_lock() -> 
 	# 1. Switch to HOLD_COVER while adjacent (heroine can see protagonist)
 	var mode_ok: bool = sim.command_toggle_heroine_mode()
 	assert_true(mode_ok, "Mode switch succeeds when adjacent")
-	assert_eq(gs.heroine_stance, GameStateBus.HeroineStance.HOLD_COVER, "Heroine is now in HOLD_COVER")
+	assert_eq(sim.heroine.stance, Heroine.Stance.HOLD_COVER, "Heroine is now in HOLD_COVER")
 
 	# 2. Protagonist walks behind a pillar / out of heroine's vision cone to (2, 4) (above her right-facing cone)
 	sim.protagonist.cell = Vector2i(2, 4)
@@ -174,7 +176,7 @@ func test_separated_follow_ai_periodic_glance_los_mode_switch_and_pin_lock() -> 
 	sim.heroine.watch_facing = Vector2.DOWN
 	var blocked_switch: bool = sim.command_toggle_heroine_mode()
 	assert_false(blocked_switch, "Mode switch must be blocked when protagonist is outside heroine's vision cone")
-	assert_eq(gs.heroine_stance, GameStateBus.HeroineStance.HOLD_COVER, "Remains in HOLD_COVER")
+	assert_eq(sim.heroine.stance, Heroine.Stance.HOLD_COVER, "Remains in HOLD_COVER")
 
 	# 3. Periodic Glance: Heroine at (2, 7) has unobstructed LoS to protagonist at (2, 4) (3 tiles North).
 	# On tick multiple of 3, she shifts her vision cone toward the protagonist!
@@ -190,7 +192,7 @@ func test_separated_follow_ai_periodic_glance_los_mode_switch_and_pin_lock() -> 
 	# 4. Now player can switch mode back to PASSIVE_FOLLOW while she is glancing at him:
 	var mode_back: bool = sim.command_toggle_heroine_mode()
 	assert_true(mode_back, "Mode switch succeeds while protagonist is in heroine's sight")
-	assert_eq(gs.heroine_stance, GameStateBus.HeroineStance.PASSIVE_FOLLOW, "Switched back to PASSIVE_FOLLOW")
+	assert_eq(sim.heroine.stance, Heroine.Stance.PASSIVE_FOLLOW, "Switched back to PASSIVE_FOLLOW")
 
 	# Verify that at `80 Energy/tile` (`1.25 tiles/tick`, `5 tiles per 4 ticks`), the separated heroine
 	# catches up even while the protagonist walks (`100 Energy/tile = 1.0 tile/tick`)!
@@ -211,7 +213,7 @@ func test_separated_follow_ai_periodic_glance_los_mode_switch_and_pin_lock() -> 
 	sim.heroine.cell = Vector2i(2, 6)
 	sim.heroine.facing = Vector2.DOWN
 	var pinner := _alerted_enemy(&"pinner", Vector2i(2, 5)) # Behind her
-	gs.add_instability(55.0) # TIER_2: she cannot self-unpin, so the pin persists
+	body.add_instability(55.0) # TIER_2: she cannot self-unpin, so the pin persists
 	sim._check_contact(pinner)
 	assert_true(sim.pins.is_heroine_pinned(), "Contact from her blind spot pins her")
 
@@ -230,7 +232,7 @@ func test_enemy_scent_drift_hold_close_and_1_tick_suspicious_grace() -> void:
 	sim.heroine.cell = Vector2i(4, 6)
 
 	# 1. Trigger Mana Scent Pulse -> Enemy at (6, 7) is within 3.5 tiles of (4, 6) (`dist = 2.23`)
-	var smelled: bool = enemy.receive_mana_scent_pulse(map, sim.heroine.cell, gs.aura_scent_radius)
+	var smelled: bool = enemy.receive_mana_scent_pulse(map, sim.heroine.cell, body.aura_scent_radius)
 	assert_true(smelled, "Enemy within aura_scent_radius detects scent pulse")
 	assert_eq(enemy.state, PatrolEnemy.State.SCENT_DRIFT, "Enemy enters SCENT_DRIFT (~) state")
 	assert_eq(
@@ -242,7 +244,7 @@ func test_enemy_scent_drift_hold_close_and_1_tick_suspicious_grace() -> void:
 	# 2. Player holds `[Hold Her Close / Suppress Aura]` (`[E]`) behind the pillar at (5, 5)
 	var hold_ok: bool = sim.command_hold_close(true)
 	assert_true(hold_ok, "Couple adjacent to pillar can engage [Hold Close]")
-	_assert_approx(gs.aura_scent_radius, 0.0, "[Hold Close] immediately drops aura_scent_radius to 0.0")
+	_assert_approx(body.aura_scent_radius, 0.0, "[Hold Close] immediately drops aura_scent_radius to 0.0")
 	_assert_approx(
 		StealthSandboxController.hold_close_offset(sim.protagonist.cell, sim.heroine.cell, hold_ok).length(),
 		12.0,
@@ -250,7 +252,7 @@ func test_enemy_scent_drift_hold_close_and_1_tick_suspicious_grace() -> void:
 	)
 
 	# Enemy takes a tick action while aura is suppressed -> returns to PATROL!
-	enemy.decide_goal(false, gs.aura_scent_radius <= 0.01)
+	enemy.decide_goal(false, body.aura_scent_radius <= 0.01)
 	assert_eq(enemy.state, PatrolEnemy.State.PATROL, "Enemy loses scent trail and returns to PATROL when aura is 0")
 
 	# 3. Test 1-tick `?` SUSPICIOUS grace window vs `!` ALERT escalation:
@@ -292,15 +294,15 @@ func test_illuminated_dash_assassination_and_zero_knockback_double_enemy_chain()
 	assert_true(dash_ok, "Heroine executes [F] 6-tile Dash-Assassination on camera-lit unalerted enemy")
 	assert_false(cam_enemy.is_active(), "Target enemy is incapacitated in 1 tick")
 	assert_eq(sim.heroine.cell, Vector2i(14, 5), "Heroine leaped onto enemy cell (14,5)")
-	_assert_approx(gs.mana_total, 95.0, "Dash-Assassination costs 5.0 mana")
-	assert_eq(gs.heroine_dash_cd, 7, "Dash cooldown is set to 8 ticks and ticked down 1 on step (7 remaining)")
+	_assert_approx(body.mana_total, 95.0, "Dash-Assassination costs 5.0 mana")
+	assert_eq(body.heroine_dash_cd, 7, "Dash cooldown is set to 8 ticks and ticked down 1 on step (7 remaining)")
 
 	# 2. Zero-knockback Peak with 2 enemies at her back (she faces RIGHT after the dash):
 	sim.enemies.clear()
 	var pin_enemy_1 := _alerted_enemy(&"pin_1", Vector2i(14, 4))
 	var pin_enemy_2 := _alerted_enemy(&"pin_2", Vector2i(14, 6))
 
-	gs.add_instability(55.0) # TIER_2: no self-unpin, rescue window = 3 ticks
+	body.add_instability(55.0) # TIER_2: no self-unpin, rescue window = 3 ticks
 	sim._check_contact(pin_enemy_1)
 	assert_eq(pin_enemy_1.state, PatrolEnemy.State.PINNING_HEROINE, "Enemy #1 pins heroine from her blind spot")
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.OBSERVATION_LOOP, "Enters OBSERVATION_LOOP")
@@ -346,7 +348,7 @@ func test_post_recovery_regroup_strictly_turn_based_and_never_kos_enemies() -> v
 	var blocker_enemy := PatrolEnemy.new(&"blocker", Vector2i(14, 11), Vector2.DOWN, [Vector2i(14, 11)])
 	sim.add_enemy(blocker_enemy)
 
-	gs.add_instability(55.0) # TIER_2: no self-unpin, so the pin resolves only via Peak
+	body.add_instability(55.0) # TIER_2: no self-unpin, so the pin resolves only via Peak
 
 	sim.command_wait() # pinner steps into (4, 3), knocks him to (4, 2), and pins her from behind
 	assert_eq(sim.protagonist.cell, Vector2i(4, 2), "He is knocked aside, perpendicular to the enemy's path")
@@ -370,8 +372,8 @@ func test_post_recovery_regroup_strictly_turn_based_and_never_kos_enemies() -> v
 	assert_false(sim.pins.is_heroine_pinned(), "Heroine is no longer pinned after Peak")
 	assert_false(sim.pins.is_protagonist_restrained(), "Protagonist is NOT restrained after heroine Peak")
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Mode must be strictly STEP_DRIVEN")
-	assert_eq(gs.recovery_cooldown, 6, "Heroine enters 6-tick recovery_cooldown")
-	_assert_approx(gs.instability_gauge, 100.0, "Instability held at 100 during the collapse")
+	assert_eq(body.recovery_cooldown, 6, "Heroine enters 6-tick recovery_cooldown")
+	_assert_approx(body.instability_gauge, 100.0, "Instability held at 100 during the collapse")
 
 	# 3. Walk protagonist to (10, 3) while heroine ticks down recovery_cooldown (6 ticks)
 	sim.command_move(Vector2i.RIGHT) # P=(7,3), recovery_cooldown = 5
@@ -383,8 +385,8 @@ func test_post_recovery_regroup_strictly_turn_based_and_never_kos_enemies() -> v
 
 	# 6th tick: recovery_cooldown ticks 1 -> 0!
 	sim.command_wait()
-	assert_eq(gs.recovery_cooldown, 0, "Heroine has now recovered (recovery_cooldown == 0)")
-	_assert_approx(gs.instability_gauge, 40.0, "The Peak reset applies when she stands up")
+	assert_eq(body.recovery_cooldown, 0, "Heroine has now recovered (recovery_cooldown == 0)")
+	_assert_approx(body.instability_gauge, 40.0, "The Peak reset applies when she stands up")
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Mode must remain STEP_DRIVEN after recovery")
 
 	# 4. Simulate 10 seconds of real-time `_process(delta)` with NO player input:
@@ -857,7 +859,7 @@ func test_self_unpin_becomes_an_hp_fight_she_wins_or_another_pin_interrupts() ->
 	sim._check_contact(pinner)
 	assert_true(sim.pins.is_heroine_pinned(), "Healthy heroine is pinned from behind")
 
-	var total_before: float = gs.mana_total
+	var total_before: float = body.mana_total
 	sim.command_wait() # 1 pinned tick -> self-unpin, then the first exchange
 	assert_false(sim.pins.is_heroine_pinned(), "She self-unpins at TIER_4")
 	assert_eq(pinner.state, PatrolEnemy.State.HARD_FIGHT, "The attacker is now in an ordinary fight with her")
@@ -876,7 +878,7 @@ func test_self_unpin_becomes_an_hp_fight_she_wins_or_another_pin_interrupts() ->
 	assert_false(sim.is_heroine_fighting(), "Fight cleared")
 	var exchanges: int = int(ceilf(pinner.max_hp / expected_hit))
 	var min_spent: float = gs.balance.self_unpin_mana_cost + exchanges * gs.balance.heroine_attack_mana_cost
-	assert_true(gs.mana_total <= total_before - min_spent + 0.01, "Every attack and every hit costs her mana")
+	assert_true(body.mana_total <= total_before - min_spent + 0.01, "Every attack and every hit costs her mana")
 
 	# A second alerted enemy reaching her blind spot mid-fight pins her and ends that fight.
 	gs.reset_to_new_game()
@@ -905,14 +907,14 @@ func test_escape_dash_after_self_unpin_puts_every_engaged_enemy_in_front() -> vo
 	sim._check_contact(back)
 	assert_true(sim.pins.is_heroine_pinned(), "Pinned from behind while fighting the one in front")
 
-	var mana_before: float = gs.mana_total
+	var mana_before: float = body.mana_total
 	sim.command_wait() # self-unpin, escape dash on the same tick
 	assert_false(sim.pins.is_heroine_pinned(), "She broke free")
 	assert_ne(sim.heroine.cell, Vector2i(3, 3), "She dashed away from between them")
 	assert_true(map.grid_distance(sim.heroine.cell, Vector2i(3, 3)) <= gs.balance.heroine_dash_range_tiles, "Within normal Dash range")
-	assert_eq(gs.heroine_dash_cd, gs.balance.heroine_dash_cooldown_ticks, "A normal Dash: the cooldown starts")
+	assert_eq(body.heroine_dash_cd, gs.balance.heroine_dash_cooldown_ticks, "A normal Dash: the cooldown starts")
 	assert_true(
-		gs.mana_total <= mana_before - gs.balance.self_unpin_mana_cost - gs.balance.heroine_dash_mana_cost + 0.01,
+		body.mana_total <= mana_before - gs.balance.self_unpin_mana_cost - gs.balance.heroine_dash_mana_cost + 0.01,
 		"A normal Dash: it costs the Dash mana on top of the unpin"
 	)
 
@@ -935,7 +937,7 @@ func test_fight_or_pin_is_decided_by_her_facing() -> void:
 	sim.pins.end_heroine_pin()
 	back.incapacitate()
 	front.incapacitate()
-	gs.trigger_peak()
+	body.trigger_peak()
 	var front_again := _alerted_enemy(&"front_again", Vector2i(6, 7))
 	sim._check_contact(front_again)
 	assert_eq(front_again.state, PatrolEnemy.State.PINNING_HEROINE, "Collapsed: she cannot fight, so contact pins her")
@@ -952,10 +954,10 @@ func test_long_fight_drains_her_to_a_peak_that_incapacitates_nobody() -> void:
 	sim._check_contact(brute)
 	assert_true(sim.is_heroine_fighting(), "Fight started")
 	for _i in range(60):
-		if gs.is_heroine_collapsed():
+		if body.is_heroine_collapsed():
 			break
 		sim.command_wait()
-	assert_true(gs.is_heroine_collapsed(), "Enemy hits drained her to a Peak")
+	assert_true(body.is_heroine_collapsed(), "Enemy hits drained her to a Peak")
 	assert_true(brute.is_active(), "A Peak from hits incapacitates nobody")
 	assert_eq(sim.pins.heroine_pinner, brute, "She collapses and the enemy pins her")
 
@@ -1011,7 +1013,7 @@ func test_enemy_goes_for_the_protagonist_while_she_is_pinned_and_she_frees_him_b
 	sim.enemies.clear()
 	sim.protagonist.cell = Vector2i(10, 7)
 	sim.heroine.cell = Vector2i(3, 7)
-	gs.add_instability(55.0)
+	body.add_instability(55.0)
 	sim.pins.start_heroine_pin(null) # Held elsewhere (a trap)
 	var hunter := PatrolEnemy.new(&"hunter", Vector2i(11, 7), Vector2.LEFT, [Vector2i(11, 7)])
 	sim.add_enemy(hunter)
@@ -1025,7 +1027,7 @@ func test_enemy_goes_for_the_protagonist_while_she_is_pinned_and_she_frees_him_b
 
 	# She is freed and drops everything to go for his attacker.
 	sim.pins.end_heroine_pin()
-	gs.add_instability(-gs.instability_gauge)
+	body.add_instability(-body.instability_gauge)
 	for _i in range(40):
 		if not sim.pins.is_protagonist_restrained():
 			break
@@ -1040,27 +1042,27 @@ func test_enemy_goes_for_the_protagonist_while_she_is_pinned_and_she_frees_him_b
 	assert_false(sim.command_move(Vector2i.LEFT), "A downed protagonist cannot move")
 	assert_eq(sim.protagonist.cell, p_cell, "He stays put")
 	assert_eq(sim.tick_count, t + 1, "The key advanced one tick")
-	gs.crystal_charge = 50.0
+	body.crystal_charge = 50.0
 	assert_false(sim.command_use_crystal(), "A downed protagonist cannot use items")
 
-	var mana_before_fight: float = gs.mana_total
+	var mana_before_fight: float = body.mana_total
 	for _i in range(40):
 		if not hunter.is_active():
 			break
 		sim.command_wait()
 	assert_false(hunter.is_active(), "She wins the fight (HP to 0)")
-	assert_true(gs.mana_total < mana_before_fight - gs.balance.heroine_attack_mana_cost, "It fought back: its hits cost her mana")
+	assert_true(body.mana_total < mana_before_fight - gs.balance.heroine_attack_mana_cost, "It fought back: its hits cost her mana")
 
 	var revived: Array[bool] = [false]
 	sim.protagonist_revived.connect(func() -> void: revived[0] = true)
-	var mana_before_revive: float = gs.mana_total
+	var mana_before_revive: float = body.mana_total
 	for _i in range(20):
 		if not sim.protagonist.is_downed:
 			break
 		sim.command_wait()
 	assert_true(revived[0] and not sim.protagonist.is_downed, "She goes to him and brings him back")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), 1, "She revives him from next to him")
-	_assert_approx(mana_before_revive - gs.mana_total, gs.balance.protagonist_revive_mana_cost, "Reviving costs protagonist_revive_mana_cost", 0.5)
+	_assert_approx(mana_before_revive - body.mana_total, gs.balance.protagonist_revive_mana_cost, "Reviving costs protagonist_revive_mana_cost", 0.5)
 	assert_true(sim.command_move(Vector2i.UP) or sim.command_move(Vector2i.DOWN), "He can move again")
 
 
@@ -1072,7 +1074,7 @@ func test_holder_lets_him_go_for_a_tier0_heroine_fail_forward() -> void:
 	sim.add_enemy(holder)
 	holder.state = PatrolEnemy.State.PINNING_PROTAGONIST
 	sim.pins.set_protagonist_restrained(true, holder)
-	gs.trigger_peak() # She is collapsed at TIER_0, inside its cone
+	body.trigger_peak() # She is collapsed at TIER_0, inside its cone
 	sim.command_wait()
 	assert_false(sim.pins.is_protagonist_restrained(), "It lets him go when it sees her at TIER_0")
 	assert_eq(holder.select_chase_target(false), Enemy.ChaseTarget.HEROINE, "and goes for her")
@@ -1081,7 +1083,7 @@ func test_holder_lets_him_go_for_a_tier0_heroine_fail_forward() -> void:
 			break
 		sim.command_wait()
 	assert_eq(sim.pins.heroine_pinner, holder, "It pins her during the collapse")
-	assert_eq(gs.get_grab_state(), GameStateBus.GrabState.GRAB_HARD_ESCALATION, "A collapse re-pin is the TIER_0 grab")
+	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_HARD_ESCALATION, "A collapse re-pin is the TIER_0 grab")
 
 
 func test_enemies_chase_the_last_seen_position_then_give_up() -> void:
@@ -1107,14 +1109,14 @@ func test_molotov_breaks_the_pin_shields_her_and_blocks_paths() -> void:
 	sim.heroine.facing = Vector2.RIGHT
 	var pinner := _alerted_enemy(&"grabber", Vector2i(3, 6))
 	sim._check_contact(pinner)
-	gs.add_instability(55.0)
+	body.add_instability(55.0)
 	assert_true(sim.pins.is_heroine_pinned(), "Pinned")
 	sim.molotov_count = 1
-	var total_before: float = gs.mana_total
+	var total_before: float = body.mana_total
 	assert_true(sim.command_throw_molotov(sim.default_molotov_target()), "Molotov thrown on the pinner")
 	assert_false(sim.pins.is_heroine_pinned(), "Fire on the pinning enemy breaks the pin")
 	assert_true(sim.is_burning(pinner.cell) and sim.is_cell_lit(pinner.cell), "Its cell burns and gives light")
-	assert_true(gs.mana_total <= total_before - gs.balance.molotov_heroine_shield_mana_cost + 0.01, "Her uniform shielded her for its mana cost")
+	assert_true(body.mana_total <= total_before - gs.balance.molotov_heroine_shield_mana_cost + 0.01, "Her uniform shielded her for its mana cost")
 	assert_eq(sim.molotov_count, 0, "One Molotov used")
 	assert_false(sim.is_game_over, "Clothed: no Game Over")
 	assert_false(sim.pins.is_heroine_pinned(), "An enemy standing in fire cannot grab her again")
@@ -1214,13 +1216,13 @@ func test_heroine_pays_mana_each_tick_in_fire_and_walks_out_when_free() -> void:
 	sim.enemies.clear()
 	sim.protagonist.cell = Vector2i(9, 7)
 	sim.heroine.cell = Vector2i(5, 7)
-	gs.add_instability(55.0)
+	body.add_instability(55.0)
 	sim.pins.start_heroine_pin(null, &"test_trap") # Held in place: she cannot leave the fire
 	sim.molotov_count = 1
 	assert_true(sim.command_throw_molotov(Vector2i(5, 7)), "Thrown on her")
-	var after_throw: float = gs.mana_total
+	var after_throw: float = body.mana_total
 	sim.command_wait()
-	_assert_approx(after_throw - gs.mana_total, gs.balance.molotov_heroine_burn_mana_per_tick, "Each tick in fire costs her molotov_heroine_burn_mana_per_tick", 0.05)
+	_assert_approx(after_throw - body.mana_total, gs.balance.molotov_heroine_burn_mana_per_tick, "Each tick in fire costs her molotov_heroine_burn_mana_per_tick", 0.05)
 
 	# Free, she leaves the fire on her own.
 	sim.pins.end_heroine_pin()
@@ -1237,7 +1239,7 @@ func test_saved_from_a_pin_she_acts_at_once_unless_she_is_collapsed() -> void:
 	sim.heroine.cell = Vector2i(3, 8)
 	sim.heroine.facing = Vector2.DOWN
 	var grabber := _alerted_enemy(&"grabber", Vector2i(3, 7)) # Behind her
-	gs.add_instability(55.0)
+	body.add_instability(55.0)
 	sim._check_contact(grabber)
 	sim.molotov_count = 1
 	var before: Vector2i = sim.heroine.cell
@@ -1251,7 +1253,7 @@ func test_saved_from_a_pin_she_acts_at_once_unless_she_is_collapsed() -> void:
 	gs.reset_to_new_game()
 	sim.heroine.cell = Vector2i(3, 8)
 	sim.heroine.facing = Vector2.DOWN
-	gs.trigger_peak()
+	body.trigger_peak()
 	var grabber_2 := _alerted_enemy(&"grabber_2", Vector2i(3, 7))
 	sim._check_contact(grabber_2)
 	assert_true(sim.pins.is_heroine_pinned(), "Pinned during the collapse")
@@ -1266,7 +1268,7 @@ func test_molotov_on_a_tier0_heroine_is_the_only_game_over() -> void:
 	sim.enemies.clear()
 	sim.protagonist.cell = Vector2i(6, 7)
 	sim.heroine.cell = Vector2i(4, 7)
-	gs.trigger_peak()
+	body.trigger_peak()
 	sim.molotov_count = 1
 	var fired: Array[bool] = [false]
 	sim.game_over.connect(func() -> void: fired[0] = true)
@@ -1300,12 +1302,12 @@ func test_standing_up_uses_weakened_speed_on_the_same_tick() -> void:
 	sim.enemies.clear()
 	sim.protagonist.cell = Vector2i(12, 3)
 	sim.heroine.cell = Vector2i(3, 3)
-	gs.trigger_peak()
+	body.trigger_peak()
 	for _i in range(gs.balance.peak_recovery_cooldown_ticks - 1):
 		sim.command_wait()
 	var before: Vector2i = sim.heroine.cell
 	sim.command_wait() # Stand-up tick: weakened cost 160 > 100 energy
-	assert_true(gs.is_heroine_weakened(), "She stood up weakened")
+	assert_true(body.is_heroine_weakened(), "She stood up weakened")
 	assert_eq(sim.heroine.cell, before, "No step on the stand-up tick at weakened speed")
 	sim.command_wait()
 	assert_eq(map.manhattan_distance(before, sim.heroine.cell), 1, "One weakened step on the next tick")
@@ -1334,7 +1336,7 @@ func test_room_trap_pins_her_and_the_event_director_presents_it() -> void:
 	var shown: Array[String] = []
 	director.event_started.connect(func(_ev: GameEvent, key: String) -> void: shown.append(key))
 
-	gs.add_instability(55.0) # TIER_2: she cannot break free on her own
+	body.add_instability(55.0) # TIER_2: she cannot break free on her own
 	sim.command_move(Vector2i.RIGHT) # She steps into the cell he left: the trap
 	assert_true(sim.pins.is_heroine_pinned(), "A room trap pins her under the normal pin rules")
 	assert_eq(sim.pins.heroine_trap_id, &"plate_01", "PinSystem records the trap as the holder")
@@ -1344,7 +1346,7 @@ func test_room_trap_pins_her_and_the_event_director_presents_it() -> void:
 	assert_false(tm.paused, "The clock resumes once the event finishes")
 
 	# The crystal lifts her back to TIER_3: she breaks free, and a trap leaves nobody to fight.
-	gs.crystal_charge = 100.0
+	body.crystal_charge = 100.0
 	assert_true(sim.command_use_crystal(), "Crystal hand-off")
 	assert_false(sim.pins.is_heroine_pinned(), "Self-unpin frees her from the trap")
 	assert_false(sim.is_heroine_fighting(), "A trap leaves no fight behind")
@@ -1354,9 +1356,9 @@ func test_room_trap_pins_her_and_the_event_director_presents_it() -> void:
 
 func test_heroine_solo_speed_is_one_tile_per_tick() -> void:
 	assert_eq(sim.companion.get_heroine_move_energy_cost(), gs.balance.heroine_move_energy_cost, "PASSIVE_FOLLOW regroups at 80")
-	gs.heroine_stance = GameStateBus.HeroineStance.HOLD_COVER
+	sim.heroine.stance = Heroine.Stance.HOLD_COVER
 	assert_eq(sim.companion.get_heroine_move_energy_cost(), 100, "Operating alone she walks 1 tile/tick")
-	gs.heroine_stance = GameStateBus.HeroineStance.AUTONOMOUS_PURGE
+	sim.heroine.stance = Heroine.Stance.AUTONOMOUS_PURGE
 	assert_eq(sim.companion.get_heroine_move_energy_cost(), 100, "AUTONOMOUS_PURGE walks 1 tile/tick")
 	sim.command_wait()
 	assert_eq(_heroine_actions_next_tick(), 1, "Accumulator grants exactly 1 solo step per tick")
@@ -1368,7 +1370,7 @@ func test_crystal_is_the_only_rescue_and_shove_does_nothing() -> void:
 	sim.heroine.cell = Vector2i(3, 3)
 	sim.heroine.facing = Vector2.RIGHT
 	var pinner := _alerted_enemy(&"cr_pinner", Vector2i(3, 2))
-	gs.add_instability(55.0) # TIER_2: cannot self-unpin
+	body.add_instability(55.0) # TIER_2: cannot self-unpin
 	sim._check_contact(pinner)
 	assert_true(sim.pins.is_heroine_pinned(), "Heroine pinned at TIER_2")
 
@@ -1378,17 +1380,17 @@ func test_crystal_is_the_only_rescue_and_shove_does_nothing() -> void:
 	assert_true(pinner.is_active(), "Attacker is untouched")
 
 	# Crystal hand-off restores mana; she climbs back to TIER_3+ and breaks free herself.
-	gs.crystal_charge = 100.0
+	body.crystal_charge = 100.0
 	assert_true(sim.command_use_crystal(), "Crystal hand-off succeeds in range")
 	assert_false(sim.pins.is_heroine_pinned(), "Restored mana lets her self-unpin")
 	assert_eq(pinner.state, PatrolEnemy.State.HARD_FIGHT, "The attacker is now fighting her")
-	_assert_approx(gs.crystal_charge, 0.0, "Crystal charge is spent")
+	_assert_approx(body.crystal_charge, 0.0, "Crystal charge is spent")
 	assert_false(sim.command_use_crystal(), "An empty crystal does nothing")
 
 
 func test_crystal_throw_needs_range_and_line_of_sight() -> void:
-	gs.crystal_charge = 50.0
+	body.crystal_charge = 50.0
 	sim.heroine.cell = Vector2i(3, 3)
 	sim.protagonist.cell = Vector2i(3 + int(gs.balance.crystal_throw_range_tiles) + 2, 3)
 	assert_false(sim.command_use_crystal(), "Out of throw range")
-	_assert_approx(gs.crystal_charge, 50.0, "Charge kept when the throw fails")
+	_assert_approx(body.crystal_charge, 50.0, "Charge kept when the throw fails")

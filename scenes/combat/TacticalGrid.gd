@@ -365,11 +365,11 @@ func cell_to_world_center(cell: Vector2i) -> Vector2:
 func refresh_overlays() -> void:
 	if sim == null:
 		return
-	var gs: GameStateBus = sim.gs
+	var body: HeroineBody = sim.body
 	var b: BalanceConfig = sim.balance
 	var p: Protagonist = sim.protagonist
 	var h: Heroine = sim.heroine
-	var crouching: bool = gs.is_crouching
+	var crouching: bool = sim.heroine.is_crouching
 	var cone_deg: float = b.vision_cone_angle_deg
 	var p_range: float = b.player_vision_crouching_tiles if crouching else b.player_vision_standing_tiles
 	var e_range: float = b.enemy_vision_tiles
@@ -380,13 +380,13 @@ func refresh_overlays() -> void:
 	heroine_lit_cells = _to_set(map.compute_cone_cells(h.cell, h.facing, p_range, cone_deg, crouching))
 	heroine_vision_poly = compute_smooth_vision_fan_polygon(h.cell, h.facing, p_range, cone_deg, crouching)
 	show_heroine_vision_cone = (
-		gs.heroine_stance != GameStateBus.HeroineStance.PASSIVE_FOLLOW
+		h.stance != Heroine.Stance.PASSIVE_FOLLOW
 		or map.grid_distance(p.cell, h.cell) > 1.5
 	)
 
 	aura_affected_cells.clear()
-	if gs.aura_scent_radius > 0.05:
-		aura_affected_cells = _to_set(map.compute_radius_cells(h.cell, gs.aura_scent_radius))
+	if body.aura_scent_radius > 0.05:
+		aura_affected_cells = _to_set(map.compute_radius_cells(h.cell, body.aura_scent_radius))
 
 	watched_enemy_cells.clear()
 	intent_arrows.clear()
@@ -663,7 +663,7 @@ func _draw_watched_cells() -> void:
 
 ## Static pink circle at `aura_scent_radius` plus a highlight on every affected walkable tile.
 func _draw_scent_ring() -> void:
-	if sim == null or sim.gs.aura_scent_radius <= 0.05:
+	if sim == null or sim.body.aura_scent_radius <= 0.05:
 		return
 	var pink_fill := Color(0.96, 0.44, 0.72, 0.10)
 	var pink_tile_border := Color(0.98, 0.50, 0.78, 0.32)
@@ -675,7 +675,7 @@ func _draw_scent_ring() -> void:
 		draw_rect(a_rect, pink_fill, true)
 		draw_rect(a_rect, pink_tile_border, false, 1.0)
 	var heroine_center: Vector2 = map.cell_to_world_center(sim.heroine.cell) + heroine_subtile_offset
-	draw_arc(heroine_center, sim.gs.aura_scent_radius * float(tile_size), 0.0, TAU, 64, Color(1.0, 0.52, 0.80, 0.72), 1.6)
+	draw_arc(heroine_center, sim.body.aura_scent_radius * float(tile_size), 0.0, TAU, 64, Color(1.0, 0.52, 0.80, 0.72), 1.6)
 
 
 ## Burning Molotov cells (orange) and armed room traps (dim marker; how traps are revealed is still open).
