@@ -94,7 +94,7 @@ var player_lit_cells: Dictionary = {}
 var heroine_lit_cells: Dictionary = {}
 var aura_affected_cells: Dictionary = {} ## Walkable cells inside `aura_scent_radius`
 var faded_pillar_cells: Dictionary = {}
-## Cutaway fade lobes for `wall_cutaway.gdshader` (read by `WallRenderer`):
+## Cutaway fade lobes for `scene_lit.gdshader` (read by `WallRenderer`):
 ## `{ "cell": Vector2i, "center_px": Vector2, "r_inner_px": float, "r_outer_px": float, "max_wall_row": int }`
 var wall_fade_lobes: Array[Dictionary] = []
 var intent_arrows: Array[IntentArrow] = []
@@ -111,6 +111,16 @@ var dash_target_cell: Vector2i = Vector2i(-1, -1)
 var protagonist_subtile_offset: Vector2 = Vector2.ZERO
 var heroine_subtile_offset: Vector2 = Vector2.ZERO
 var anim_time: float = 0.0
+## Floor tiles, decals and perimeter walls, drawn under the overlays. Give it the lighting material
+## (`LitSceneLayer.floor_material`); the overlays on this node stay unlit.
+var floor_layer := Node2D.new()
+
+
+func _init() -> void:
+	floor_layer.name = "FloorLayer"
+	floor_layer.show_behind_parent = true
+	floor_layer.draw.connect(_on_floor_layer_draw)
+	add_child(floor_layer)
 
 
 func _ready() -> void:
@@ -120,6 +130,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	anim_time += delta
 	queue_redraw()
+	floor_layer.queue_redraw()
 
 
 func bind_sim(p_sim: CombatSim) -> void:
@@ -472,39 +483,23 @@ func is_enemy_detected_by_player(enemy: Enemy) -> bool:
 	return enemy != null and sim != null and sim.has_fog_ping_at(enemy.cell)
 
 
+## The viewer's exact vision shape (`SimGridMap.get_vision_polygon`) in grid-local pixels, so what is drawn is
+## exactly what counts as seen.
 func compute_smooth_vision_fan_polygon(
 	origin_cell: Vector2i,
 	facing_dir: Vector2,
 	max_range_tiles: float,
 	cone_angle_deg: float,
-	viewer_is_crouching: bool,
-	ray_count: int = 48
+	viewer_is_crouching: bool
 ) -> PackedVector2Array:
-	var poly := PackedVector2Array()
-	var origin_px: Vector2 = cell_to_world_center(origin_cell)
-	poly.append(origin_px)
-
-	var base_angle: float = facing_dir.angle() if facing_dir.length_squared() > 0.01 else 0.0
-	var half_rad: float = deg_to_rad(cone_angle_deg * 0.5)
-	var max_dist_px: float = max_range_tiles * float(tile_size)
-	var step_px: float = 4.0
-
-	for i in range(ray_count + 1):
-		var ang: float = base_angle - half_rad + (float(i) / float(ray_count)) * (half_rad * 2.0)
-		var dir := Vector2.from_angle(ang)
-		var hit_px: Vector2 = origin_px + dir * max_dist_px
-		var d: float = step_px
-		while d <= max_dist_px:
-			var sample_px: Vector2 = origin_px + dir * d
-			var sample_cell := Vector2i(int(floorf(sample_px.x / float(tile_size))), int(floorf(sample_px.y / float(tile_size))))
-			if sample_cell != origin_cell:
-				var t: SimGridMap.TileType = map.get_tile_type(sample_cell)
-				if t == SimGridMap.TileType.WALL or t == SimGridMap.TileType.PILLAR or (t == SimGridMap.TileType.LOW_COVER and viewer_is_crouching):
-					hit_px = sample_px
-					break
-			d += step_px
-		poly.append(hit_px)
-	return poly
+	var poly: PackedVector2Array = map.get_vision_polygon(
+		map.cell_center(origin_cell), facing_dir, max_range_tiles, cone_angle_deg, viewer_is_crouching
+	)
+	var px := PackedVector2Array()
+	px.resize(poly.size())
+	for i in range(poly.size()):
+		px[i] = to_px(poly[i])
+	return px
 
 
 ## Updates the 45% fade of tall props (`faded_props`) and the wall cutaway lobes (`wall_fade_lobes` +
@@ -596,70 +591,64 @@ func _add_fade_lobe(cell: Vector2i, center_offset: Vector2, r_inner: float, r_ou
 # Floor-plane drawing
 # ==============================================================================
 
+## Overlays only (cones, borders, scent ring, fire, intents, pings); the floor is on `floor_layer`.
+## The player's own vision is not drawn: the lighting shader shows it.
 func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
-	_draw_floor()
 	_draw_vision_fans()
 	_draw_watched_cells()
 	_draw_scent_ring()
 	_draw_fire_and_traps()
 	_draw_intent_paths(font)
+	_draw_fog_pings_and_dash_reticle(font)
+
+
+func _on_floor_layer_draw() -> void:
+	_draw_floor(floor_layer)
 	for y in range(grid_height):
 		for x in range(grid_width):
 			var cell := Vector2i(x, y)
 			if map.get_tile_type(cell) == SimGridMap.TileType.WALL:
-				WallRenderer.draw_floor_shadow_and_perimeter_wall(self, cell, Rect2(x * tile_size, y * tile_size, tile_size, tile_size))
-	_draw_fog_pings_and_dash_reticle(font)
+				WallRenderer.draw_floor_shadow_and_perimeter_wall(
+					floor_layer, self, cell, Rect2(x * tile_size, y * tile_size, tile_size, tile_size)
+				)
 
 
-## Floor tiles, decals, grid hairlines, contaminated water and camera brackets, tinted by light.
-func _draw_floor() -> void:
+## Floor tiles, decals, grid hairlines and contaminated water onto `canvas`, all in their lit colours.
+func _draw_floor(canvas: CanvasItem) -> void:
+	var tile_modulate := Color(0.76, 0.84, 0.96, 1.0)
 	for y in range(grid_height):
 		for x in range(grid_width):
 			var cell := Vector2i(x, y)
 			var rect := Rect2(x * tile_size, y * tile_size, tile_size, tile_size)
 			var t: SimGridMap.TileType = map.get_tile_type(cell)
-			var is_lit_by_player: bool = player_lit_cells.has(cell)
-			var is_lit_by_cam: bool = map.is_cell_camera_lit(cell)
-
-			var tile_modulate := Color(0.38, 0.41, 0.52, 1.0)
-			if is_lit_by_player:
-				tile_modulate = Color(0.76, 0.84, 0.96, 1.0)
-			elif is_lit_by_cam:
-				tile_modulate = Color(0.62, 0.78, 0.90, 1.0)
 
 			if t == SimGridMap.TileType.WALL:
-				draw_rect(rect, Color("#0E1017"), true)
+				canvas.draw_rect(rect, Color("#0E1017"), true)
 			elif TEX_WALLS != null:
-				draw_texture_rect_region(TEX_WALLS, rect, Rect2(9 * 32, 1 * 32, 32, 32), tile_modulate)
+				canvas.draw_texture_rect_region(TEX_WALLS, rect, Rect2(9 * 32, 1 * 32, 32, 32), tile_modulate)
 			else:
-				draw_rect(rect, Color("#151821"), true)
+				canvas.draw_rect(rect, Color("#151821"), true)
 
 			if _floor_decals.has(cell):
 				var decal: TileSprite = _floor_decals[cell]
-				draw_texture_rect_region(decal.texture, rect, decal.region, tile_modulate)
+				canvas.draw_texture_rect_region(decal.texture, rect, decal.region, tile_modulate)
 
-			draw_rect(rect, Color(0.55, 0.70, 0.90, 0.08), false, 1.0)
-			draw_line(rect.position + Vector2(-2, 0), rect.position + Vector2(2, 0), Color(0.55, 0.70, 0.90, 0.18), 1.0)
-			draw_line(rect.position + Vector2(0, -2), rect.position + Vector2(0, 2), Color(0.55, 0.70, 0.90, 0.18), 1.0)
+			canvas.draw_rect(rect, Color(0.55, 0.70, 0.90, 0.08), false, 1.0)
+			canvas.draw_line(rect.position + Vector2(-2, 0), rect.position + Vector2(2, 0), Color(0.55, 0.70, 0.90, 0.18), 1.0)
+			canvas.draw_line(rect.position + Vector2(0, -2), rect.position + Vector2(0, 2), Color(0.55, 0.70, 0.90, 0.18), 1.0)
 
 			if t == SimGridMap.TileType.CONTAMINATED_WATER:
 				var water_rect := rect.grow(-1.0)
-				draw_rect(water_rect, Color(0.68, 0.0, 0.86, 0.30), true)
+				canvas.draw_rect(water_rect, Color(0.68, 0.0, 0.86, 0.30), true)
 				if TEX_BATHROOM != null:
-					draw_texture_rect_region(TEX_BATHROOM, rect, Rect2(6 * 32, 5 * 32, 32, 32), Color(0.88, 0.25, 1.0, 0.85))
-				draw_rect(water_rect, SCENT_COLOR, false, 1.0)
+					canvas.draw_texture_rect_region(TEX_BATHROOM, rect, Rect2(6 * 32, 5 * 32, 32, 32), Color(0.88, 0.25, 1.0, 0.85))
+				canvas.draw_rect(water_rect, SCENT_COLOR, false, 1.0)
 				var ripple_r: float = 4.0 + 5.0 * (0.5 + 0.5 * sin(anim_time * 3.0 + float(x + y)))
-				draw_arc(cell_to_world_center(cell), ripple_r, 0.0, TAU, 16, Color(1.0, 0.45, 1.0, 0.60), 1.0)
-
-			if is_lit_by_cam and map.is_walkable(cell):
-				draw_corner_brackets(rect.grow(-2.0), 4.0, Color(0.0, 0.90, 1.0, 0.28), 1.0)
+				canvas.draw_arc(cell_to_world_center(cell), ripple_r, 0.0, TAU, 16, Color(1.0, 0.45, 1.0, 0.60), 1.0)
 
 
 func _draw_vision_fans() -> void:
-	if player_vision_poly.size() >= 3:
-		draw_colored_polygon(player_vision_poly, Color(0.0, 0.90, 1.0, 0.09))
-		draw_polyline(player_vision_poly, Color(0.0, 0.90, 1.0, 0.28), 1.0)
 	if show_heroine_debug and heroine_vision_poly.size() >= 3:
 		draw_colored_polygon(heroine_vision_poly, Color(0.95, 0.55, 0.85, 0.12))
 		draw_polyline(heroine_vision_poly, Color(0.98, 0.62, 0.88, 0.70), 1.5)

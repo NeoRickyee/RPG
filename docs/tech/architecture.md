@@ -8,7 +8,7 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 |---|---|---|
 | Pathfinding | `AStarGrid2D`, 4 directions | Same |
 | Map | `TileMapLayer` painted in the editor, `RoomProp` scenes for furniture | Same (see [room-authoring.md](room-authoring.md)) |
-| Vision and fog | `PointLight2D` cones + `CanvasModulate`, occluders on walls | Grid raycasts and drawn tile overlays |
+| Vision and fog | Exact visibility shapes from the sim, lit through a mask shader | Same: `SimGridMap.get_vision_polygon`, `VisionMask`, `scene_lit.gdshader` |
 | AI | `LimboAI` behaviour trees and state machines | Hand-written state machines (`PatrolEnemy`, `CompanionController`) |
 | UI | `CanvasLayer` + global `Theme` | Not built (Phase 3) |
 | Tests | Headless suites | `McpTestSuite` (Godot AI plugin): `tests/test_phase1_core.gd`, `tests/test_phase2_stealth_sandbox.gd` |
@@ -29,11 +29,13 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 | `CombatSim` | Units, player commands, contact (fight or pin), fights, knock-aside, pin consequences, fire, room traps, fog pings, the tick order, and the presentation `TickMode` (`STEP_DRIVEN`, `OBSERVATION_LOOP`). The order of one tick is documented at the top of the file. |
 | `HeroineBody` | Her mana, instability, outfit tier, Peak, collapse, weakened ticks, dash cooldown, the crystal and the aura. Enums: `OutfitIntegrityTier`, `GrabState`, `StatusEffect`. Reads pin state from `PinSystem` and never stores it. |
 | `PinSystem` | The only record of who is pinned, by whom (an enemy or a room trap), and for how many ticks. Reports `Resolution` (`PEAK`, `SELF_UNPIN`, `FIRE`). |
-| `SimGridMap` | Works in tile units, never pixels. Tiles, walkability, chair-row pass axes, pathfinding, line of sight, vision cones, wall-camera light. |
+| `SimGridMap` | Works in tile units, never pixels. Exact vision and light shapes (`get_vision_polygon`) and the quarter-tile rule (`vision_tile_min_coverage`). Tiles, walkability, chair-row pass axes, pathfinding, line of sight, vision cones, wall-camera light. |
 | `Unit`, `Protagonist`, `Heroine`, `Enemy`, `PatrolEnemy` | Cell, facing, crouch, `ActionEnergy`, and per-unit AI state (`Heroine.Stance`). |
 | `CompanionController` | Heroine AI: follow leash, regroup, stance switch, `[Hold Close]`, Dash-Strike. |
 
-`CombatSim` takes a `SimGridMap`, a `HeroineBody` and a `BalanceConfig`; it depends on no autoload. The sandbox hands it `GameState.heroine`, so mana carries over between encounters and days. Tests build it directly. In the sandbox, `StealthSandboxController` maps input to sim commands, `TacticalGrid` builds the room and draws the floor plane, and `SandboxRenderer` draws the Y-sorted walls, props and pawns.
+`CombatSim` takes a `SimGridMap`, a `HeroineBody` and a `BalanceConfig`; it depends on no autoload. The sandbox hands it `GameState.heroine`, so mana carries over between encounters and days. Tests build it directly. In the sandbox, `StealthSandboxController` maps input to sim commands, `TacticalGrid` builds the room and draws the floor and the overlays, and `SandboxRenderer` builds the Y-sorted walls, props and pawns that `LitSceneLayer` draws, one node each.
+
+Lighting: `VisionMask` (a `SubViewport`) draws the player's light (his vision shape, camera light, fire, his own tile) as a white mask, using `get_vision_polygon(..., into_blockers = true)` so the near side of walls and furniture is lit. `scene_lit.gdshader` keeps lit pixels in colour and greys out the rest. The floor reads the mask where each pixel is; walls, props and pawns read it on their ground footprint (`base_y`, set per node), so tall things are lit by where they stand, not by where they are drawn. The shader also carries the wall cutaway fade. Tune the look with its `lit_*` and `shadow_*` uniforms.
 
 ## Tuning values
 

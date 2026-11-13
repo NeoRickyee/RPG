@@ -2,13 +2,13 @@ class_name StealthSandboxController
 extends Node2D
 ## Graybox stealth sandbox: builds the room, creates the `CombatSim`, maps input to sim commands and
 ## draws. All rules live in the sim (`scripts/sim/`); this node only reads it.
-## Drawing: `TacticalGrid` draws the floor plane, `SandboxRenderer` the Y-sorted walls, props and pawns.
+## Drawing: `TacticalGrid` draws the floor and the overlays, `LitSceneLayer` the Y-sorted walls, props and pawns
+## (built by `SandboxRenderer`), and `VisionMask` holds the light that `scene_lit.gdshader` applies to both.
 
 ## Authoring layers (children of this node) painted with `stealth_room_tileset.tres`, applied in this order.
 const ROOM_LAYER_NAMES: Array[StringName] = [&"GroundLayer", &"PropsLayer"]
 ## Optional child node holding multi-cell `RoomProp` scenes; see `docs/tech/room-authoring.md`.
 const PROP_CONTAINER_NAME: StringName = &"Props"
-const WALL_CUTAWAY_SHADER: Shader = preload("res://shaders/wall_cutaway.gdshader")
 
 const PROTAGONIST_START := Vector2i(3, 7)
 const HEROINE_START := Vector2i(2, 7)
@@ -29,10 +29,11 @@ const HOLD_CLOSE_TWEEN_SEC: float = 0.18
 
 var _injected_game_state: GameStateBus = null
 var _injected_tick_manager: TickManagerBus = null
-var _wall_cutaway_material: ShaderMaterial = null
 var _embrace_tween: Tween = null
 
 var grid: TacticalGrid = null
+var vision_mask: VisionMask = null
+var scene_layer: LitSceneLayer = null
 var sim: CombatSim = null
 var show_debug_telemetry: bool = false
 
@@ -60,14 +61,19 @@ func _autoload(node_name: String) -> Node:
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_wall_cutaway_material = ShaderMaterial.new()
-	_wall_cutaway_material.shader = WALL_CUTAWAY_SHADER
-	material = _wall_cutaway_material
+	vision_mask = VisionMask.new()
+	vision_mask.name = "VisionMask"
+	add_child(vision_mask)
+	scene_layer = LitSceneLayer.new()
+	scene_layer.name = "LitSceneLayer"
+	add_child(scene_layer)
 	_setup_sandbox()
 
 
 func _process(_delta: float) -> void:
 	queue_redraw()
+	if grid != null and sim != null and scene_layer != null:
+		scene_layer.show_items(SandboxRenderer.build_items(grid, sim), grid, sim, show_debug_telemetry)
 
 
 func _setup_sandbox() -> void:
@@ -261,9 +267,13 @@ func refresh_tactical_overlays() -> void:
 	if grid == null:
 		return
 	grid.refresh_overlays()
+	if vision_mask != null and scene_layer != null:
+		vision_mask.update_from(grid, sim)
+		scene_layer.set_light(vision_mask.get_texture(), grid)
+		grid.floor_layer.material = scene_layer.floor_material
 	queue_redraw()
 
 
 func _draw() -> void:
 	if grid != null and sim != null:
-		SandboxRenderer.draw_scene(self, grid, sim, _wall_cutaway_material, show_debug_telemetry)
+		SandboxRenderer.draw_dock(self, sim, show_debug_telemetry)

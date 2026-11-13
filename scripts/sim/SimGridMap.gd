@@ -50,6 +50,10 @@ var _cell_pass_axis: Dictionary[Vector2i, int] = {}
 var _cameras: Array[WallCamera] = []
 ## Floor cells lit by any wall camera.
 var camera_lit_cells: Dictionary[Vector2i, bool] = {}
+## Share of a tile a vision shape must cover for the tile to count as seen (`vision_tile_min_coverage`).
+var vision_min_coverage: float = 0.25
+## Vision shapes already computed since the tiles last changed (key -> PackedVector2Array).
+var _vision_polygon_cache: Dictionary = {}
 
 
 func _init(p_width: int = DEFAULT_WIDTH, p_height: int = DEFAULT_HEIGHT) -> void:
@@ -100,6 +104,7 @@ func set_tile_type(cell: Vector2i, type: TileType, pass_axis: PassAxis = PassAxi
 	)
 	astar.set_point_solid(cell, is_solid)
 	_astar_2d_dirty = true
+	_vision_polygon_cache.clear()
 
 
 func set_cell_pass_axis(cell: Vector2i, pass_axis: PassAxis) -> void:
@@ -329,6 +334,8 @@ func find_exit_path(from_cell: Vector2i, area: Dictionary, solid_cells: Dictiona
 # Line of Sight & Vision Cones
 # ==============================================================================
 
+## True when the viewer's vision shape covers at least `vision_min_coverage` of `target_cell`.
+## Walls and pillars always block; low cover blocks when the viewer or the target is crouching.
 func is_cell_in_vision_cone(
 	origin_cell: Vector2i,
 	facing_dir: Vector2,
@@ -342,15 +349,13 @@ func is_cell_in_vision_cone(
 		return false
 	if origin_cell == target_cell:
 		return true
-	var delta: Vector2 = Vector2(target_cell - origin_cell)
-	if delta.length() > max_range_tiles + 0.001:
+	var origin: Vector2 = cell_center(origin_cell)
+	if _distance_to_cell(origin, target_cell) > max_range_tiles:
 		return false
-	var forward: Vector2 = facing_dir.normalized()
-	if forward.length_squared() > 0.001:
-		var cos_half_angle: float = cos(deg_to_rad(cone_angle_deg * 0.5))
-		if forward.dot(delta.normalized()) < cos_half_angle - 0.0001:
-			return false
-	return has_line_of_sight(origin_cell, target_cell, viewer_is_crouching, target_is_crouching)
+	var poly: PackedVector2Array = get_vision_polygon(
+		origin, facing_dir, max_range_tiles, cone_angle_deg, viewer_is_crouching or target_is_crouching
+	)
+	return cell_coverage(poly, target_cell) >= vision_min_coverage - 0.0001
 
 
 ## Samples the segment between cell centres. Walls and pillars always block; low cover blocks
@@ -379,6 +384,7 @@ func has_line_of_sight(
 	return true
 
 
+## Walkable cells the viewer sees (each covered at least `vision_min_coverage` by its vision shape).
 func compute_cone_cells(
 	origin_cell: Vector2i,
 	facing_dir: Vector2,
@@ -386,16 +392,176 @@ func compute_cone_cells(
 	cone_angle_deg: float,
 	viewer_is_crouching: bool
 ) -> Array[Vector2i]:
+	var poly: PackedVector2Array = get_vision_polygon(
+		cell_center(origin_cell), facing_dir, max_range_tiles, cone_angle_deg, viewer_is_crouching
+	)
+	var result: Array[Vector2i] = compute_covered_cells(poly)
+	if is_in_bounds(origin_cell) and is_walkable(origin_cell) and not result.has(origin_cell):
+		result.append(origin_cell)
+	return result
+
+
+## Walkable cells covered at least `vision_min_coverage` by `poly` (tile units).
+func compute_covered_cells(poly: PackedVector2Array) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	var r_ceil: int = int(ceilf(max_range_tiles))
-	for dy in range(-r_ceil, r_ceil + 1):
-		for dx in range(-r_ceil, r_ceil + 1):
-			var c := origin_cell + Vector2i(dx, dy)
-			if not is_in_bounds(c) or not is_walkable(c):
-				continue
-			if is_cell_in_vision_cone(origin_cell, facing_dir, c, max_range_tiles, cone_angle_deg, viewer_is_crouching, false):
+	if poly.size() < 3:
+		return result
+	var bounds := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		bounds = bounds.expand(p)
+	for y in range(maxi(0, floori(bounds.position.y)), mini(height, ceili(bounds.end.y))):
+		for x in range(maxi(0, floori(bounds.position.x)), mini(width, ceili(bounds.end.x))):
+			var c := Vector2i(x, y)
+			if is_walkable(c) and cell_coverage(poly, c) >= vision_min_coverage - 0.0001:
 				result.append(c)
 	return result
+
+
+## Share (0..1) of `cell` inside `poly` (tile units).
+func cell_coverage(poly: PackedVector2Array, cell: Vector2i) -> float:
+	if poly.size() < 3:
+		return 0.0
+	var square := PackedVector2Array([
+		Vector2(cell), Vector2(cell) + Vector2.RIGHT, Vector2(cell) + Vector2.ONE, Vector2(cell) + Vector2.DOWN,
+	])
+	var area: float = 0.0
+	for piece in Geometry2D.intersect_polygons(poly, square):
+		area += absf(_polygon_area(piece))
+	return clampf(area, 0.0, 1.0)
+
+
+## Exact visibility shape from `origin` (tile units): a cone of `cone_angle_deg` around `facing_dir`, or a full
+## circle at 360, cut off at `max_range_tiles` and wherever sight is blocked. Walls and pillars block; low cover
+## blocks when `low_cover_blocks`. With `into_blockers` each ray also crosses the first blocking tile it hits
+## (for drawing light on the near side of walls and furniture; never for rules). Cached until the tiles change.
+func get_vision_polygon(
+	origin: Vector2,
+	facing_dir: Vector2,
+	max_range_tiles: float,
+	cone_angle_deg: float,
+	low_cover_blocks: bool,
+	into_blockers: bool = false
+) -> PackedVector2Array:
+	var full_circle: bool = cone_angle_deg >= 359.9 or facing_dir.length_squared() < 0.0001
+	var facing_angle: float = 0.0 if full_circle else facing_dir.angle()
+	var key: String = "%.4f,%.4f|%.4f|%.3f|%.2f|%s|%s" % [
+		origin.x, origin.y, facing_angle, max_range_tiles, 360.0 if full_circle else cone_angle_deg, low_cover_blocks,
+		into_blockers,
+	]
+	if _vision_polygon_cache.has(key):
+		return _vision_polygon_cache[key]
+	var poly: PackedVector2Array = _build_vision_polygon(
+		origin, facing_angle, max_range_tiles, cone_angle_deg, full_circle, low_cover_blocks, into_blockers
+	)
+	if _vision_polygon_cache.size() > 512:
+		_vision_polygon_cache.clear()
+	_vision_polygon_cache[key] = poly
+	return poly
+
+
+func _build_vision_polygon(
+	origin: Vector2,
+	facing_angle: float,
+	max_range: float,
+	cone_angle_deg: float,
+	full_circle: bool,
+	low_cover_blocks: bool,
+	into_blockers: bool
+) -> PackedVector2Array:
+	var start_angle: float = -PI if full_circle else facing_angle - deg_to_rad(cone_angle_deg) * 0.5
+	var span: float = TAU if full_circle else deg_to_rad(cone_angle_deg)
+	var offsets: Array[float] = []
+	# The arc at max range, sampled every 2 degrees.
+	var arc_steps: int = maxi(2, ceili(rad_to_deg(span) / 2.0))
+	for i in range(arc_steps + 1):
+		offsets.append(span * float(i) / float(arc_steps))
+	# Rays just either side of every corner where open and blocked tiles meet, so shadow edges are exact.
+	var r: int = ceili(max_range) + 1
+	var oc := Vector2i(floori(origin.x), floori(origin.y))
+	for cy in range(oc.y - r + 1, oc.y + r + 1):
+		for cx in range(oc.x - r + 1, oc.x + r + 1):
+			var corner := Vector2(cx, cy)
+			if corner.distance_to(origin) > max_range + 0.001 or not _is_shadow_corner(cx, cy, low_cover_blocks):
+				continue
+			var off: float = wrapf(origin.angle_to_point(corner) - start_angle, 0.0, TAU)
+			for e in [-0.0005, 0.0, 0.0005]:
+				var o: float = off + e
+				if (o >= 0.0 and o <= span) or full_circle:
+					offsets.append(wrapf(o, 0.0, TAU) if full_circle else o)
+	offsets.sort()
+	var poly := PackedVector2Array()
+	if not full_circle:
+		poly.append(origin)
+	var last: float = -1.0
+	for o in offsets:
+		if o - last < 0.00001:
+			continue
+		last = o
+		var dir := Vector2.from_angle(start_angle + o)
+		poly.append(origin + dir * _cast_sight_ray(origin, dir, max_range, low_cover_blocks, into_blockers))
+	return poly
+
+
+## A lattice corner where blocked and open tiles meet (only these can start a shadow edge).
+func _is_shadow_corner(cx: int, cy: int, low_cover_blocks: bool) -> bool:
+	var blocked: int = 0
+	for d: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+		if _blocks_sight(Vector2i(cx, cy) + d, low_cover_blocks):
+			blocked += 1
+	return blocked > 0 and blocked < 4
+
+
+func _blocks_sight(cell: Vector2i, low_cover_blocks: bool) -> bool:
+	if not is_in_bounds(cell):
+		return true
+	var t: TileType = get_tile_type(cell)
+	return t == TileType.WALL or t == TileType.PILLAR or (t == TileType.LOW_COVER and low_cover_blocks)
+
+
+## Distance along `dir` from `origin` to the first blocking tile (or past it with `into_blockers`), capped at
+## `max_dist` (grid DDA).
+func _cast_sight_ray(origin: Vector2, dir: Vector2, max_dist: float, low_cover_blocks: bool, into_blockers: bool = false) -> float:
+	var cell := Vector2i(floori(origin.x), floori(origin.y))
+	var step_x: int = 1 if dir.x > 0.0 else -1
+	var step_y: int = 1 if dir.y > 0.0 else -1
+	var t_delta_x: float = absf(1.0 / dir.x) if absf(dir.x) > 1e-9 else INF
+	var t_delta_y: float = absf(1.0 / dir.y) if absf(dir.y) > 1e-9 else INF
+	var t_max_x: float = INF
+	if absf(dir.x) > 1e-9:
+		t_max_x = ((float(cell.x + 1) - origin.x) / dir.x) if dir.x > 0.0 else ((origin.x - float(cell.x)) / -dir.x)
+	var t_max_y: float = INF
+	if absf(dir.y) > 1e-9:
+		t_max_y = ((float(cell.y + 1) - origin.y) / dir.y) if dir.y > 0.0 else ((origin.y - float(cell.y)) / -dir.y)
+	while true:
+		var t: float
+		if t_max_x < t_max_y:
+			t = t_max_x
+			t_max_x += t_delta_x
+			cell.x += step_x
+		else:
+			t = t_max_y
+			t_max_y += t_delta_y
+			cell.y += step_y
+		if t >= max_dist:
+			return max_dist
+		if _blocks_sight(cell, low_cover_blocks):
+			return minf(minf(t_max_x, t_max_y), max_dist) if into_blockers else t
+	return max_dist
+
+
+static func _polygon_area(poly: PackedVector2Array) -> float:
+	var area: float = 0.0
+	for i in range(poly.size()):
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % poly.size()]
+		area += a.x * b.y - b.x * a.y
+	return area * 0.5
+
+
+## Distance from `point` to the nearest point of `cell`'s square.
+static func _distance_to_cell(point: Vector2, cell: Vector2i) -> float:
+	var nearest := Vector2(clampf(point.x, cell.x, cell.x + 1), clampf(point.y, cell.y, cell.y + 1))
+	return point.distance_to(nearest)
 
 
 # ==============================================================================
@@ -472,29 +638,28 @@ func clear_cameras() -> void:
 	camera_lit_cells.clear()
 
 
+## Sets the tile coverage rule and re-derives camera light with it.
+func set_vision_min_coverage(value: float) -> void:
+	if is_equal_approx(value, vision_min_coverage):
+		return
+	vision_min_coverage = value
+	_rebuild_camera_lit_cells()
+
+
 func is_cell_camera_lit(cell: Vector2i) -> bool:
 	return camera_lit_cells.has(cell)
 
 
+## Floor cells each camera's light shape covers at least `vision_min_coverage` (light comes from the lens).
 func _rebuild_camera_lit_cells() -> void:
 	camera_lit_cells.clear()
 	for cam in _cameras:
-		var cam_cell: Vector2i = cam.playable_cell
-		var light: Vector2 = cam.light_origin
-		var cone_deg: float = cam.cone_angle_deg
-		var facing_vec: Vector2 = Vector2(cam.facing).normalized()
-		var cos_half_cone: float = cos(deg_to_rad(cone_deg * 0.5)) if cone_deg < 359.9 else -1.0
-		var r_ceil: int = int(ceilf(cam.radius_tiles)) + 1
-		for dy in range(-r_ceil, r_ceil + 1):
-			for dx in range(-r_ceil, r_ceil + 1):
-				var c := cam_cell + Vector2i(dx, dy)
-				if not is_in_bounds(c) or not is_walkable(c):
-					continue
-				var target: Vector2 = cell_center(c)
-				if light.distance_to(target) > cam.radius_tiles + 0.20:
-					continue
-				if cone_deg < 359.9 and c != cam_cell and facing_vec.length_squared() > 0.001:
-					if facing_vec.dot((target - light).normalized()) < cos_half_cone - 0.0001:
-						continue
-				if has_line_of_sight(cam_cell, c, false, false):
-					camera_lit_cells[c] = true
+		for c in compute_covered_cells(get_camera_light_polygon(cam)):
+			camera_lit_cells[c] = true
+		if is_walkable(cam.playable_cell):
+			camera_lit_cells[cam.playable_cell] = true
+
+
+## The area a camera lights (tile units): a circle, or a cone along its facing, blocked like sight.
+func get_camera_light_polygon(cam: WallCamera) -> PackedVector2Array:
+	return get_vision_polygon(cam.light_origin, Vector2(cam.facing), cam.radius_tiles, cam.cone_angle_deg, false)

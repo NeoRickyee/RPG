@@ -95,6 +95,7 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig) -> 
 	map = p_map
 	body = p_body
 	balance = p_balance
+	map.set_vision_min_coverage(balance.vision_tile_min_coverage)
 	protagonist = Protagonist.new()
 	heroine = Heroine.new()
 	companion = CompanionController.new(heroine, body, balance)

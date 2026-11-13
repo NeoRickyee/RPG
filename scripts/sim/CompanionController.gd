@@ -45,12 +45,12 @@ func get_heroine_vision_range() -> float:
 	return balance.player_vision_crouching_tiles if heroine.is_crouching else balance.player_vision_standing_tiles
 
 
-## Her cone could reach him from where she stands: he is within her vision range (`get_heroine_vision_range`)
-## with clear line of sight, whichever way she faces.
+## Her cone could reach him from where she stands, whichever way she faces: a full circle of her vision range
+## (`get_heroine_vision_range`) covers enough of his tile (`vision_tile_min_coverage`).
 func can_heroine_see_protagonist(map: SimGridMap, protagonist_cell: Vector2i, heroine_cell: Vector2i) -> bool:
-	if map.grid_distance(protagonist_cell, heroine_cell) > get_heroine_vision_range() + 0.01:
-		return false
-	return map.has_line_of_sight(heroine_cell, protagonist_cell, heroine.is_crouching, heroine.is_crouching)
+	return map.is_cell_in_vision_cone(
+		heroine_cell, Vector2.ZERO, protagonist_cell, get_heroine_vision_range(), 360.0, heroine.is_crouching, heroine.is_crouching
+	)
 
 
 ## `[Q]` switches `PASSIVE_FOLLOW <-> HOLD_COVER` only while she is free, standing, and her cone could

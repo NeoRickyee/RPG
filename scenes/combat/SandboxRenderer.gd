@@ -1,13 +1,15 @@
 class_name SandboxRenderer
 extends RefCounted
-## Draws the Y-sorted layer of the sandbox onto a canvas (the controller node, which carries the wall
-## cutaway material): 2-tile walls, wall cameras, `RoomProp`s and pawns, sorted by their baseline, then
-## the right-hand dock frame and the `F1` telemetry panel. Reads `TacticalGrid` and `CombatSim`; decides nothing.
+## Builds the Y-sorted draw list of the sandbox (2-tile walls, wall cameras, `RoomProp`s and pawns) for
+## `LitSceneLayer`, draws each item, and draws the right-hand dock and the `F1` telemetry panel.
+## Reads `TacticalGrid` and `CombatSim`; decides nothing. Light and shadow come from `scene_lit.gdshader`.
 
 const DOCK_RECT := Rect2(1344.0, 0.0, 576.0, 1080.0)
+## Base tint for props; the lighting shader greys out whatever the light does not reach.
+const PROP_TINT := Color(0.75, 0.80, 0.92)
 
 
-## One entry of the Y-sorted draw list.
+## One entry of the Y-sorted draw list. `y` is its ground line in canvas px (the sort key).
 class DrawItem:
 	enum Kind { WALL, WALL_CAMERA, ROOM_PROP, ENEMY, HEROINE, PROTAGONIST }
 	var y: float
@@ -17,42 +19,43 @@ class DrawItem:
 	var index: int = -1
 	var camera: SimGridMap.WallCamera = null
 	var enemy: Enemy = null
+	## Tile rows of ground the thing stands on, north of `y` (0 for characters).
+	var footprint_rows: int = 0
 
-	func _init(p_y: float, p_kind: Kind) -> void:
+	func _init(p_y: float, p_kind: Kind, p_rows: int = 0) -> void:
 		y = p_y
 		kind = p_kind
+		footprint_rows = p_rows
 
 
-static func draw_scene(
-	canvas: CanvasItem,
-	grid: TacticalGrid,
-	sim: CombatSim,
-	cutaway_material: ShaderMaterial,
-	show_telemetry: bool
-) -> void:
-	var font: Font = ThemeDB.fallback_font
+static func build_items(grid: TacticalGrid, sim: CombatSim) -> Array[DrawItem]:
 	var is_pinned: bool = sim.pins.is_heroine_pinned()
 	var g_scale: Vector2 = grid.scale
 	var g_pos: Vector2 = grid.position
-	WallRenderer.sync_cutaway_shader_uniforms(cutaway_material, grid, g_pos, g_scale)
 
 	var items: Array[DrawItem] = []
 	for wy in range(grid.grid_height):
 		for wx in range(grid.grid_width):
 			var wc := Vector2i(wx, wy)
 			if grid.is_2tile_wall_cell(wc):
-				var wall := DrawItem.new(g_pos.y + float((wy + 1) * grid.tile_size) * g_scale.y, DrawItem.Kind.WALL)
+				var wall := DrawItem.new(g_pos.y + float((wy + 1) * grid.tile_size) * g_scale.y, DrawItem.Kind.WALL, 1)
 				wall.cell = wc
 				items.append(wall)
 
 	for cam in grid.map.get_cameras():
-		var cam_item := DrawItem.new(g_pos.y + grid.to_px(cam.light_origin).y * g_scale.y, DrawItem.Kind.WALL_CAMERA)
+		var cam_item := DrawItem.new(g_pos.y + grid.to_px(cam.light_origin).y * g_scale.y, DrawItem.Kind.WALL_CAMERA, 1)
 		cam_item.camera = cam
 		items.append(cam_item)
 
 	var props: Array[TacticalGrid.PropArt] = grid.get_props()
 	for prop_index in range(props.size()):
-		var prop_item := DrawItem.new(g_pos.y + float((props[prop_index].anchor.y + 1) * grid.tile_size) * g_scale.y, DrawItem.Kind.ROOM_PROP)
+		var prop: TacticalGrid.PropArt = props[prop_index]
+		var top_row: int = prop.anchor.y
+		for c in prop.footprint:
+			top_row = mini(top_row, c.y)
+		var prop_item := DrawItem.new(
+			g_pos.y + float((prop.anchor.y + 1) * grid.tile_size) * g_scale.y, DrawItem.Kind.ROOM_PROP, prop.anchor.y - top_row + 1
+		)
 		prop_item.index = prop_index
 		items.append(prop_item)
 
@@ -81,24 +84,32 @@ static func draw_scene(
 	var protagonist_item := DrawItem.new(p_world.y + 14.0, DrawItem.Kind.PROTAGONIST)
 	protagonist_item.pos = p_world
 	items.append(protagonist_item)
+	return items
 
-	items.sort_custom(func(a: DrawItem, b: DrawItem) -> bool: return a.y < b.y)
 
-	for item in items:
-		match item.kind:
-			DrawItem.Kind.WALL:
-				WallRenderer.draw_wall_cell(canvas, grid, item.cell, g_pos, g_scale)
-			DrawItem.Kind.WALL_CAMERA:
-				_draw_wall_camera_mount(canvas, grid, item.camera, g_pos, g_scale)
-			DrawItem.Kind.ROOM_PROP:
-				_draw_room_prop(canvas, grid, props[item.index], grid.faded_props.has(item.index), g_pos, g_scale, show_telemetry)
-			DrawItem.Kind.ENEMY:
-				_draw_enemy_pawn(canvas, item.pos, item.enemy, font)
-			DrawItem.Kind.HEROINE:
-				_draw_heroine_pawn(canvas, grid, sim, item.pos, is_pinned, font)
-			DrawItem.Kind.PROTAGONIST:
-				_draw_protagonist_pawn(canvas, grid, sim, item.pos, font)
+## Draws one item onto `canvas` in the controller's coordinates.
+static func draw_item(canvas: CanvasItem, grid: TacticalGrid, sim: CombatSim, item: DrawItem, show_telemetry: bool) -> void:
+	var font: Font = ThemeDB.fallback_font
+	var g_scale: Vector2 = grid.scale
+	var g_pos: Vector2 = grid.position
+	match item.kind:
+		DrawItem.Kind.WALL:
+			WallRenderer.draw_wall_cell(canvas, grid, item.cell, g_pos, g_scale)
+		DrawItem.Kind.WALL_CAMERA:
+			_draw_wall_camera_mount(canvas, grid, item.camera, g_pos, g_scale)
+		DrawItem.Kind.ROOM_PROP:
+			_draw_room_prop(canvas, grid, grid.get_props()[item.index], grid.faded_props.has(item.index), g_pos, g_scale, show_telemetry)
+		DrawItem.Kind.ENEMY:
+			_draw_enemy_pawn(canvas, item.pos, item.enemy, font)
+		DrawItem.Kind.HEROINE:
+			_draw_heroine_pawn(canvas, grid, sim, item.pos, sim.pins.is_heroine_pinned(), font)
+		DrawItem.Kind.PROTAGONIST:
+			_draw_protagonist_pawn(canvas, grid, sim, item.pos, font)
 
+
+## The right-hand dock frame and, with `F1`, the telemetry panel.
+static func draw_dock(canvas: CanvasItem, sim: CombatSim, show_telemetry: bool) -> void:
+	var font: Font = ThemeDB.fallback_font
 	canvas.draw_rect(DOCK_RECT, Color("#181824"), true)
 	canvas.draw_rect(DOCK_RECT.grow(-2.0), Color("#4A4E69"), false, 2.0)
 	if show_telemetry and font != null:
@@ -171,7 +182,7 @@ static func _draw_wall_camera_mount(canvas: CanvasItem, grid: TacticalGrid, cam:
 	canvas.draw_arc(lens_world, pulse_r, 0.0, TAU, 24, Color(0.0, 0.90, 1.0, 0.50), 1.6)
 
 
-## Prop art at native size, bottom-left aligned to its anchor, light-tinted, at 45% when faded; with `F1` on,
+## Prop art at native size, bottom-left aligned to its anchor, at 45% when faded; with `F1` on,
 ## an outline per footprint cell (green = chair row, cyan = low cover, grey = tall).
 static func _draw_room_prop(
 	canvas: CanvasItem,
@@ -185,13 +196,8 @@ static func _draw_room_prop(
 	if prop.texture == null:
 		return
 	var is_tall: bool = prop.tile_type == SimGridMap.TileType.PILLAR
-	var is_lit: bool = false
-	for cell in prop.footprint:
-		if grid.is_cell_visible_to_player(cell):
-			is_lit = true
-			break
 	var alpha: float = 0.45 if faded else 1.0
-	var tint := Color(0.75, 0.80, 0.92, alpha) if is_lit else Color(0.46, 0.50, 0.64, alpha)
+	var tint := Color(PROP_TINT.r, PROP_TINT.g, PROP_TINT.b, alpha)
 
 	var cell_px := Vector2(grid.tile_size, grid.tile_size) * g_scale
 	var bottom_left := g_pos + Vector2(prop.anchor.x, prop.anchor.y + 1) * cell_px

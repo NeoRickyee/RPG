@@ -69,6 +69,34 @@ func _assert_approx(actual: float, expected: float, message: String, eps: float 
 	assert_true(absf(actual - expected) <= eps, "%s (expected %.4f, got %.4f)" % [message, expected, actual])
 
 
+func test_vision_counts_a_tile_once_a_quarter_of_it_is_covered() -> void:
+	var m := SimGridMap.new()
+	var band := func(bottom_y: float) -> PackedVector2Array:
+		return PackedVector2Array([Vector2(1, 1), Vector2(10, 1), Vector2(10, bottom_y), Vector2(1, bottom_y)])
+	_assert_approx(m.cell_coverage(band.call(7.5), Vector2i(3, 7)), 0.5, "Half of tile (3,7) is covered")
+	assert_true(m.compute_covered_cells(band.call(7.3)).has(Vector2i(3, 7)), "30% covered counts as seen")
+	assert_false(m.compute_covered_cells(band.call(7.2)).has(Vector2i(3, 7)), "20% covered does not")
+	m.set_vision_min_coverage(0.6)
+	assert_false(m.compute_covered_cells(band.call(7.5)).has(Vector2i(3, 7)), "The threshold comes from the setting")
+	m.set_vision_min_coverage(0.25)
+
+	# Shadows are exact: a pillar hides the tile right behind it, but not the open tiles beside its shadow.
+	m.set_tile_type(Vector2i(5, 7), SimGridMap.TileType.PILLAR)
+	assert_false(
+		m.is_cell_in_vision_cone(Vector2i(2, 7), Vector2.RIGHT, Vector2i(6, 7), 6.0, 145.0, false, false),
+		"Tile straight behind the pillar is in shadow"
+	)
+	assert_true(
+		m.is_cell_in_vision_cone(Vector2i(2, 7), Vector2.RIGHT, Vector2i(6, 5), 6.0, 145.0, false, false),
+		"Open tile past the pillar's shadow edge is seen"
+	)
+	# A tile whose centre is just outside the cone still counts when enough of it is inside.
+	var cone: PackedVector2Array = m.get_vision_polygon(m.cell_center(Vector2i(2, 3)), Vector2.RIGHT, 6.0, 90.0, false)
+	var edge_cell := Vector2i(4, 5) # Centre sits exactly on the 45-degree edge: half of it is inside
+	_assert_approx(m.cell_coverage(cone, edge_cell), 0.5, "Edge tile is half inside the cone", 0.03)
+	assert_true(m.is_cell_in_vision_cone(Vector2i(2, 3), Vector2.RIGHT, edge_cell, 6.0, 90.0, false, false), "Edge tile counts as seen")
+
+
 func test_grid_astar_cardinal_pathfinding_and_pillar_fade() -> void:
 	assert_eq(grid.grid_width, 21, "Default sandbox room width is 21 tiles")
 	assert_eq(grid.grid_height, 15, "Default sandbox room height is 15 tiles")

@@ -90,6 +90,7 @@ extends Resource
 @export var player_vision_standing_tiles: float = 6.0
 @export var player_vision_crouching_tiles: float = 3.5
 @export var enemy_vision_tiles: float = 5.0
+@export_range(0.05, 1.0, 0.05) var vision_tile_min_coverage: float = 0.25 ## Share of a tile a vision or light shape must cover for the tile to count as seen (every viewer and camera)
 @export var enemy_alert_broadcast_tiles: float = 8.0
 @export var companion_leash_tiles: int = 1 ## PASSIVE_FOLLOW regroups when farther than this (Manhattan) from him
 @export var heroine_dash_range_tiles: float = 6.0

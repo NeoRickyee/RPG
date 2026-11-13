@@ -28,6 +28,8 @@ enum WallSegmentKind {
 const WallPieceScript = preload("res://scenes/combat/walls/WallPiece.gd")
 const TEX_WALLS: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png")
 const TILE_TYPE_WALL: int = 1
+## Base wall tint; the lighting shader greys out walls the light does not reach.
+const WALL_TINT := Color(0.72, 0.76, 0.88)
 
 const TILE_PX: float = 32.0
 const HALF_TILE_PX: float = 16.0
@@ -167,7 +169,7 @@ static func get_southmost_wall_row(grid: Node2D, cell: Vector2i) -> int:
 	return y
 
 
-## Encodes the logical wall anchor row `wy` (`0..63`) into `COLOR.a` (`[0.745, 0.992]`) for `wall_cutaway.gdshader`.
+## Encodes the logical wall anchor row `wy` (`0..63`) into `COLOR.a` (`[0.745, 0.992]`) for `scene_lit.gdshader`.
 static func encode_wall_row_alpha(anchor_row: int) -> float:
 	var clamped_row: int = clampi(anchor_row, 0, 63)
 	return (CUTAWAY_ROW_ALPHA_BASE + float(clamped_row)) / 255.0
@@ -315,7 +317,7 @@ static func _get_cell_override_definition(grid: Node2D, cell: Vector2i) -> Dicti
 # Shader Uniform Synchronization
 # ==============================================================================
 
-## Synchronizes world-space fade lobes from `grid.wall_fade_lobes` into `wall_cutaway.gdshader`.
+## Synchronizes world-space fade lobes from `grid.wall_fade_lobes` into `scene_lit.gdshader`.
 static func sync_cutaway_shader_uniforms(
 	material: ShaderMaterial,
 	grid: Node2D,
@@ -324,6 +326,13 @@ static func sync_cutaway_shader_uniforms(
 ) -> void:
 	if material == null or grid == null:
 		return
+	var params: Dictionary = cutaway_shader_params(grid, g_pos, g_scale)
+	for key in params:
+		material.set_shader_parameter(key, params[key])
+
+
+## The cutaway uniforms for `scene_lit.gdshader` (name -> value), from `grid.wall_fade_lobes`.
+static func cutaway_shader_params(grid: Node2D, g_pos: Vector2, g_scale: Vector2) -> Dictionary:
 	var raw_lobes: Array = grid.get("wall_fade_lobes")
 	var t_size: int = int(grid.get("tile_size"))
 	var packed_lobes: Array[Vector4] = []
@@ -341,12 +350,14 @@ static func sync_cutaway_shader_uniforms(
 	while packed_lobes.size() < MAX_SHADER_FADE_LOBES:
 		packed_lobes.append(Vector4.ZERO)
 		packed_bottom_y.append(999999.0)
-	material.set_shader_parameter("fade_lobe_count", max_lobes)
-	material.set_shader_parameter("fade_lobes", packed_lobes)
-	material.set_shader_parameter("fade_lobe_source_bottom_y", packed_bottom_y)
-	material.set_shader_parameter("grid_offset_y", g_pos.y)
-	material.set_shader_parameter("tile_px", float(t_size))
-	material.set_shader_parameter("wall_scale_y", g_scale.y)
+	return {
+		"fade_lobe_count": max_lobes,
+		"fade_lobes": packed_lobes,
+		"fade_lobe_source_bottom_y": packed_bottom_y,
+		"grid_offset_y": g_pos.y,
+		"tile_px": float(t_size),
+		"wall_scale_y": g_scale.y,
+	}
 
 
 # ==============================================================================
@@ -371,7 +382,7 @@ static func draw_wall_cell(
 	if def.is_empty():
 		return
 
-	var rgb: Color = _compute_wall_lighting_rgb(grid, cell)
+	var rgb: Color = WALL_TINT
 	var piece_id: StringName = info.get("piece_id", &"") as StringName
 	var is_solid_outer_perimeter: bool = (
 		int(info["kind"]) == WallSegmentKind.PERIMETER_SIDE
@@ -399,9 +410,10 @@ static func draw_wall_cell(
 	)
 
 
-## Draws floor-plane drop shadows and outer West/East perimeter wall pieces onto `grid` (`TacticalGrid`).
-static func draw_floor_shadow_and_perimeter_wall(grid: Node2D, cell: Vector2i, rect: Rect2) -> void:
-	if grid == null:
+## Draws floor-plane drop shadows and outer West/East perimeter wall pieces of `grid` (`TacticalGrid`) onto
+## `canvas` (its floor layer).
+static func draw_floor_shadow_and_perimeter_wall(canvas: CanvasItem, grid: Node2D, cell: Vector2i, rect: Rect2) -> void:
+	if grid == null or canvas == null:
 		return
 	var info: Dictionary = classify_wall_cell(grid, cell)
 	var def: Dictionary = _resolve_cell_definition(grid, cell, info)
@@ -410,16 +422,16 @@ static func draw_floor_shadow_and_perimeter_wall(grid: Node2D, cell: Vector2i, r
 	var casts_shadow: bool = bool(def.get("has_floor_drop_shadow", true))
 	if casts_shadow and bool(grid.call("is_walkable", cell + Vector2i.DOWN)):
 		var shadow_rect := Rect2(rect.position.x, rect.position.y + t_size, t_size, 8.0)
-		grid.draw_rect(shadow_rect, Color(0.0, 0.0, 0.0, 0.45), true)
+		canvas.draw_rect(shadow_rect, Color(0.0, 0.0, 0.0, 0.45), true)
 
 	if is_2tile_wall_cell(grid, cell):
 		return
 
 	var faded_pillars: Dictionary = grid.get("faded_pillar_cells")
 	var wall_alpha: float = 0.45 if faded_pillars.has(cell) else 1.0
-	var side_tint := Color(0.56, 0.60, 0.72, wall_alpha)
+	var side_tint := Color(WALL_TINT.r, WALL_TINT.g, WALL_TINT.b, wall_alpha)
 	_draw_wall_piece_layers(
-		grid,
+		canvas,
 		def.get("layers", []) as Array,
 		rect.position,
 		Vector2.ONE,
@@ -493,18 +505,3 @@ static func _draw_wall_piece_layers(
 				var use_tint: Color = s_tint if (baseboard_height_px > 0.0 and y0 >= split_y) else f_tint
 				var full_dst := Rect2(anchor_top_left + local_dst.position * g_scale, local_dst.size * g_scale)
 				canvas.draw_texture_rect_region(tex, full_dst, src_r, use_tint)
-
-
-static func _compute_wall_lighting_rgb(grid: Node2D, cell: Vector2i) -> Color:
-	var p_lit: Dictionary = grid.get("player_lit_cells")
-	var c_lit: Dictionary = grid.get("camera_lit_cells")
-	var check_cells: Array[Vector2i] = [
-		cell + Vector2i.DOWN,
-		cell + Vector2i.LEFT,
-		cell + Vector2i.RIGHT,
-		cell + Vector2i.UP,
-	]
-	for adj in check_cells:
-		if p_lit.has(adj) or c_lit.has(adj):
-			return Color(0.72, 0.76, 0.88, 1.0)
-	return Color(0.50, 0.54, 0.66, 1.0)
