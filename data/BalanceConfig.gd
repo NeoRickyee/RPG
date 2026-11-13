@@ -41,14 +41,16 @@ extends Resource
 @export var self_unpin_delay_ticks: int = 1
 ## Mana spent (via spend_mana) to shove the attacker off; the attacker is then in an ordinary fight with her.
 @export var self_unpin_mana_cost: float = 20.0
+## Damage dealt by sel-unpin to all pinning enemies
+@export var self_unpin_damage: float = 20.0
 
 @export_group("Fights (HP and damage)")
 @export var patrol_enemy_hp: float = 30.0 ## Standard patrol enemy HP
 @export var patrol_enemy_attack_mana_cost: float = 6.0 ## spend_mana per patrol-enemy hit that lands on her
 @export var heroine_attack_damage: float = 10.0 ## Damage per heroine attack in a fight
-@export var heroine_attack_mana_cost: float = 2.0 ## spend_mana per heroine attack
+@export var heroine_attack_mana_cost: float = 0.0 ## spend_mana per heroine attack
 @export_range(0.05, 1.0, 0.05) var alerted_damage_multiplier: float = 0.5 ## Damage multiplier against an alerted (!) target
-@export var assassination_damage: float = 100.0 ## Dash-Strike or a kill on an unalerted target
+@export var assassination_damage: float = 50.0 ## attack damage on an unalerted target, including the attack portion of a dash strick
 @export var protagonist_knockaside_tiles: int = 1 ## How far an enemy shoves the protagonist off its path to her (1-2)
 @export var protagonist_revive_mana_cost: float = 15.0 ## spend_mana when she brings a downed protagonist back
 
@@ -56,7 +58,7 @@ extends Resource
 @export var crystal_max_charge: float = 150.0
 @export var crystal_contamination_instability_spike: float = 50.0
 @export var crystal_contact_max_distance_tiles: float = 2.0 ## Hand-off range
-@export var crystal_throw_range_tiles: float = 4.0 ## Throw range (requires clear line of sight)
+@export var crystal_throw_range_tiles: float = 4.0 ## Throw range
 @export_range(0.0, 1.0, 0.01) var crystal_call_mana_ratio: float = 0.10 ## Sensory Resonance Call cost: spend_mana(ratio * mana_total)
 @export var crystal_flicker_min_hz: float = 0.5
 @export var crystal_flicker_max_hz: float = 12.0
