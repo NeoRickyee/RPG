@@ -1,3 +1,4 @@
+@tool
 class_name GameEvent
 extends Resource
 ## One data-driven event (`docs/design/events.md`): a trigger, conditions that only read state, chance and

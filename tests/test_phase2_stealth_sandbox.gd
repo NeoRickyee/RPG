@@ -1201,7 +1201,8 @@ func test_play_and_fast_controls_are_ready_for_on_screen_buttons() -> void:
 		TickManagerBus.AutoPlay.PLAY, TickManagerBus.AutoPlay.OFF,
 	], "Buttons toggle and switch modes; every change is signalled for the UI")
 	assert_eq(tm.get_auto_play(), TickManagerBus.AutoPlay.OFF, "State is queryable")
-	assert_true(InputMap.has_action("time_play") and InputMap.has_action("time_fast"), "Keyboard controls exist")
+	# Read the project settings, not `InputMap`: inside the editor `InputMap` holds the editor's own actions.
+	assert_true(ProjectSettings.has_setting("input/time_play") and ProjectSettings.has_setting("input/time_fast"), "Keyboard controls exist")
 
 
 func test_molotov_never_burns_the_thrower_and_he_cannot_walk_into_fire() -> void:

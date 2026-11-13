@@ -1,3 +1,4 @@
+@tool
 class_name ContentPolicy
 extends Resource
 ## Per-build content ceiling consumed by the `ContentGate` autoload.

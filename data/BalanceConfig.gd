@@ -1,3 +1,4 @@
+@tool
 class_name BalanceConfig
 extends Resource
 ## Centralized balancing and tuning configuration for all core game systems.
