@@ -39,11 +39,13 @@ The pillars in [overview.md](docs/design/overview.md) apply to every change, esp
 - **Statically typed GDScript** for Godot 4: `TileMapLayer`, `CharacterBody2D`, `PointLight2D`, `@export`, `await`. Never use the Godot 3 equivalents.
 - **Clean mechanical terms** in code and chat (`instability_gauge`, `outfit_integrity_tier`, `GrabState`, `EscalationLevel`, "surface contact", "hard escalation"). Explicit scenario prose belongs only in the gated localization files. This keeps LLM safety filters (Gemini, Antigravity) from blocking whole responses.
 - Edit `.gd` and `.tscn` files directly on disk. Use the Godot AI MCP bridge (`hi-godot/godot-ai`) to run scenes, read logs, and inspect the live scene tree.
-- Tests are GUT suites in `tests/` (`extends GutTest`). Run them all headless from the project folder with `godot --headless --path . -s addons/gut/gut_cmdln.gd -gexit` (settings in `.gutconfig.json`), or from the GUT panel in the editor. After adding a script with a new `class_name`, open the editor once so Godot registers it.
+- Tests are GUT suites in `tests/` (`extends GutTest`). Run them all headless from the project folder with `<godot> --headless --path . -s addons/gut/gut_cmdln.gd -gexit` (settings in `.gutconfig.json`), or from the GUT panel in the editor; `.github/workflows/tests.yml` runs them on every push. After adding a script with a new `class_name`, register it before running tests: open the editor once, or run `<godot> --headless --path . --import` under a timeout (it finishes the import but does not exit while the Godot AI plugin is enabled).
+- **Delete what a change makes unused** in the same change: old helpers, flags, constants, tests of removed code and the docs that describe them. Git keeps the history.
 
 ## Tooling
 
-- **Workstation**: Windows 11 with an NVIDIA GPU. Godot 4.x Standard (not .NET).
+- **Workstation**: Windows 11 with an NVIDIA GPU. Godot 4.7.2 Standard (not .NET).
+- **Godot binary** (`<godot>` above): `D:\RPG\Godot_v4.7.2-stable_win64_console.exe` for the command line (it prints to the terminal), `D:\RPG\Godot_v4.7.2-stable_win64.exe` for the editor.
 - **IDE and MCP**: Google Antigravity or Claude Code, with the Godot AI plugin (enable it under Project Settings > Plugins and click Configure for your client in its dock).
 - **Planned addons**: LimboAI, Aseprite Wizard, Dialogue Manager 3, Phantom Camera.
 - **Art (Phase 6)**: Aseprite with PixelLab or Retro Diffusion for 32x48 walk and 64x64 encounter sprites; ComfyUI for event art; Krita, Photoshop or Clip Studio for layered portraits.

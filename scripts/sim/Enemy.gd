@@ -18,15 +18,13 @@ enum State {
 ## Who an alerted enemy is going for (`docs/design/combat.md`, target priority).
 enum ChaseTarget { NONE, HEROINE, PROTAGONIST }
 
-const NO_CELL := Vector2i(-1, -1)
-
 var enemy_id: StringName = &"enemy"
 var state: State = State.PATROL
 ## Cell a drifting enemy is heading to.
-var investigate_target_cell: Vector2i = NO_CELL
-## Last cells where it saw each target (`NO_CELL` = no memory). The chase only reacts to these.
-var last_seen_heroine_cell: Vector2i = NO_CELL
-var last_seen_protagonist_cell: Vector2i = NO_CELL
+var investigate_target_cell: Vector2i = Grid.NO_CELL
+## Last cells where it saw each target (`Grid.NO_CELL` = no memory). The chase only reacts to these.
+var last_seen_heroine_cell: Vector2i = Grid.NO_CELL
+var last_seen_protagonist_cell: Vector2i = Grid.NO_CELL
 
 ## Board shared by every enemy in the combat (set by `CombatSim.add_enemy`).
 var blackboard: SquadBlackboard = null
@@ -94,9 +92,9 @@ func remember_sighting(target_cell: Vector2i, target_is_heroine: bool) -> void:
 
 ## Target priority: the free heroine first, then the protagonist; only targets it has seen.
 func select_chase_target(heroine_is_pinned: bool) -> ChaseTarget:
-	if not heroine_is_pinned and last_seen_heroine_cell != NO_CELL:
+	if not heroine_is_pinned and last_seen_heroine_cell != Grid.NO_CELL:
 		return ChaseTarget.HEROINE
-	if last_seen_protagonist_cell != NO_CELL:
+	if last_seen_protagonist_cell != Grid.NO_CELL:
 		return ChaseTarget.PROTAGONIST
 	return ChaseTarget.NONE
 
@@ -107,7 +105,7 @@ func get_chase_goal(heroine_is_pinned: bool) -> Vector2i:
 			return last_seen_heroine_cell
 		ChaseTarget.PROTAGONIST:
 			return last_seen_protagonist_cell
-	return NO_CELL
+	return Grid.NO_CELL
 
 
 ## Energy cost per action for the accumulator, derived from the current state.

@@ -4,7 +4,7 @@
 
 ## Phase 1: Core state and ticks (done)
 
-`project.godot` (1920x1080, input map, translation CSV), `GameState` (mana math, Peak, tiers, SLG clock), `TickManager` (energy accumulator and the three tick modes), and headless tests for the math and the fail-forward cases.
+`project.godot` (1920x1080, input map, translation CSV), `HeroineBody` (mana math, Peak, tiers), `GameState` (SLG clock, saves), `ActionEnergy` and `CombatSim` (the energy accumulator and the tick order), `TickManager` (auto-play clock), and headless tests for the math and the fail-forward cases.
 
 ## Phase 2: Stealth sandbox (in progress, current focus)
 

@@ -27,8 +27,6 @@ const HOLD_CLOSE_TWEEN_SEC: float = 0.18
 ## Test mode for tuning her AI: draw her vision cone and show her through the fog (toggle with `F2`).
 @export var heroine_debug_view: bool = false
 
-var _injected_game_state: GameStateBus = null
-var _injected_tick_manager: TickManagerBus = null
 var _embrace_tween: Tween = null
 
 var grid: TacticalGrid = null
@@ -38,21 +36,12 @@ var sim: CombatSim = null
 var show_debug_telemetry: bool = false
 
 
-func set_system_overrides(gs: GameStateBus, tm: TickManagerBus) -> void:
-	_injected_game_state = gs
-	_injected_tick_manager = tm
-
-
 func _gs() -> GameStateBus:
-	if _injected_game_state != null:
-		return _injected_game_state
-	return get_tree().root.get_node_or_null("GameState") as GameStateBus if is_inside_tree() else null
+	return _autoload("GameState") as GameStateBus
 
 
 func _tm() -> TickManagerBus:
-	if _injected_tick_manager != null:
-		return _injected_tick_manager
-	return get_tree().root.get_node_or_null("TickManager") as TickManagerBus if is_inside_tree() else null
+	return _autoload("TickManager") as TickManagerBus
 
 
 func _autoload(node_name: String) -> Node:
@@ -79,7 +68,7 @@ func _process(_delta: float) -> void:
 func _setup_sandbox() -> void:
 	var gs: GameStateBus = _gs()
 	if gs == null:
-		push_error("StealthSandboxController needs the GameState autoload (or set_system_overrides).")
+		push_error("StealthSandboxController needs the GameState autoload.")
 		return
 
 	if grid == null:

@@ -17,8 +17,6 @@ class StepResult:
 		heroine_cell = h_cell
 
 
-const NO_CELL := Vector2i(-1, -1)
-
 var heroine: Heroine
 var body: HeroineBody
 var balance: BalanceConfig
@@ -94,7 +92,7 @@ func resolve_protagonist_step(
 	protagonist_cell: Vector2i,
 	heroine_cell: Vector2i,
 	move_delta: Vector2i,
-	blocked_enemy_cells: Dictionary = {},
+	blocked_enemy_cells: Dictionary[Vector2i, bool] = {},
 	is_heroine_anchored: bool = false
 ) -> StepResult:
 	var result := StepResult.new(protagonist_cell, heroine_cell)
@@ -139,20 +137,20 @@ func resolve_protagonist_step(
 
 
 ## Regroup goal: the free cell next to the protagonist (cardinal) that is cheapest to reach.
-## Free = walkable, not an enemy, not burning. Returns `NO_CELL` when every side is taken.
+## Free = walkable, not an enemy, not burning. Returns `Grid.NO_CELL` when every side is taken.
 func choose_regroup_cell(
 	map: SimGridMap,
 	heroine_cell: Vector2i,
 	protagonist_cell: Vector2i,
-	blocked_enemy_cells: Dictionary,
-	hazard_cells: Dictionary
+	blocked_enemy_cells: Dictionary[Vector2i, bool],
+	hazard_cells: Dictionary[Vector2i, bool]
 ) -> Vector2i:
-	var best: Vector2i = NO_CELL
+	var best: Vector2i = Grid.NO_CELL
 	var best_len: int = 1 << 30
-	var solid: Dictionary = blocked_enemy_cells.duplicate()
+	var solid: Dictionary[Vector2i, bool] = blocked_enemy_cells.duplicate()
 	solid.merge(hazard_cells)
 	solid[protagonist_cell] = true
-	for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+	for d: Vector2i in Grid.CARDINALS:
 		var cand: Vector2i = protagonist_cell + d
 		if not map.can_move_between(cand, protagonist_cell) and not map.can_move_between(protagonist_cell, cand):
 			continue
@@ -174,12 +172,12 @@ func step_heroine_follow_ai(
 	map: SimGridMap,
 	heroine_cell: Vector2i,
 	protagonist_cell: Vector2i,
-	blocked_enemy_cells: Dictionary = {},
+	blocked_enemy_cells: Dictionary[Vector2i, bool] = {},
 	is_heroine_pinned: bool = false,
-	danger_vision_cells: Dictionary = {},
+	danger_vision_cells: Dictionary[Vector2i, bool] = {},
 	step_index_in_tick: int = 0,
 	update_game_state: bool = true,
-	hazard_cells: Dictionary = {}
+	hazard_cells: Dictionary[Vector2i, bool] = {}
 ) -> Vector2i:
 	if is_heroine_pinned:
 		return heroine_cell
@@ -191,17 +189,16 @@ func step_heroine_follow_ai(
 		return heroine_cell
 
 	var goal: Vector2i = choose_regroup_cell(map, heroine_cell, protagonist_cell, blocked_enemy_cells, hazard_cells)
-	if goal == NO_CELL or goal == heroine_cell:
+	if goal == Grid.NO_CELL or goal == heroine_cell:
 		return heroine_cell
 
-	var avoid_cells: Dictionary = danger_vision_cells.duplicate()
-	var hard_solid: Dictionary = blocked_enemy_cells.duplicate()
+	var avoid_cells: Dictionary[Vector2i, bool] = danger_vision_cells.duplicate()
+	var hard_solid: Dictionary[Vector2i, bool] = blocked_enemy_cells.duplicate()
 	hard_solid.merge(hazard_cells)
 	hard_solid[protagonist_cell] = true
-	var safe_solid_cells: Dictionary = hard_solid.duplicate()
-	for raw_ec in blocked_enemy_cells.keys():
-		var ec: Vector2i = raw_ec as Vector2i
-		for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+	var safe_solid_cells: Dictionary[Vector2i, bool] = hard_solid.duplicate()
+	for ec: Vector2i in blocked_enemy_cells:
+		for d: Vector2i in Grid.CARDINALS:
 			var adj: Vector2i = ec + d
 			avoid_cells[adj] = true
 			if adj != heroine_cell and adj != goal:
@@ -230,11 +227,11 @@ func get_heroine_next_turn_preview_cells(
 	map: SimGridMap,
 	heroine_cell: Vector2i,
 	protagonist_cell: Vector2i,
-	blocked_enemy_cells: Dictionary,
-	danger_vision_cells: Dictionary,
+	blocked_enemy_cells: Dictionary[Vector2i, bool],
+	danger_vision_cells: Dictionary[Vector2i, bool],
 	actions_next_tick: int,
 	is_heroine_pinned: bool,
-	hazard_cells: Dictionary = {}
+	hazard_cells: Dictionary[Vector2i, bool] = {}
 ) -> Array[Vector2i]:
 	var preview: Array[Vector2i] = []
 	if is_heroine_pinned or actions_next_tick <= 0:
@@ -263,11 +260,11 @@ func get_heroine_next_turn_preview_cells(
 
 ## One step along the shortest path to a free cell next to `target_cell` (used to reach his attacker).
 ## Returns `heroine_cell` when she is already next to it or has no way there.
-func step_toward_contact(map: SimGridMap, heroine_cell: Vector2i, target_cell: Vector2i, solid_cells: Dictionary) -> Vector2i:
+func step_toward_contact(map: SimGridMap, heroine_cell: Vector2i, target_cell: Vector2i, solid_cells: Dictionary[Vector2i, bool]) -> Vector2i:
 	if map.manhattan_distance(heroine_cell, target_cell) <= 1:
 		return heroine_cell
 	var best_path: Array[Vector2i] = []
-	for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+	for d: Vector2i in Grid.CARDINALS:
 		var cand: Vector2i = target_cell + d
 		if not map.is_walkable(cand) or solid_cells.has(cand):
 			continue
@@ -292,7 +289,7 @@ func can_execute_dash_strike(
 		return false
 	if not can_dash_now():
 		return false
-	return map.grid_distance(heroine_cell, enemy_cell) <= balance.heroine_dash_range_tiles + 0.01
+	return Grid.within(heroine_cell, enemy_cell, balance.heroine_dash_range_tiles)
 
 
 ## Dash is ready: no cooldown, standing, and enough usable mana.

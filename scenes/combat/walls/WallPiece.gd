@@ -26,7 +26,7 @@ const WALL_TEXTURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/
 ## that stays 100% solid (`alpha = 1.0`) when the upper wall body fades.
 @export var baseboard_height_px: float = 5.0:
 	set(value):
-		baseboard_height_px = clampf(value, 0.0, float(TILE_PX))
+		baseboard_height_px = clampf(value, 0.0, float(Grid.TILE_PX))
 		queue_redraw()
 
 ## Whether this wall piece casts an 8px floor drop shadow onto a walkable cell South of it.
@@ -89,21 +89,21 @@ func _draw_editor_preview() -> void:
 	if not has_composite_children() and texture != null:
 		var size_cells: Vector2i = get_size_cells()
 		var px_region: Rect2 = get_pixel_region()
-		var dst := Rect2(0.0, float(TILE_PX - size_cells.y * TILE_PX), px_region.size.x, px_region.size.y)
+		var dst := Rect2(0.0, float(Grid.TILE_PX - size_cells.y * Grid.TILE_PX), px_region.size.x, px_region.size.y)
 		draw_texture_rect_region(texture, dst, px_region)
 
 	# Draw the 1x1 logical collision footprint on the floor cell `(0, 0, 32, 32)`
 	var footprint_tint := Color(0.95, 0.35, 0.25, 0.28)
 	for offset in get_footprint_offsets():
-		draw_rect(Rect2(float(offset.x * TILE_PX), float(offset.y * TILE_PX), TILE_PX, TILE_PX), footprint_tint, true)
-		draw_rect(Rect2(float(offset.x * TILE_PX), float(offset.y * TILE_PX), TILE_PX, TILE_PX), Color(0.95, 0.35, 0.25, 0.65), false, 1.0)
+		draw_rect(Rect2(float(offset.x * Grid.TILE_PX), float(offset.y * Grid.TILE_PX), Grid.TILE_PX, Grid.TILE_PX), footprint_tint, true)
+		draw_rect(Rect2(float(offset.x * Grid.TILE_PX), float(offset.y * Grid.TILE_PX), Grid.TILE_PX, Grid.TILE_PX), Color(0.95, 0.35, 0.25, 0.65), false, 1.0)
 
 	# When inspecting the WallPiece `.tscn` directly as the edited scene root, draw helpful cell guides
 	# for `wy - 2` (`y = -64..-32`), `wy - 1` (`y = -32..0`), and the `5px` baseboard line (`y = 27`).
 	if get_tree() != null and get_tree().edited_scene_root == self:
-		draw_rect(Rect2(0.0, -2.0 * float(TILE_PX), float(TILE_PX), float(TILE_PX)), Color(0.55, 0.75, 1.0, 0.25), false, 1.0)
-		draw_rect(Rect2(0.0, -1.0 * float(TILE_PX), float(TILE_PX), float(TILE_PX)), Color(0.55, 0.75, 1.0, 0.25), false, 1.0)
+		draw_rect(Rect2(0.0, -2.0 * float(Grid.TILE_PX), float(Grid.TILE_PX), float(Grid.TILE_PX)), Color(0.55, 0.75, 1.0, 0.25), false, 1.0)
+		draw_rect(Rect2(0.0, -1.0 * float(Grid.TILE_PX), float(Grid.TILE_PX), float(Grid.TILE_PX)), Color(0.55, 0.75, 1.0, 0.25), false, 1.0)
 		if baseboard_height_px > 0.0:
-			var base_y: float = float(TILE_PX) - baseboard_height_px
-			draw_line(Vector2(0.0, base_y), Vector2(float(TILE_PX), base_y), Color(0.0, 0.90, 1.0, 0.65), 1.0)
+			var base_y: float = float(Grid.TILE_PX) - baseboard_height_px
+			draw_line(Vector2(0.0, base_y), Vector2(float(Grid.TILE_PX), base_y), Color(0.0, 0.90, 1.0, 0.65), 1.0)
 

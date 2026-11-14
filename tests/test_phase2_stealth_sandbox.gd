@@ -54,6 +54,28 @@ func _assert_approx(actual: float, expected: float, message: String, eps: float 
 	assert_true(absf(actual - expected) <= eps, "%s (expected %.4f, got %.4f)" % [message, expected, actual])
 
 
+func test_map_from_rows_reads_walls_cover_water_and_chair_rows() -> void:
+	var m := SimGridMap.from_rows([
+		"#######",
+		"#..P..#",
+		"#.L-.~#",
+		"#..|..#",
+		"#######",
+	])
+	assert_eq(Vector2i(m.width, m.height), Vector2i(7, 5), "Size comes from the rows")
+	assert_eq(m.get_tile_type(Vector2i(0, 0)), SimGridMap.TileType.WALL, "# is a wall")
+	assert_true(m.is_walkable(Vector2i(1, 1)), ". is floor")
+	assert_eq(m.get_tile_type(Vector2i(3, 1)), SimGridMap.TileType.PILLAR, "P is a pillar")
+	assert_false(m.is_walkable(Vector2i(2, 2)), "L is low cover: it blocks movement")
+	assert_true(m.has_line_of_sight(Vector2i(1, 2), Vector2i(4, 2), false, false), "Standing units see over low cover")
+	assert_false(m.has_line_of_sight(Vector2i(1, 2), Vector2i(4, 2), true, false), "A crouching viewer does not")
+	assert_eq(m.get_tile_type(Vector2i(5, 2)), SimGridMap.TileType.CONTAMINATED_WATER, "~ is contaminated water")
+	assert_true(m.can_move_between(Vector2i(4, 2), Vector2i(3, 2)), "- is entered sideways")
+	assert_false(m.can_move_between(Vector2i(3, 3), Vector2i(3, 2)), "- is not entered from below")
+	assert_true(m.can_move_between(Vector2i(3, 2), Vector2i(3, 3)) == false, "- and | do not connect across axes")
+	assert_false(m.can_move_between(Vector2i(2, 3), Vector2i(3, 3)), "| is not entered sideways")
+
+
 func test_vision_counts_a_tile_once_a_quarter_of_it_is_covered() -> void:
 	var m := SimGridMap.new()
 	var band := func(bottom_y: float) -> PackedVector2Array:
@@ -820,7 +842,6 @@ func test_wall_renderer_autotiles_horizontal_single_wide_and_vertical_walls() ->
 
 
 func test_wall_piece_scenes_load_and_neighbor_selector_distinguishes_pillar_corners_and_junctions() -> void:
-	WallRenderer.clear_wall_piece_cache()
 	for piece_id: StringName in WallRenderer.WALL_PIECE_SCENES.keys():
 		var path: String = String(WallRenderer.WALL_PIECE_SCENES[piece_id])
 		var def: Dictionary = WallRenderer.get_wall_piece_definition(path)
@@ -1133,7 +1154,7 @@ func test_enemies_chase_the_last_seen_position_then_give_up() -> void:
 	assert_true(chaser.cell.x < 14, "It moved toward (9, 2)")
 	for _i in range(8):
 		sim.command_wait()
-	assert_eq(chaser.last_seen_heroine_cell, Enemy.NO_CELL, "Reaching the spot without seeing her clears the memory")
+	assert_eq(chaser.last_seen_heroine_cell, Grid.NO_CELL, "Reaching the spot without seeing her clears the memory")
 	assert_ne(chaser.state, PatrolEnemy.State.ALERT, "With nothing left to chase it stops chasing")
 
 
@@ -1316,12 +1337,12 @@ func test_molotov_on_a_tier0_heroine_is_the_only_game_over() -> void:
 
 
 func test_follow_leash_targets_a_free_cell_next_to_him() -> void:
-	var blocked: Dictionary = {Vector2i(9, 3): true}
+	var blocked: Dictionary[Vector2i, bool] = {Vector2i(9, 3): true}
 	var goal: Vector2i = sim.companion.choose_regroup_cell(map, Vector2i(4, 3), Vector2i(10, 3), blocked, {})
 	assert_eq(map.manhattan_distance(goal, Vector2i(10, 3)), 1, "Goal is next to him")
 	assert_ne(goal, Vector2i(9, 3), "Never a cell an enemy stands on")
-	var all_blocked: Dictionary = {Vector2i(9, 3): true, Vector2i(11, 3): true, Vector2i(10, 2): true, Vector2i(10, 4): true}
-	assert_eq(sim.companion.choose_regroup_cell(map, Vector2i(4, 3), Vector2i(10, 3), all_blocked, {}), CompanionController.NO_CELL, "No free side: no goal")
+	var all_blocked: Dictionary[Vector2i, bool] = {Vector2i(9, 3): true, Vector2i(11, 3): true, Vector2i(10, 2): true, Vector2i(10, 4): true}
+	assert_eq(sim.companion.choose_regroup_cell(map, Vector2i(4, 3), Vector2i(10, 3), all_blocked, {}), Grid.NO_CELL, "No free side: no goal")
 
 	sim.enemies.clear()
 	sim.protagonist.cell = Vector2i(10, 3)

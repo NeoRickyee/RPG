@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+env:
+  GODOT_VERSION: 4.7.2-stable
+
+jobs:
+  gut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot
+        run: |
+          curl -sL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" "$RUNNER_TEMP/godot"
+          rm godot.zip
+
+      # The import registers every `class_name`. With the Godot AI plugin enabled the headless editor
+      # does not exit after importing, so it runs under a timeout.
+      - name: Import the project
+        run: timeout 180 "$RUNNER_TEMP/godot" --headless --path . --import || true
+
+      - name: Run GUT
+        run: timeout 300 "$RUNNER_TEMP/godot" --headless --path . -s addons/gut/gut_cmdln.gd -gexit

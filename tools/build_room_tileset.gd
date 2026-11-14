@@ -13,7 +13,7 @@ extends SceneTree
 ## as `RoomProp` scenes in `res://scenes/combat/props/` rather than in this TileSet.
 
 const OUTPUT_PATH: String = "res://assets/tilesets/stealth_room_tileset.tres"
-const TILE_PX: int = 32
+const TILE_PX: int = Grid.TILE_PX
 
 const OFFICE_DIR: String = "res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/"
 const TEX_FURNITURE: String = OFFICE_DIR + "Office_Furniture_32x32_Shadow.png"

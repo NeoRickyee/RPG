@@ -2,8 +2,8 @@ class_name TacticalGrid
 extends Node2D
 ## Floor-plane view of the combat map. Builds the room (code-built default or painted `TileMapLayer`s plus
 ## `RoomProp` scenes) into a `SimGridMap`, keeps the art that goes with it, and draws the floor, vision fans,
-## tile overlays, scent ring, intent paths and fog pings. Walls, props and pawns are Y-sorted and drawn by
-## `StealthSandboxController` through `SandboxRenderer`.
+## tile overlays, scent ring, intent paths and fog pings. Walls, props and pawns are Y-sorted on `LitSceneLayer`
+## and drawn by `SandboxRenderer`.
 ##
 ## Game rules live in `CombatSim`; this node only reads it (`refresh_overlays`) and never decides outcomes.
 
@@ -61,9 +61,6 @@ class IntentArrow:
 	var color: Color
 
 
-## Logical tile size in pixels. The sim works in tiles; this view converts.
-const TILE_SIZE: int = 32
-
 var map: SimGridMap = SimGridMap.new()
 ## Sim this view reads. Null for a bare map (authoring tests).
 var sim: CombatSim = null
@@ -76,24 +73,24 @@ var grid_height: int:
 		return map.height
 var tile_size: int:
 	get:
-		return TILE_SIZE
-var camera_lit_cells: Dictionary:
+		return Grid.TILE_PX
+var camera_lit_cells: Dictionary[Vector2i, bool]:
 	get:
 		return map.camera_lit_cells
 
-var _floor_decals: Dictionary = {} ## Vector2i -> TileSprite
+var _floor_decals: Dictionary[Vector2i, TileSprite] = {} ## Vector2i -> TileSprite
 var _props: Array[PropArt] = []
-var _prop_cells: Dictionary = {} ## Footprint cell -> index into `_props`
-var faded_props: Dictionary = {} ## Prop index -> true while faded to 45%
+var _prop_cells: Dictionary[Vector2i, int] = {} ## Footprint cell -> index into `_props`
+var faded_props: Dictionary[int, bool] = {} ## Prop index -> true while faded to 45%
 ## Explicit per-cell `WallPiece` definitions (read by `WallRenderer`): Vector2i -> Dictionary
-var _wall_piece_overrides: Dictionary = {}
+var _wall_piece_overrides: Dictionary[Vector2i, Dictionary] = {}
 
 # Overlay caches, rebuilt by `refresh_overlays()` and read by `_draw()` / `WallRenderer`.
-var watched_enemy_cells: Dictionary = {} ## Cells inside a visible enemy's cone (red borders)
-var player_lit_cells: Dictionary = {}
-var heroine_lit_cells: Dictionary = {}
-var aura_affected_cells: Dictionary = {} ## Walkable cells inside `aura_scent_radius`
-var faded_pillar_cells: Dictionary = {}
+var watched_enemy_cells: Dictionary[Vector2i, bool] = {} ## Cells inside a visible enemy's cone (red borders)
+var player_lit_cells: Dictionary[Vector2i, bool] = {}
+var heroine_lit_cells: Dictionary[Vector2i, bool] = {}
+var aura_affected_cells: Dictionary[Vector2i, bool] = {} ## Walkable cells inside `aura_scent_radius`
+var faded_pillar_cells: Dictionary[Vector2i, bool] = {}
 ## Cutaway fade lobes for `scene_lit.gdshader` (read by `WallRenderer`):
 ## `{ "cell": Vector2i, "center_px": Vector2, "r_inner_px": float, "r_outer_px": float, "max_wall_row": int }`
 var wall_fade_lobes: Array[Dictionary] = []
@@ -105,7 +102,7 @@ var heroine_vision_poly: PackedVector2Array = PackedVector2Array()
 ## Test mode for tuning her AI: draw her vision cone and show her through the fog. Off in the real game,
 ## where her cone is never drawn and she hides in the fog like an enemy.
 var show_heroine_debug: bool = false
-var dash_target_cell: Vector2i = Vector2i(-1, -1)
+var dash_target_cell: Vector2i = Grid.NO_CELL
 
 ## Sub-tile sprite offsets (tweened by the controller for `[Hold Close]`).
 var protagonist_subtile_offset: Vector2 = Vector2.ZERO
@@ -375,7 +372,7 @@ func cell_to_world_center(cell: Vector2i) -> Vector2:
 
 ## Tile units (as used by `SimGridMap`) to grid-local pixels.
 func to_px(tile_pos: Vector2) -> Vector2:
-	return tile_pos * float(TILE_SIZE)
+	return tile_pos * float(Grid.TILE_PX)
 
 
 # ==============================================================================
@@ -434,7 +431,7 @@ func refresh_overlays() -> void:
 				intent_arrows.append(arrow)
 
 	var dash_enemy: PatrolEnemy = sim.find_dash_target()
-	dash_target_cell = dash_enemy.cell if dash_enemy != null else Vector2i(-1, -1)
+	dash_target_cell = dash_enemy.cell if dash_enemy != null else Grid.NO_CELL
 
 	heroine_intent_cells = sim.get_heroine_preview_cells()
 
@@ -446,8 +443,8 @@ func refresh_overlays() -> void:
 	queue_redraw()
 
 
-static func _to_set(cells: Array[Vector2i]) -> Dictionary:
-	var result: Dictionary = {}
+static func _to_set(cells: Array[Vector2i]) -> Dictionary[Vector2i, bool]:
+	var result: Dictionary[Vector2i, bool] = {}
 	for c in cells:
 		result[c] = true
 	return result
@@ -513,7 +510,7 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 	faded_props.clear()
 	wall_fade_lobes.clear()
 
-	var occupied_map: Dictionary = {}
+	var occupied_map: Dictionary[Vector2i, bool] = {}
 	for oc: Vector2i in occupied_cells:
 		occupied_map[oc] = true
 	if sim != null:
@@ -529,13 +526,12 @@ func update_pillar_occlusion(occupied_cells: Array[Vector2i]) -> void:
 				break
 
 	# 1. Characters and pings (friendly: 26..58px, others: 24..54px)
-	for oc_key in occupied_map.keys():
-		var oc_cell: Vector2i = oc_key as Vector2i
+	for oc_cell: Vector2i in occupied_map:
 		var is_friendly: bool = sim != null and (oc_cell == sim.protagonist.cell or oc_cell == sim.heroine.cell)
 		_add_fade_lobe(oc_cell, Vector2(0.0, -10.0), 26.0 if is_friendly else 24.0, 58.0 if is_friendly else 54.0)
 
 	# 2. Intent path waypoints (16..38px)
-	var waypoint_seen: Dictionary = occupied_map.duplicate()
+	var waypoint_seen: Dictionary[Vector2i, bool] = occupied_map.duplicate()
 	var waypoints: Array[Vector2i] = heroine_intent_cells.duplicate()
 	for arrow in intent_arrows:
 		waypoints.append_array(arrow.path)
@@ -652,8 +648,7 @@ func _draw_vision_fans() -> void:
 	if show_heroine_debug and heroine_vision_poly.size() >= 3:
 		draw_colored_polygon(heroine_vision_poly, Color(0.95, 0.55, 0.85, 0.12))
 		draw_polyline(heroine_vision_poly, Color(0.98, 0.62, 0.88, 0.70), 1.5)
-		for cell_key in heroine_lit_cells.keys():
-			var hc: Vector2i = cell_key as Vector2i
+		for hc: Vector2i in heroine_lit_cells:
 			draw_rect(Rect2(hc.x * tile_size, hc.y * tile_size, tile_size, tile_size).grow(-4.0), Color(0.98, 0.62, 0.88, 0.45), false, 1.0)
 	for cone in active_enemy_cones:
 		if cone.poly.size() >= 3:
@@ -663,8 +658,7 @@ func _draw_vision_fans() -> void:
 
 ## Red tile borders and hatching on cells a visible enemy watches.
 func _draw_watched_cells() -> void:
-	for cell_key in watched_enemy_cells.keys():
-		var c: Vector2i = cell_key as Vector2i
+	for c: Vector2i in watched_enemy_cells:
 		var inner := Rect2(c.x * tile_size, c.y * tile_size, tile_size, tile_size).grow(-2.0)
 		draw_rect(inner, Color(1.0, 0.12, 0.20, 0.20), true)
 		_draw_hazard_hatching(inner, Color(1.0, 0.22, 0.30, 0.34))
@@ -683,8 +677,7 @@ func _draw_scent_ring() -> void:
 		return
 	var pink_fill := Color(0.96, 0.44, 0.72, 0.10)
 	var pink_tile_border := Color(0.98, 0.50, 0.78, 0.32)
-	for aura_key in aura_affected_cells.keys():
-		var ac: Vector2i = aura_key as Vector2i
+	for ac: Vector2i in aura_affected_cells:
 		if watched_enemy_cells.has(ac):
 			continue
 		var a_rect := Rect2(ac.x * tile_size, ac.y * tile_size, tile_size, tile_size).grow(-1.5)
@@ -698,8 +691,7 @@ func _draw_scent_ring() -> void:
 func _draw_fire_and_traps() -> void:
 	if sim == null:
 		return
-	for c in sim.get_burning_cells().keys():
-		var cell: Vector2i = c as Vector2i
+	for cell: Vector2i in sim.get_burning_cells():
 		var rect := Rect2(cell.x * tile_size, cell.y * tile_size, tile_size, tile_size).grow(-1.0)
 		var flicker: float = 0.30 + 0.10 * sin(anim_time * 9.0 + float(cell.x * 3 + cell.y))
 		draw_rect(rect, Color(1.0, 0.45, 0.05, flicker), true)

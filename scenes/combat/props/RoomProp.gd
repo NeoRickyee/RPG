@@ -11,7 +11,6 @@ extends Node2D
 ## Empty footprint = the whole bottom row of the sprite. Sprite cells outside the footprint are pure art:
 ## walkable, and (for tall props) the "behind" zone where a detected character fades the prop to 45% opacity.
 
-const TILE_PX: int = 32
 const DEFAULT_TEXTURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png")
 
 ## Sprite sheet. Defaults to the office furniture sheet.
@@ -73,12 +72,12 @@ func get_size_cells() -> Vector2i:
 
 ## Source rectangle converted from grid cells to pixels (`region * 32`).
 func get_pixel_region() -> Rect2:
-	return Rect2(region.position * float(TILE_PX), region.size * float(TILE_PX))
+	return Rect2(region.position * float(Grid.TILE_PX), region.size * float(Grid.TILE_PX))
 
 
 ## Anchor cell (bottom-left cell of the sprite) in the coordinates of the room's authoring layers.
 func get_anchor_cell() -> Vector2i:
-	return Vector2i(floori(position.x / float(TILE_PX)), floori(position.y / float(TILE_PX)))
+	return Vector2i(floori(position.x / float(Grid.TILE_PX)), floori(position.y / float(Grid.TILE_PX)))
 
 
 ## Footprint as offsets from the anchor (bottom row of the sprite when none is set).
@@ -102,8 +101,8 @@ func _draw_editor_preview() -> void:
 		return
 	var size_cells: Vector2i = get_size_cells()
 	var px_region: Rect2 = get_pixel_region()
-	var dst := Rect2(0.0, float(TILE_PX - size_cells.y * TILE_PX), px_region.size.x, px_region.size.y)
+	var dst := Rect2(0.0, float(Grid.TILE_PX - size_cells.y * Grid.TILE_PX), px_region.size.x, px_region.size.y)
 	draw_texture_rect_region(texture, dst, px_region)
 	var tint := Color(0.95, 0.35, 0.25, 0.35) if pass_axis == 0 else Color(0.35, 0.95, 0.60, 0.35)
 	for offset in get_footprint_offsets():
-		draw_rect(Rect2(float(offset.x * TILE_PX), float(offset.y * TILE_PX), TILE_PX, TILE_PX), tint, true)
+		draw_rect(Rect2(float(offset.x * Grid.TILE_PX), float(offset.y * Grid.TILE_PX), Grid.TILE_PX, Grid.TILE_PX), tint, true)

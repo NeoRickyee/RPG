@@ -31,8 +31,8 @@ const TILE_TYPE_WALL: int = 1
 ## Base wall tint; the lighting shader greys out walls the light does not reach.
 const WALL_TINT := Color(0.72, 0.76, 0.88)
 
-const TILE_PX: float = 32.0
-const HALF_TILE_PX: float = 16.0
+const TILE_PX: float = Grid.TILE_PX
+const HALF_TILE_PX: float = TILE_PX * 0.5
 const WALL_FACE_HEIGHT_PX: float = 64.0
 const BASEBOARD_HEIGHT_PX: float = 5.0
 const UPPER_FACE_HEIGHT_PX: float = WALL_FACE_HEIGHT_PX - BASEBOARD_HEIGHT_PX
@@ -97,11 +97,6 @@ const SRC_VERT_RIGHT_HALF := Rect2(1.0 * TILE_PX + HALF_TILE_PX, 1.0 * TILE_PX, 
 
 ## Cached extracted `.tscn` wall piece definitions: `String (scene_path) -> Dictionary`
 static var _scene_definition_cache: Dictionary = {}
-
-
-## Clears the cached `.tscn` wall piece definitions so edited scenes reload from disk.
-static func clear_wall_piece_cache() -> void:
-	_scene_definition_cache.clear()
 
 
 ## Loads and caches the extracted layer definition for a `WallPiece` `.tscn` scene path.

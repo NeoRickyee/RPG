@@ -6,19 +6,15 @@ What already works and should stay: the sim is headless and takes its dependenci
 
 ## Order of work
 
-1. The Do first items. The tests already run without the editor, which the rewrites need as a safety net.
-2. Rewrite A and B together: the sim core.
-3. Rewrite C: the room view, which consumes what B produces.
-4. The remaining items, in any order.
+1. Rewrite A and B together: the sim core. The tests run headless and in CI, which is the safety net.
+2. Rewrite C: the room view, which consumes what B produces.
+3. The remaining items, in any order.
+
+Every rewrite deletes the code it replaces in the same change, and ports or deletes that code's tests.
 
 ## Do first
 
-- [ ] **Run the tests in CI.** The suites now run headless with GUT (the command is in AGENTS.md). Add a GitHub Actions workflow that runs them, and `gdlint`, on every push.
-- [ ] **Readable test maps.** Sim tests build a `TacticalGrid` only to get its map. Add `SimGridMap.from_rows(["#####", "#..L#", "#####"])` so a test shows the room it is about and needs no view node.
-- [ ] **Shared grid constants.** `NO_CELL` is declared in three classes and written as `Vector2i(-1, -1)` in more; the four cardinals are a literal array in 14 places; the tile size is declared five times (`TacticalGrid.TILE_SIZE`, `RoomProp.TILE_PX`, `WallRenderer.TILE_PX`, `VisionMask.PX_PER_TILE`, `BalanceConfig.logical_tile_size_px`, which nothing reads). Put them in one `Grid` script.
-- [ ] **One range check.** `distance <= range + 0.01` appears 16 times. Add `SimGridMap.within(a, b, range_tiles)`.
-- [ ] **Typed cell sets.** `SimGridMap` already uses `Dictionary[Vector2i, bool]`. Everything else passes untyped `Dictionary` and casts keys with `as Vector2i`.
-- [ ] **Fix stale comments.** The doc comment on `CombatSim.get_player_cone_polygon` starts with a line that belongs to `get_enemy_vision_cells`; the `TacticalGrid` header says the controller draws the pawns; Phase 1 in DEVELOPMENT_PLAN.md still puts the mana math in `GameState` and the energy accumulator in `TickManager`.
+- [ ] **Lint in CI.** The tests run on every push (`.github/workflows/tests.yml`). Add `gdlint` once its first report has been cleaned up or its rules tuned; it will flag the long functions and parameter lists that the rewrites remove.
 
 ## Rewrite A: units take actions
 
@@ -77,7 +73,7 @@ What already works and should stay: the sim is headless and takes its dependenci
 - [ ] Split what is left of `TacticalGrid` into a room loader (painted layers and props in, a `SimGridMap` out) and an overlay node.
 - [ ] Classify walls once when the room is built, from the `SimGridMap`, with a typed result. Today `WallRenderer` reaches the grid through `grid.get(...)` and `grid.call(...)`, returns ten-key dictionaries, and classifies every wall cell twice per frame.
 - [ ] Wall type from tile data. The loader turns a floor tile into a wall when `atlas.texture == TEX_WALLS and atlas_coords != Vector2i(9, 1)`; set `tile_type` on the tile in `build_room_tileset.gd`.
-- [ ] Delete `build_default_sandbox_room`, the second copy of the painted sandbox kept for tests, once tests use `from_rows`.
+- [ ] Delete `build_default_sandbox_room`, the second copy of the painted sandbox kept for tests. Sim tests can build their room with `SimGridMap.from_rows`; port them while porting for Rewrite A.
 - [ ] Move the fog-of-war rules (`is_cell_visible_to_player`, `is_enemy_visible_to_player`, `is_enemy_detected_by_player`) from `TacticalGrid` into the sim, next to `get_player_seen_cells`. The HUD needs the same answers.
 - [ ] Encounters as data: start cells, enemies, waypoints, traps and items as marker nodes in the room scene or an `EncounterDef` resource, not code in `_setup_sandbox`.
 - [ ] Palette and strings: `#00E5FF`, `#D500F9` and `#FF2A3C` are repeated across four files; `[F] DASH`, `PINNED`, `[HOLD]`, `[HIDDEN]` and `[NEXT: ...]` are player-facing and skip `tr()`.

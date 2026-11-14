@@ -64,8 +64,6 @@ signal game_over()
 
 ## Ticks a scent ping stays on the map.
 const SCENT_PING_TTL_TICKS: int = 2
-const NO_CELL := Vector2i(-1, -1)
-const CARDINALS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 
 var map: SimGridMap
 ## The heroine's mana, Peak and crystal state (`GameState.heroine` in the game, a fresh one in tests).
@@ -246,7 +244,7 @@ func _heroine_action() -> void:
 
 	# Standing in fire: get out first, even mid-fight (the fighters follow and re-engage).
 	if is_burning(heroine.cell):
-		var units: Dictionary = get_active_enemy_cells()
+		var units: Dictionary[Vector2i, bool] = get_active_enemy_cells()
 		units[protagonist.cell] = true
 		var exit: Array[Vector2i] = map.find_exit_path(heroine.cell, get_burning_cells(), units)
 		if exit.size() >= 2:
@@ -331,8 +329,8 @@ func _revive_protagonist() -> void:
 	protagonist_revived.emit()
 
 
-func _solid_for_heroine() -> Dictionary:
-	var solid: Dictionary = get_active_enemy_cells()
+func _solid_for_heroine() -> Dictionary[Vector2i, bool]:
+	var solid: Dictionary[Vector2i, bool] = get_active_enemy_cells()
 	solid.merge(get_burning_cells())
 	solid[protagonist.cell] = true
 	return solid
@@ -344,10 +342,10 @@ func _enemy_action(enemy: PatrolEnemy) -> void:
 		return
 	blackboard.clear_post(enemy.enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
 	var goal: Vector2i = enemy.decide_goal(pins.is_heroine_pinned(), body.aura_scent_radius <= 0.01)
-	if goal == NO_CELL:
+	if goal == Grid.NO_CELL:
 		return
 	var target: Enemy.ChaseTarget = enemy.select_chase_target(pins.is_heroine_pinned()) if enemy.state == Enemy.State.ALERT else Enemy.ChaseTarget.NONE
-	var solid: Dictionary = get_burning_cells()
+	var solid: Dictionary[Vector2i, bool] = get_burning_cells()
 	solid[heroine.cell] = true
 	if target != Enemy.ChaseTarget.HEROINE and goal != protagonist.cell:
 		solid[protagonist.cell] = true # Only an enemy going for her shoves him aside
@@ -373,7 +371,7 @@ func _knock_aside_protagonist(enemy: Enemy) -> void:
 	var sides: Array[Vector2i] = [Vector2i(-step.y, step.x), Vector2i(step.y, -step.x)]
 	if rng.randi_range(0, 1) == 1:
 		sides.reverse()
-	var occupied: Dictionary = get_active_enemy_cells()
+	var occupied: Dictionary[Vector2i, bool] = get_active_enemy_cells()
 	occupied.merge(get_burning_cells())
 	occupied[heroine.cell] = true
 	for side in sides:
@@ -393,7 +391,7 @@ func _knock_aside_protagonist(enemy: Enemy) -> void:
 func _flee_fire(enemy: PatrolEnemy) -> void:
 	if enemy.state == Enemy.State.HARD_FIGHT:
 		enemy.alert_on(heroine.cell, true)
-	var solid: Dictionary = get_active_enemy_cells()
+	var solid: Dictionary[Vector2i, bool] = get_active_enemy_cells()
 	solid.erase(enemy.cell)
 	solid[heroine.cell] = true
 	solid[protagonist.cell] = true
@@ -406,7 +404,7 @@ func _flee_fire(enemy: PatrolEnemy) -> void:
 ## burning tile pays `molotov_heroine_burn_mana_per_tick` (Game Over at `TIER_0`), then fires age.
 func _burn_fires() -> void:
 	_release_pinners_in_fire()
-	var burning: Dictionary = get_burning_cells()
+	var burning: Dictionary[Vector2i, bool] = get_burning_cells()
 	for enemy in enemies:
 		if enemy.is_active() and burning.has(enemy.cell):
 			enemy.take_damage(balance.molotov_fire_damage_per_tick)
@@ -460,7 +458,7 @@ func _broadcast_alert(source: Enemy, target_cell: Vector2i, target_is_heroine: b
 	for other in enemies:
 		if other == source or not other.is_active() or other.is_engaged():
 			continue
-		if map.grid_distance(source.cell, other.cell) <= balance.enemy_alert_broadcast_tiles + 0.01:
+		if Grid.within(source.cell, other.cell, balance.enemy_alert_broadcast_tiles):
 			other.alert_on(target_cell, target_is_heroine)
 
 
@@ -614,8 +612,8 @@ func _try_escape_dash() -> void:
 	if facing_here != Vector2.ZERO:
 		heroine.facing = facing_here # Turning is enough; no dash needed
 		return
-	var occupied: Dictionary = _solid_for_heroine()
-	var best: Vector2i = NO_CELL
+	var occupied: Dictionary[Vector2i, bool] = _solid_for_heroine()
+	var best: Vector2i = Grid.NO_CELL
 	var best_facing := Vector2.ZERO
 	var best_dist: float = INF
 	var r: int = int(ceilf(balance.heroine_dash_range_tiles))
@@ -623,7 +621,7 @@ func _try_escape_dash() -> void:
 		for dx in range(-r, r + 1):
 			var cand: Vector2i = heroine.cell + Vector2i(dx, dy)
 			var dist: float = map.grid_distance(cand, heroine.cell)
-			if cand == heroine.cell or dist > balance.heroine_dash_range_tiles + 0.01 or dist >= best_dist:
+			if cand == heroine.cell or not Grid.within(cand, heroine.cell, balance.heroine_dash_range_tiles) or dist >= best_dist:
 				continue
 			if not map.is_walkable(cand) or occupied.has(cand):
 				continue
@@ -632,7 +630,7 @@ func _try_escape_dash() -> void:
 				best = cand
 				best_facing = facing
 				best_dist = dist
-	if best == NO_CELL:
+	if best == Grid.NO_CELL:
 		return
 	companion.pay_for_dash(is_cell_lit(best))
 	heroine.cell = best
@@ -734,8 +732,8 @@ func command_move(move_delta: Vector2i) -> bool:
 	return true
 
 
-func _blocked_for_protagonist() -> Dictionary:
-	var blocked: Dictionary = get_active_enemy_cells()
+func _blocked_for_protagonist() -> Dictionary[Vector2i, bool]:
+	var blocked: Dictionary[Vector2i, bool] = get_active_enemy_cells()
 	blocked.merge(get_burning_cells())
 	return blocked
 
@@ -790,10 +788,10 @@ func command_dash() -> bool:
 
 ## The free cell next to `target_cell` closest to her (her own cell if none is free).
 func _landing_next_to(target_cell: Vector2i) -> Vector2i:
-	var solid: Dictionary = _solid_for_heroine()
+	var solid: Dictionary[Vector2i, bool] = _solid_for_heroine()
 	var best: Vector2i = heroine.cell
 	var best_dist: float = INF
-	for d in CARDINALS:
+	for d in Grid.CARDINALS:
 		var cand: Vector2i = target_cell + d
 		if cand != heroine.cell and (not map.is_walkable(cand) or solid.has(cand)):
 			continue
@@ -810,10 +808,9 @@ func _landing_next_to(target_cell: Vector2i) -> Vector2i:
 func command_use_crystal() -> bool:
 	if is_game_over or protagonist.is_downed or (body.crystal_charge <= 0.0 and not body.crystal_is_contaminated):
 		return false
-	var dist: float = map.grid_distance(protagonist.cell, heroine.cell)
-	var in_hand_off_range: bool = dist <= balance.crystal_contact_max_distance_tiles + 0.01
+	var in_hand_off_range: bool = Grid.within(protagonist.cell, heroine.cell, balance.crystal_contact_max_distance_tiles)
 	var in_throw_range: bool = (
-		dist <= balance.crystal_throw_range_tiles + 0.01
+		Grid.within(protagonist.cell, heroine.cell, balance.crystal_throw_range_tiles)
 		and map.has_line_of_sight(protagonist.cell, heroine.cell, protagonist.is_crouching, heroine.is_crouching)
 	)
 	if not in_hand_off_range and not in_throw_range:
@@ -832,7 +829,7 @@ func command_use_crystal() -> bool:
 func command_throw_molotov(target_cell: Vector2i) -> bool:
 	if is_game_over or protagonist.is_downed or molotov_count <= 0 or not map.is_in_bounds(target_cell):
 		return false
-	if map.grid_distance(protagonist.cell, target_cell) > balance.molotov_throw_range_tiles + 0.01:
+	if not Grid.within(protagonist.cell, target_cell, balance.molotov_throw_range_tiles):
 		return false
 	if not map.has_line_of_sight(protagonist.cell, target_cell, false, false):
 		return false
@@ -863,29 +860,29 @@ func get_molotov_area(target_cell: Vector2i) -> Array[Vector2i]:
 	return cells
 
 
-## Where `[2]` throws in the sandbox: on whoever holds one of them, else nowhere (`NO_CELL`).
+## Where `[2]` throws in the sandbox: on whoever holds one of them, else nowhere (`Grid.NO_CELL`).
 func default_molotov_target() -> Vector2i:
 	if pins.heroine_pinner != null:
 		return pins.heroine_pinner.cell
 	if pins.protagonist_pinner != null:
 		return pins.protagonist_pinner.cell
-	return NO_CELL
+	return Grid.NO_CELL
 
 
 # ==============================================================================
 # Queries
 # ==============================================================================
 
-func get_active_enemy_cells() -> Dictionary:
-	var cells: Dictionary = {}
+func get_active_enemy_cells() -> Dictionary[Vector2i, bool]:
+	var cells: Dictionary[Vector2i, bool] = {}
 	for enemy in enemies:
 		if enemy.is_active():
 			cells[enemy.cell] = true
 	return cells
 
 
-func get_burning_cells() -> Dictionary:
-	var cells: Dictionary = {}
+func get_burning_cells() -> Dictionary[Vector2i, bool]:
+	var cells: Dictionary[Vector2i, bool] = {}
 	for zone in fires:
 		for c in zone.cells:
 			cells[c] = true
@@ -904,7 +901,6 @@ func is_cell_lit(cell: Vector2i) -> bool:
 	return map.is_cell_camera_lit(cell) or is_burning(cell)
 
 
-## Union of the vision cones of every active enemy that is not holding someone.
 ## His vision cone (tile units). `into_blockers` extends it across the first wall or prop it hits (for lighting).
 func get_player_cone_polygon(into_blockers: bool = false) -> PackedVector2Array:
 	var p: Protagonist = protagonist
@@ -920,8 +916,8 @@ func get_player_halo_polygon(into_blockers: bool = false) -> PackedVector2Array:
 
 ## Walkable tiles he sees with his own eyes: his cone, his halo and his own tile (camera and fire light not
 ## included; see `is_cell_lit`).
-func get_player_seen_cells() -> Dictionary:
-	var cells: Dictionary = {protagonist.cell: true}
+func get_player_seen_cells() -> Dictionary[Vector2i, bool]:
+	var cells: Dictionary[Vector2i, bool] = {protagonist.cell: true}
 	for c in map.compute_covered_cells(get_player_cone_polygon()):
 		cells[c] = true
 	for c in map.compute_covered_cells(get_player_halo_polygon()):
@@ -929,8 +925,9 @@ func get_player_seen_cells() -> Dictionary:
 	return cells
 
 
-func get_enemy_vision_cells() -> Dictionary:
-	var cells: Dictionary = {}
+## Union of the vision cones of every active enemy that is not holding someone.
+func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
+	var cells: Dictionary[Vector2i, bool] = {}
 	for enemy in enemies:
 		if not enemy.is_active() or enemy.is_pinning():
 			continue

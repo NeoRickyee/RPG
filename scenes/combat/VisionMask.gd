@@ -5,7 +5,7 @@ extends SubViewport
 ## burning tiles, plus his own tile. Shapes come from `SimGridMap.get_vision_polygon(..., into_blockers = true)`, so the near side of
 ## walls and furniture is lit too. Rules never read this; they use the same shapes without `into_blockers`.
 
-const PX_PER_TILE: float = 32.0
+const PX_PER_TILE: float = Grid.TILE_PX
 
 ## A lit area: a triangle fan around `origin` (`closed` for full circles, whose points do not include the origin).
 class LitShape:
@@ -41,8 +41,8 @@ func update_from(grid: TacticalGrid, sim: CombatSim) -> void:
 		_add_shape(origin, sim.get_player_cone_polygon(true), false)
 		_add_shape(origin, sim.get_player_halo_polygon(true), true)
 		_squares.append(p.cell)
-		for c in sim.get_burning_cells().keys():
-			_squares.append(c as Vector2i)
+		for c: Vector2i in sim.get_burning_cells():
+			_squares.append(c)
 	for cam in map.get_cameras():
 		var full: bool = cam.cone_angle_deg >= 359.9
 		_add_shape(cam.light_origin, map.get_vision_polygon(cam.light_origin, Vector2(cam.facing), cam.radius_tiles, cam.cone_angle_deg, false, true), full)

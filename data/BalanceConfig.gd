@@ -87,7 +87,6 @@ extends Resource
 @export var enemy_alert_chase_energy_cost: int = 80 ## 1.25 tiles/tick
 
 @export_group("Stealth, Vision & Tactical Gadgets (1x1 Logical Tiles)")
-@export var logical_tile_size_px: int = 32
 @export var vision_cone_angle_deg: float = 145.0
 @export var player_vision_standing_tiles: float = 6.0
 @export var player_vision_crouching_tiles: float = 3.5

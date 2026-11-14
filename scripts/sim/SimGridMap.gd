@@ -53,7 +53,7 @@ var camera_lit_cells: Dictionary[Vector2i, bool] = {}
 ## Share of a tile a vision shape must cover for the tile to count as seen (`vision_tile_min_coverage`).
 var vision_min_coverage: float = 0.25
 ## Vision shapes already computed since the tiles last changed (key -> PackedVector2Array).
-var _vision_polygon_cache: Dictionary = {}
+var _vision_polygon_cache: Dictionary[String, PackedVector2Array] = {}
 
 
 func _init(p_width: int = DEFAULT_WIDTH, p_height: int = DEFAULT_HEIGHT) -> void:
@@ -80,6 +80,38 @@ func initialize(p_width: int, p_height: int) -> void:
 		for x in range(width):
 			var is_border: bool = (x == 0 or y == 0 or x == width - 1 or y == height - 1)
 			set_tile_type(Vector2i(x, y), TileType.WALL if is_border else TileType.FLOOR)
+
+
+## Builds a map from text rows, one character per cell, so a test can show the room it is about:
+## `#` wall, `.` floor, `P` pillar (tall), `L` low cover, `~` contaminated water,
+## `-` chair row passable left and right only, `|` chair row passable up and down only.
+## Every row must have the same length. Nothing is added: draw the outer walls yourself.
+static func from_rows(rows: Array[String]) -> SimGridMap:
+	var row_width: int = rows[0].length() if not rows.is_empty() else 0
+	var result := SimGridMap.new(row_width, rows.size())
+	assert(result.width == row_width and result.height == rows.size(), "from_rows needs at least 4x4 cells")
+	for y in range(rows.size()):
+		assert(rows[y].length() == row_width, "from_rows: row %d has a different length" % y)
+		for x in range(row_width):
+			var cell := Vector2i(x, y)
+			match rows[y][x]:
+				"#":
+					result.set_tile_type(cell, TileType.WALL)
+				".":
+					result.set_tile_type(cell, TileType.FLOOR)
+				"P":
+					result.set_tile_type(cell, TileType.PILLAR)
+				"L":
+					result.set_tile_type(cell, TileType.LOW_COVER)
+				"~":
+					result.set_tile_type(cell, TileType.CONTAMINATED_WATER)
+				"-":
+					result.set_tile_type(cell, TileType.LOW_COVER, PassAxis.HORIZONTAL)
+				"|":
+					result.set_tile_type(cell, TileType.LOW_COVER, PassAxis.VERTICAL)
+				_:
+					assert(false, "from_rows: unknown tile '%s' at %s" % [rows[y][x], cell])
+	return result
 
 
 # ==============================================================================
@@ -168,7 +200,7 @@ func cell_center(cell: Vector2i) -> Vector2:
 
 
 func is_adjacent_to_cover(cell: Vector2i) -> bool:
-	for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+	for d: Vector2i in Grid.CARDINALS:
 		var t: TileType = get_tile_type(cell + d)
 		if t == TileType.WALL or t == TileType.PILLAR or t == TileType.LOW_COVER:
 			return true
@@ -176,7 +208,7 @@ func is_adjacent_to_cover(cell: Vector2i) -> bool:
 
 
 func is_adjacent_to_low_cover(cell: Vector2i) -> bool:
-	for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+	for d: Vector2i in Grid.CARDINALS:
 		if get_tile_type(cell + d) == TileType.LOW_COVER:
 			return true
 	return false
@@ -189,7 +221,7 @@ func compute_radius_cells(center: Vector2i, radius_tiles: float) -> Array[Vector
 	for dy in range(-r_ceil, r_ceil + 1):
 		for dx in range(-r_ceil, r_ceil + 1):
 			var c: Vector2i = center + Vector2i(dx, dy)
-			if is_in_bounds(c) and is_walkable(c) and grid_distance(c, center) <= radius_tiles + 0.01:
+			if is_in_bounds(c) and is_walkable(c) and Grid.within(c, center, radius_tiles):
 				result.append(c)
 	return result
 
@@ -236,8 +268,8 @@ func get_grid_path(from_cell: Vector2i, to_cell: Vector2i, allow_partial: bool =
 func get_grid_path_avoiding(
 	from_cell: Vector2i,
 	to_cell: Vector2i,
-	solid_cells: Dictionary = {},
-	avoid_cells: Dictionary = {},
+	solid_cells: Dictionary[Vector2i, bool] = {},
+	avoid_cells: Dictionary[Vector2i, bool] = {},
 	avoid_weight: float = 12.0,
 	allow_partial: bool = true
 ) -> Array[Vector2i]:
@@ -247,15 +279,13 @@ func get_grid_path_avoiding(
 		return _get_astar_2d_path(from_cell, to_cell, solid_cells, avoid_cells, avoid_weight, allow_partial)
 
 	var temp_solids: Array[Vector2i] = []
-	for raw_c in solid_cells.keys():
-		var c: Vector2i = raw_c as Vector2i
+	for c: Vector2i in solid_cells:
 		if c != from_cell and c != to_cell and is_in_bounds(c) and not astar.is_point_solid(c):
 			astar.set_point_solid(c, true)
 			temp_solids.append(c)
 
 	var temp_weights: Array[Vector2i] = []
-	for raw_ac in avoid_cells.keys():
-		var ac: Vector2i = raw_ac as Vector2i
+	for ac: Vector2i in avoid_cells:
 		if ac != from_cell and ac != to_cell and is_in_bounds(ac) and not astar.is_point_solid(ac):
 			astar.set_point_weight_scale(ac, avoid_weight)
 			temp_weights.append(ac)
@@ -272,8 +302,8 @@ func get_grid_path_avoiding(
 func _get_astar_2d_path(
 	from_cell: Vector2i,
 	to_cell: Vector2i,
-	solid_cells: Dictionary,
-	avoid_cells: Dictionary,
+	solid_cells: Dictionary[Vector2i, bool],
+	avoid_cells: Dictionary[Vector2i, bool],
 	avoid_weight: float,
 	allow_partial: bool
 ) -> Array[Vector2i]:
@@ -284,16 +314,14 @@ func _get_astar_2d_path(
 		return []
 
 	var temp_disabled: Array[int] = []
-	for raw_c in solid_cells.keys():
-		var c: Vector2i = raw_c as Vector2i
+	for c: Vector2i in solid_cells:
 		var pid: int = _cell_to_astar_id(c)
 		if c != from_cell and c != to_cell and astar_2d.has_point(pid) and not astar_2d.is_point_disabled(pid):
 			astar_2d.set_point_disabled(pid, true)
 			temp_disabled.append(pid)
 
 	var temp_weighted: Array[int] = []
-	for raw_ac in avoid_cells.keys():
-		var ac: Vector2i = raw_ac as Vector2i
+	for ac: Vector2i in avoid_cells:
 		var pid: int = _cell_to_astar_id(ac)
 		if ac != from_cell and ac != to_cell and astar_2d.has_point(pid) and not astar_2d.is_point_disabled(pid):
 			astar_2d.set_point_weight_scale(pid, avoid_weight)
@@ -314,7 +342,7 @@ func _get_astar_2d_path(
 
 ## Shortest path from `from_cell` to the nearest walkable cell outside `area` (e.g. fire), avoiding
 ## `solid_cells`. Searches up to `max_radius` tiles out. Returns `[]` when there is no way out.
-func find_exit_path(from_cell: Vector2i, area: Dictionary, solid_cells: Dictionary, max_radius: int = 4) -> Array[Vector2i]:
+func find_exit_path(from_cell: Vector2i, area: Dictionary[Vector2i, bool], solid_cells: Dictionary[Vector2i, bool], max_radius: int = 4) -> Array[Vector2i]:
 	var best_path: Array[Vector2i] = []
 	var r: int = 1
 	while best_path.is_empty() and r <= max_radius:
@@ -605,7 +633,7 @@ func _resolve_wall_camera_mount(cell: Vector2i, facing: Vector2i) -> WallCamera:
 		if resolved_facing != Vector2i.ZERO and get_tile_type(cell - resolved_facing) == TileType.WALL:
 			wall_cell = cell - resolved_facing
 		else:
-			for dir: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			for dir: Vector2i in Grid.CARDINALS:
 				var adj_w: Vector2i = cell + dir
 				if is_in_bounds(adj_w) and get_tile_type(adj_w) == TileType.WALL:
 					wall_cell = adj_w
