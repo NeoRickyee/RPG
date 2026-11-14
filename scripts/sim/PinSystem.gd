@@ -37,6 +37,11 @@ func is_protagonist_restrained() -> bool:
 	return _protagonist_restrained
 
 
+## True while `enemy` is holding the heroine or the protagonist.
+func is_pinner(enemy: Enemy) -> bool:
+	return enemy != null and (enemy == heroine_pinner or enemy == protagonist_pinner)
+
+
 func start_heroine_pin(attacker: Enemy, trap_id: StringName = &"") -> void:
 	_heroine_pinned = true
 	heroine_pinner = attacker

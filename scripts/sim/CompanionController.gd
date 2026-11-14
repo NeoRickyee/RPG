@@ -246,9 +246,9 @@ func plan_escape_dash(world: WorldView) -> Action:
 	var map: SimGridMap = world.map
 	var engaged: Array[Vector2i] = []
 	for enemy in world.enemies:
-		if not enemy.is_active():
-			continue
-		if enemy.state == Enemy.State.HARD_FIGHT or (enemy.state == Enemy.State.ALERT and map.manhattan_distance(enemy.cell, heroine.cell) <= 1):
+		if world.fights.has(enemy):
+			engaged.append(enemy.cell)
+		elif enemy.is_alerted() and not world.is_engaged(enemy) and map.manhattan_distance(enemy.cell, heroine.cell) <= 1:
 			engaged.append(enemy.cell)
 	if engaged.size() < 2 or not can_dash_now(world):
 		return null

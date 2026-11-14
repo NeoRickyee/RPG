@@ -411,7 +411,7 @@ func refresh_overlays() -> void:
 			continue
 		var in_cam: bool = sim.world.is_cell_lit(enemy.cell)
 		var in_friendly_sight: bool = player_lit_cells.has(enemy.cell)
-		if (in_cam or in_friendly_sight) and not enemy.is_pinning():
+		if (in_cam or in_friendly_sight) and not sim.pins.is_pinner(enemy):
 			for ec in map.compute_cone_cells(enemy.cell, enemy.facing, e_range, cone_deg, false):
 				watched_enemy_cells[ec] = true
 			var cone := ConeOverlay.new()
@@ -461,7 +461,7 @@ func is_cell_visible_to_player(cell: Vector2i) -> bool:
 func is_enemy_visible_to_player(enemy: Enemy) -> bool:
 	if enemy == null:
 		return false
-	if enemy.is_pinning():
+	if sim != null and sim.pins.is_pinner(enemy):
 		return true
 	return is_cell_visible_to_player(enemy.cell)
 

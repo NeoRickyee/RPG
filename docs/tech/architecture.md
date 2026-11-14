@@ -28,11 +28,13 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 |---|---|
 | `CombatSim` | The units, the tick order (documented at the top of the file) and every outcome: it applies each `Action`, moves units through one path (`move_unit`), and resolves contact (fight or pin), fights, knock-aside, pin consequences, fire, room traps and fog pings. Also the presentation `TickMode` (`STEP_DRIVEN`, `OBSERVATION_LOOP`). |
 | `Action` (`scripts/sim/actions/`) | One thing a unit does: `MoveAction`, `StepAction`, `WaitAction`, `DashStrikeAction`, `UseCrystalAction`, `ThrowMolotovAction` and so on. Each says whether it is possible (`can_apply`), what it costs him, and what it does (`apply`). Something new a unit can do is a new script here. |
-| `WorldView` | What a brain reads to decide: the map, the units, and shared questions such as `blockers_for(unit)` (the one occupancy rule), burning cells, enemy vision cells and whether she is fighting. It changes nothing. |
+| `WorldView` | What a brain reads to decide: the map, the units, and shared questions such as `blockers_for(unit)` (the one occupancy rule), `is_engaged(enemy)`, burning cells, enemy vision cells and whether she is fighting. It changes nothing. |
 | `HeroineBody` | Her mana, instability, outfit tier, Peak, collapse, weakened ticks, dash cooldown, the crystal and the aura. Enums: `OutfitIntegrityTier`, `GrabState`, `StatusEffect`. Reads pin state from `PinSystem` and never stores it. |
 | `PinSystem` | The only record of who is pinned, by whom (an enemy or a room trap), and for how many ticks. Reports `Resolution` (`PEAK`, `SELF_UNPIN`, `FIRE`). |
+| `FightSystem` | The only record of who is fighting her, and the exchange of blows. |
+| `FireSystem` | The only record of what is burning and for how long. |
 | `SimGridMap` | Works in tile units, never pixels. `from_rows` builds one from text for tests. Exact vision and light shapes (`get_vision_polygon`) and the quarter-tile rule (`vision_tile_min_coverage`). Tiles, walkability, chair-row pass axes, pathfinding, line of sight, vision cones, wall-camera light. |
-| `Unit`, `Protagonist`, `Heroine`, `Enemy`, `PatrolEnemy` | Cell, facing, crouch, `ActionEnergy`, and `decide(world)`, which returns the unit's next `Action`. `CombatSim` only knows `Enemy`; a kind of enemy is a subclass like `PatrolEnemy`. |
+| `Unit`, `Protagonist`, `Heroine`, `Enemy`, `PatrolEnemy` | Cell, facing, crouch, `ActionEnergy`, and `decide(world)`, which returns the unit's next `Action`. `CombatSim` only knows `Enemy`; a kind of enemy is a subclass like `PatrolEnemy`. `Enemy.State` is what it knows (`PATROL`, `SCENT_DRIFT`, `SUSPICIOUS`, `ALERT`); whether it is holding someone or fighting is asked from `PinSystem` and `FightSystem`. |
 | `CompanionController` | The heroine's brain, stateless: her action priorities (leave fire, free him, revive him, regroup), the follow step and its preview, when she joins his step, and the checks behind `[Q]`, `[Hold Close]` and the Dash. |
 | `Grid` | Constants every layer shares: `TILE_PX`, `NO_CELL`, `CARDINALS`, and the range check `Grid.within`. |
 

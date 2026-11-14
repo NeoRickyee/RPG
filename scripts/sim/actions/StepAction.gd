@@ -3,7 +3,8 @@ extends Action
 ## One step onto a neighbouring cell, through `CombatSim.move_unit`.
 
 var to_cell: Vector2i
-## The heroine walks out of her fight (used to leave fire); the fighters go back to chasing her.
+## The unit walks out of the fight it is in (used to leave fire). `to_cell` may be its own cell when it has
+## nowhere to go.
 var leaves_fight: bool = false
 
 
@@ -15,5 +16,5 @@ func _init(p_to_cell: Vector2i, p_leaves_fight: bool = false, p_ends_turn: bool 
 
 func apply(sim: CombatSim, actor: Unit) -> void:
 	if leaves_fight:
-		sim.break_off_fights()
+		sim.leave_fight(actor)
 	sim.move_unit(actor, to_cell)

@@ -37,8 +37,12 @@ func apply_type_stats(balance: BalanceConfig) -> void:
 ## One action: run out of fire, or take a step toward the current goal (patrol waypoint, scent origin or the
 ## last place it saw its target). Returns null when it stays where it is; `CombatSim` checks contact either way.
 func decide(world: WorldView) -> Action:
-	if is_active() and not is_pinning() and world.is_burning(cell):
+	if not is_active():
+		return null
+	if world.is_burning(cell) and not world.pins.is_pinner(self):
 		return _decide_fire_escape(world)
+	if world.is_engaged(self):
+		return WaitAction.new()
 	if blackboard != null:
 		blackboard.clear_post(enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
 	var heroine_is_pinned: bool = world.pins.is_heroine_pinned()
@@ -58,9 +62,9 @@ func decide(world: WorldView) -> Action:
 
 
 ## Picks this action's destination and applies the state changes that come with deciding.
-## Returns `Grid.NO_CELL` when it should stay put. Frozen and engaged enemies never move.
+## Returns `Grid.NO_CELL` when it should stay put (a frozen `?` enemy never moves).
 func decide_goal(heroine_is_pinned: bool, aura_is_suppressed: bool) -> Vector2i:
-	if not is_active() or state == State.SUSPICIOUS or is_engaged():
+	if not is_active() or state == State.SUSPICIOUS:
 		return Grid.NO_CELL
 	if state == State.SCENT_DRIFT and aura_is_suppressed:
 		state = State.PATROL # Aura at 0 (`[Hold Close]`): the trail is lost
@@ -88,19 +92,18 @@ func _goal_without_side_effects(heroine_is_pinned: bool) -> Vector2i:
 	return cell
 
 
-## Standing in fire: it drops whatever it was doing, picks the reachable non-burning cell with the shortest
-## path, posts it on the squad blackboard (`KEY_FIRE_ESCAPE_TARGET`) and steps toward it (null when trapped).
-## Coordination between several burning enemies is reserved for later; they can read each other's posts.
+## Standing in fire: it drops whatever it was doing (a fight included), picks the reachable non-burning cell
+## with the shortest path, posts it on the squad blackboard (`KEY_FIRE_ESCAPE_TARGET`) and steps toward it;
+## trapped, it stays where it is. Coordination between several burning enemies is reserved for later; they can
+## read each other's posts.
 func _decide_fire_escape(world: WorldView) -> Action:
-	if state == State.HARD_FIGHT:
-		alert_on(world.heroine.cell, true)
 	_goal = Grid.NO_CELL
 	var path: Array[Vector2i] = world.map.find_exit_path(cell, world.get_burning_cells(), world.blockers_for(self, false))
 	if path.is_empty():
-		return null
+		return StepAction.new(cell, true)
 	if blackboard != null:
 		blackboard.post(enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, path[path.size() - 1])
-	return StepAction.new(path[1])
+	return StepAction.new(path[1], true)
 
 
 ## Next cell along a cardinal path to `goal` that avoids `solid_cells` (`cell` when there is none).
@@ -128,7 +131,7 @@ func step_to(to_cell: Vector2i) -> void:
 ## The patrol intention path (starting with `cell`), shown under light.
 func get_intent_preview_cells(world: WorldView, steps: int) -> Array[Vector2i]:
 	var preview: Array[Vector2i] = [cell]
-	if not is_active() or state == State.SUSPICIOUS or is_engaged():
+	if not is_active() or state == State.SUSPICIOUS or world.is_engaged(self):
 		return preview
 	var goal: Vector2i = _goal_without_side_effects(world.pins.is_heroine_pinned())
 	if goal == Grid.NO_CELL:
@@ -165,7 +168,7 @@ func receive_mana_scent_pulse(world: WorldView) -> bool:
 ## forgets it, and an ALERT enemy with nothing left to chase returns to its patrol.
 func evaluate_vision(world: WorldView) -> VisionResult:
 	var result := VisionResult.new()
-	if not is_active() or is_engaged():
+	if not is_active() or world.is_engaged(self):
 		return result
 
 	var protagonist_cell: Vector2i = world.protagonist.cell

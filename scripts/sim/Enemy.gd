@@ -5,15 +5,13 @@ extends Unit
 ## (from `Unit`), `evaluate_vision`, `receive_mana_scent_pulse` and `get_intent_preview_cells`, as `PatrolEnemy`
 ## does; contact, fights and pins are applied by `CombatSim`.
 
+## What it knows. Whether it is holding someone or fighting her is not stored here: ask `PinSystem` and
+## `FightSystem` (an enemy doing either stays `ALERT`).
 enum State {
 	PATROL = 0,
 	SCENT_DRIFT = 1, ## `~` drifts at half speed toward a scent origin
 	SUSPICIOUS = 2, ## `?` 1-tick freeze after first spotting a target
 	ALERT = 3, ## `!` chases the last place it saw a target; alerts allies in range
-	PINNING_HEROINE = 4, ## Holding the heroine (see `PinSystem`)
-	PINNING_PROTAGONIST = 5, ## Holding the protagonist (see `PinSystem`)
-	INCAPACITATED = 6, ## Out of the fight (HP 0, Peak discharge)
-	HARD_FIGHT = 7, ## In a fight with the heroine (she saw it coming, or she self-unpinned)
 }
 
 ## Who an alerted enemy is going for (`docs/design/combat.md`, target priority).
@@ -30,6 +28,8 @@ class VisionResult:
 
 var enemy_id: StringName = &"enemy"
 var state: State = State.PATROL
+## Out of the fight (HP 0, or a Peak discharge).
+var is_incapacitated: bool = false
 ## Cell a drifting enemy is heading to.
 var investigate_target_cell: Vector2i = Grid.NO_CELL
 ## Last cells where it saw each target (`Grid.NO_CELL` = no memory). The chase only reacts to these.
@@ -66,29 +66,15 @@ func get_intent_preview_cells(_world: WorldView, _steps: int) -> Array[Vector2i]
 
 
 func is_active() -> bool:
-	return state != State.INCAPACITATED
+	return not is_incapacitated
 
 
 func is_alerted() -> bool:
-	return (
-		state == State.ALERT
-		or state == State.PINNING_HEROINE
-		or state == State.PINNING_PROTAGONIST
-		or state == State.HARD_FIGHT
-	)
-
-
-func is_pinning() -> bool:
-	return state == State.PINNING_HEROINE or state == State.PINNING_PROTAGONIST
-
-
-## Holding someone or fighting her: not free to react to alerts.
-func is_engaged() -> bool:
-	return is_pinning() or state == State.HARD_FIGHT
+	return is_active() and state == State.ALERT
 
 
 func incapacitate() -> void:
-	state = State.INCAPACITATED
+	is_incapacitated = true
 
 
 ## Applies damage; returns true when this drops it to 0 HP (it is then incapacitated).

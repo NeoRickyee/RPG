@@ -39,12 +39,6 @@ class FogPing:
 		ttl_ticks = p_ttl
 
 
-## A burning Molotov area. Burning cells block pathfinding and give light.
-class FireZone:
-	var cells: Array[Vector2i] = []
-	var ttl_ticks: int
-
-
 ## A game-placed trap that pins the heroine when she steps on it (one use).
 class RoomTrap:
 	var trap_id: StringName
@@ -73,12 +67,13 @@ var map: SimGridMap
 var body: HeroineBody
 var balance: BalanceConfig
 var pins: PinSystem
+var fights := FightSystem.new()
+var fires := FireSystem.new()
 var companion: CompanionController
 var protagonist: Protagonist
 var heroine: Heroine
 var enemies: Array[Enemy] = []
 var fog_pings: Array[FogPing] = []
-var fires: Array[FireZone] = []
 var room_traps: Array[RoomTrap] = []
 var tick_count: int = 0
 var is_game_over: bool = false
@@ -154,6 +149,7 @@ func reset_encounter() -> void:
 	is_game_over = false
 	protagonist.is_downed = false
 	blackboard.clear()
+	fights.clear()
 	pins.reset()
 
 
@@ -171,7 +167,7 @@ func is_protagonist_spotted() -> bool:
 		return true
 	var heroine_pinned: bool = pins.is_heroine_pinned()
 	for enemy in enemies:
-		if enemy.is_active() and enemy.state == Enemy.State.ALERT:
+		if enemy.is_alerted() and not world.is_engaged(enemy):
 			if enemy.select_chase_target(heroine_pinned) == Enemy.ChaseTarget.PROTAGONIST:
 				return true
 	return false
@@ -350,10 +346,7 @@ func _burn_fires() -> void:
 			enemy.take_damage(balance.molotov_fire_damage_per_tick)
 	if burning.has(heroine.cell):
 		body.apply_fire_to_heroine(balance.molotov_heroine_burn_mana_per_tick)
-	for i in range(fires.size() - 1, -1, -1):
-		fires[i].ttl_ticks -= 1
-		if fires[i].ttl_ticks <= 0:
-			fires.remove_at(i)
+	fires.age()
 
 
 func _age_fog_pings() -> void:
@@ -374,7 +367,7 @@ func _emit_scent_pulse() -> void:
 
 func _evaluate_enemy_vision() -> void:
 	for enemy in enemies:
-		if enemy.is_active() and enemy.state == Enemy.State.PINNING_PROTAGONIST:
+		if enemy.is_active() and enemy == pins.protagonist_pinner:
 			_check_release_protagonist_for_heroine(enemy)
 			continue
 		var seen: Enemy.VisionResult = enemy.evaluate_vision(world)
@@ -394,7 +387,7 @@ func _check_release_protagonist_for_heroine(enemy: Enemy) -> void:
 
 func _broadcast_alert(source: Enemy, target_cell: Vector2i, target_is_heroine: bool) -> void:
 	for other in enemies:
-		if other == source or not other.is_active() or other.is_engaged():
+		if other == source or not other.is_active() or world.is_engaged(other):
 			continue
 		if Grid.within(source.cell, other.cell, balance.enemy_alert_broadcast_tiles):
 			other.alert_on(target_cell, target_is_heroine)
@@ -408,7 +401,7 @@ func _broadcast_alert(source: Enemy, target_cell: Vector2i, target_is_heroine: b
 ## starts; from her blind spot, or while she is collapsed, it pins her. An ALERT enemy going for the
 ## protagonist pins him on contact. Enemies standing in fire cannot grab anyone.
 func check_contact(enemy: Enemy) -> void:
-	if not enemy.is_active() or enemy.state != Enemy.State.ALERT or world.is_burning(enemy.cell):
+	if not enemy.is_alerted() or world.is_engaged(enemy) or world.is_burning(enemy.cell):
 		return
 	if not pins.is_heroine_pinned() and map.manhattan_distance(enemy.cell, heroine.cell) <= 1:
 		if body.is_heroine_collapsed() or not world.heroine_sees(enemy.cell):
@@ -419,7 +412,6 @@ func check_contact(enemy: Enemy) -> void:
 	if pins.is_protagonist_restrained() or map.manhattan_distance(enemy.cell, protagonist.cell) > 1:
 		return
 	if enemy.select_chase_target(pins.is_heroine_pinned()) == Enemy.ChaseTarget.PROTAGONIST:
-		enemy.state = Enemy.State.PINNING_PROTAGONIST
 		enemy.face_toward_cell(protagonist.cell)
 		pins.set_protagonist_restrained(true, enemy)
 		protagonist_pin_changed.emit(true)
@@ -427,52 +419,50 @@ func check_contact(enemy: Enemy) -> void:
 
 func _pin_heroine(enemy: Enemy) -> void:
 	break_off_fights()
-	enemy.state = Enemy.State.PINNING_HEROINE
 	enemy.face_toward_cell(heroine.cell)
 	body.set_holding_close(false)
 	pins.start_heroine_pin(enemy)
 	heroine_pin_started.emit(enemy, &"")
 
 
+## `enemy` is now in an ordinary fight with her. A fighter is always `ALERT`.
 func start_fight(enemy: Enemy) -> void:
-	enemy.state = Enemy.State.HARD_FIGHT
+	enemy.state = Enemy.State.ALERT
 	enemy.face_toward_cell(heroine.cell)
+	fights.start(enemy)
 
 
-## Every enemy fighting her goes back to `ALERT` (she was pinned, she collapsed, or she moved away).
+## `unit` walks out of the fight: the heroine breaks off every fight, an enemy goes back to chasing her.
+func leave_fight(unit: Unit) -> void:
+	if unit == heroine:
+		break_off_fights()
+	elif unit is Enemy and fights.has(unit as Enemy):
+		_end_fight(unit as Enemy)
+
+
+## Every enemy fighting her goes back to chasing her (she was pinned, she collapsed, or she moved away).
 func break_off_fights() -> void:
 	for enemy in world.get_fighting_enemies():
-		enemy.alert_on(heroine.cell, true)
+		_end_fight(enemy)
 
 
-## One exchange per tick. She strikes first (her target: the first enemy fighting her; his attacker becomes one
-## once she reaches it), then every enemy fighting her lands a hit. Each of her attacks costs
-## `heroine_attack_mana_cost`, each hit on her costs the enemy's `attack_mana_cost`, so a long fight drives her
-## to a Peak. A Peak from hits incapacitates nobody: the fighters let go and the contact rule pins her.
+func _end_fight(enemy: Enemy) -> void:
+	fights.end(enemy)
+	enemy.alert_on(heroine.cell, true)
+
+
+## The fights of this tick. Fighters she has left behind chase again; she takes on the enemy holding him once
+## she is next to it; then one exchange of blows (`FightSystem.exchange_blows`). A Peak from the hits
+## incapacitates nobody: the fighters let go and the contact rule pins her.
 func _resolve_fights() -> void:
 	for enemy in world.get_fighting_enemies():
 		if map.manhattan_distance(enemy.cell, heroine.cell) > 1:
-			enemy.alert_on(heroine.cell, true) # She is gone (dash, knock-back): chase again
+			_end_fight(enemy) # She is gone (dash, knock-back): chase again
 	if not world.heroine_can_act():
 		break_off_fights()
 		return
 	_engage_protagonist_holder()
-
-	var fighters: Array[Enemy] = world.get_fighting_enemies()
-	if fighters.is_empty():
-		return
-	var target: Enemy = fighters[0]
-	heroine.face_cell(target.cell)
-	var damage: float = balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
-	if target.is_alerted():
-		damage *= balance.alerted_damage_multiplier
-	body.spend_mana(balance.heroine_attack_mana_cost)
-	target.take_damage(damage)
-
-	for enemy in world.get_fighting_enemies():
-		if body.is_heroine_collapsed():
-			break
-		body.spend_mana(enemy.attack_mana_cost)
+	fights.exchange_blows(world.get_fighting_enemies(), heroine, body, balance)
 	if body.is_heroine_collapsed():
 		break_off_fights()
 
@@ -524,7 +514,7 @@ func _release_protagonist(leaves_him_down: bool = false) -> void:
 	var holder: Enemy = pins.protagonist_pinner
 	protagonist.is_downed = protagonist.is_downed or leaves_him_down
 	pins.set_protagonist_restrained(false)
-	if holder != null and holder.is_active() and holder.state == Enemy.State.PINNING_PROTAGONIST:
+	if holder != null and holder.is_active():
 		holder.alert_on(protagonist.cell, false)
 	protagonist_pin_changed.emit(false)
 
@@ -609,10 +599,7 @@ func command_throw_molotov(target_cell: Vector2i) -> bool:
 ## `molotov_fire_damage_per_tick` to enemies on them, who run for the nearest tile out; a pinning enemy in fire
 ## lets go. If she is in it, her uniform shields her (`TIER_1`+) or, at `TIER_0`, it is the Combat Game Over.
 func ignite(cells: Array[Vector2i], duration_ticks: int) -> void:
-	var zone := FireZone.new()
-	zone.cells = cells
-	zone.ttl_ticks = duration_ticks
-	fires.append(zone)
+	fires.ignite(cells, duration_ticks)
 	if world.is_burning(heroine.cell):
 		body.apply_molotov_to_heroine()
 	_release_pinners_in_fire()

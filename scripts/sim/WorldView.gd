@@ -7,11 +7,12 @@ var map: SimGridMap
 var balance: BalanceConfig
 var body: HeroineBody
 var pins: PinSystem
+var fights: FightSystem
+var fires: FireSystem
 var protagonist: Protagonist
 var heroine: Heroine
-## The sim's own lists (never copies), so the view is always current.
+## The sim's own list (never a copy), so the view is always current.
 var enemies: Array[Enemy]
-var fires: Array[CombatSim.FireZone]
 
 
 func _init(sim: CombatSim) -> void:
@@ -19,6 +20,7 @@ func _init(sim: CombatSim) -> void:
 	balance = sim.balance
 	body = sim.body
 	pins = sim.pins
+	fights = sim.fights
 	protagonist = sim.protagonist
 	heroine = sim.heroine
 	enemies = sim.enemies
@@ -69,18 +71,11 @@ func get_active_enemy_cells() -> Dictionary[Vector2i, bool]:
 # ==============================================================================
 
 func get_burning_cells() -> Dictionary[Vector2i, bool]:
-	var cells: Dictionary[Vector2i, bool] = {}
-	for zone in fires:
-		for c in zone.cells:
-			cells[c] = true
-	return cells
+	return fires.get_burning_cells()
 
 
 func is_burning(cell: Vector2i) -> bool:
-	for zone in fires:
-		if zone.cells.has(cell):
-			return true
-	return false
+	return fires.is_burning(cell)
 
 
 ## Lit by a wall camera or by fire.
@@ -96,7 +91,7 @@ func is_cell_lit(cell: Vector2i) -> bool:
 func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 	var cells: Dictionary[Vector2i, bool] = {}
 	for enemy in enemies:
-		if not enemy.is_active() or enemy.is_pinning():
+		if not enemy.is_active() or pins.is_pinner(enemy):
 			continue
 		for c in map.compute_cone_cells(enemy.cell, enemy.facing, balance.enemy_vision_tiles, balance.vision_cone_angle_deg, false):
 			cells[c] = true
@@ -111,6 +106,15 @@ func heroine_sees(cell: Vector2i) -> bool:
 
 
 # ==============================================================================
+# Who is busy with whom
+# ==============================================================================
+
+## Holding someone or fighting her: not free to move, look around or react to alerts.
+func is_engaged(enemy: Enemy) -> bool:
+	return pins.is_pinner(enemy) or fights.has(enemy)
+
+
+# ==============================================================================
 # The heroine's situation
 # ==============================================================================
 
@@ -119,10 +123,11 @@ func heroine_can_act() -> bool:
 	return not pins.is_heroine_pinned() and not body.is_heroine_collapsed()
 
 
+## Everyone fighting her, in the sim's enemy order.
 func get_fighting_enemies() -> Array[Enemy]:
 	var result: Array[Enemy] = []
 	for enemy in enemies:
-		if enemy.is_active() and enemy.state == Enemy.State.HARD_FIGHT:
+		if fights.has(enemy):
 			result.append(enemy)
 	return result
 

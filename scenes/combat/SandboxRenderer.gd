@@ -63,9 +63,9 @@ static func build_items(grid: TacticalGrid, sim: CombatSim) -> Array[DrawItem]:
 		if not grid.is_enemy_visible_to_player(enemy):
 			continue
 		var e_world: Vector2 = g_pos + grid.cell_to_world_center(enemy.cell) * g_scale
-		if enemy.is_pinning():
+		if sim.pins.is_pinner(enemy):
 			# Lean into the held unit's tile so the grab reads at a glance.
-			var held: Vector2i = sim.heroine.cell if enemy.state == Enemy.State.PINNING_HEROINE else sim.protagonist.cell
+			var held: Vector2i = sim.heroine.cell if enemy == sim.pins.heroine_pinner else sim.protagonist.cell
 			e_world += (Vector2(held - enemy.cell) * float(grid.tile_size) * g_scale) * 0.35
 		var enemy_item := DrawItem.new(e_world.y + 14.5, DrawItem.Kind.ENEMY)
 		enemy_item.pos = e_world
@@ -100,7 +100,7 @@ static func draw_item(canvas: CanvasItem, grid: TacticalGrid, sim: CombatSim, it
 		DrawItem.Kind.ROOM_PROP:
 			_draw_room_prop(canvas, grid, grid.get_props()[item.index], grid.faded_props.has(item.index), g_pos, g_scale, show_telemetry)
 		DrawItem.Kind.ENEMY:
-			_draw_enemy_pawn(canvas, item.pos, item.enemy, font)
+			_draw_enemy_pawn(canvas, sim, item.pos, item.enemy, font)
 		DrawItem.Kind.HEROINE:
 			_draw_heroine_pawn(canvas, grid, sim, item.pos, sim.pins.is_heroine_pinned(), font)
 		DrawItem.Kind.PROTAGONIST:
@@ -211,7 +211,7 @@ static func _draw_room_prop(
 
 
 ## Enemy pawn (`32x48px` silhouette at 2x).
-static func _draw_enemy_pawn(canvas: CanvasItem, foot_center: Vector2, enemy: Enemy, font: Font) -> void:
+static func _draw_enemy_pawn(canvas: CanvasItem, sim: CombatSim, foot_center: Vector2, enemy: Enemy, font: Font) -> void:
 	_draw_ellipse(canvas, foot_center + Vector2(0, 10), Vector2(20, 8), Color(0, 0, 0, 0.55))
 
 	var body_col := Color("#FF2A3C") if enemy.is_active() else Color(0.42, 0.44, 0.50, 0.55)
@@ -231,7 +231,7 @@ static func _draw_enemy_pawn(canvas: CanvasItem, foot_center: Vector2, enemy: En
 	canvas.draw_circle(head_center, 11.0, body_col)
 	canvas.draw_line(head_center, head_center + enemy.facing * 18.0, Color.WHITE, 2.5)
 
-	var badge: String = status_badge(enemy.state)
+	var badge: String = status_badge(sim, enemy)
 	if font != null and not badge.is_empty():
 		var badge_pos := head_center + Vector2(-10, -18)
 		canvas.draw_rect(Rect2(badge_pos + Vector2(-4, -14), Vector2(32, 18)), Color(0.06, 0.07, 0.11, 0.88), true)
@@ -239,20 +239,20 @@ static func _draw_enemy_pawn(canvas: CanvasItem, foot_center: Vector2, enemy: En
 
 
 ## Badge above an enemy pawn: `~`, `?` and `!` are symbols, the rest go through `tr()`; `""` for none.
-static func status_badge(state: Enemy.State) -> String:
-	match state:
+static func status_badge(sim: CombatSim, enemy: Enemy) -> String:
+	if not enemy.is_active():
+		return TranslationServer.translate("UI_BADGE_INCAPACITATED")
+	if sim.pins.is_pinner(enemy):
+		return TranslationServer.translate("UI_BADGE_PINNING")
+	if sim.fights.has(enemy):
+		return TranslationServer.translate("UI_BADGE_FIGHTING")
+	match enemy.state:
 		Enemy.State.SCENT_DRIFT:
 			return "~"
 		Enemy.State.SUSPICIOUS:
 			return "?"
 		Enemy.State.ALERT:
 			return "!"
-		Enemy.State.PINNING_HEROINE, Enemy.State.PINNING_PROTAGONIST:
-			return TranslationServer.translate("UI_BADGE_PINNING")
-		Enemy.State.HARD_FIGHT:
-			return TranslationServer.translate("UI_BADGE_FIGHTING")
-		Enemy.State.INCAPACITATED:
-			return TranslationServer.translate("UI_BADGE_INCAPACITATED")
 	return ""
 
 
