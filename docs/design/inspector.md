@@ -15,8 +15,8 @@ The rival is a single, human, non-magical antagonist who shows up in evening zon
 
 ## With the heroine
 
-- He uses the same target priority as monsters ([combat.md](combat.md)).
-- **Following her (draft).** Once he finds her, he follows her the way she follows the protagonist. Each light harassment freezes her movement for 1 tick. He hard-pins her only at `TIER_1` or `TIER_0`. This conflicts with the shared target priority and is still open.
+- He goes only for her. He never pins the protagonist, so the monster target priority in [combat.md](combat.md) does not apply to him.
+- **Following her (draft).** Once he finds her, he follows her the way she follows the protagonist. Each light harassment freezes her movement for 1 tick. He hard-pins her only at `TIER_1` or `TIER_0`. The details are still open.
 - **Latched shield.** Against a single monster, he hides behind her while harassing her, which drains her faster.
 - **Lurking.** When 2 or more monsters engage her, he does not leave the map. He waits behind cover close to the fight. He knows her state (a deliberate cheat), so he moves the instant she is no longer pinned.
 - **Exploiting the collapse.** When her Peak takes out the last monster and she is collapsed at `TIER_0` with nobody else around, he walks over and starts his own encounter, which requests L4.

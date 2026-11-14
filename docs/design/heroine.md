@@ -7,18 +7,21 @@ She is a capable partner, not an escort mission. The player gives her a stance, 
 The player switches stance with `[Q]`, and only while her vision cone could reach him from where she stands: he is within her vision range (6 tiles standing, 3.5 crouching) with clear line of sight, whichever way she faces.
 
 - **`PASSIVE_FOLLOW`** (default). She aims for a free cell next to the protagonist. When he steps away she steps into the cell he left, so she never falls behind. When they overlap they swap, so she never blocks a doorway. When she is separated (after a Dash, a pin, or a stance change), she pathfinds back at 80 energy per tile. A cyan path shows her intent: `1T` for one step, `2T>>` for two. She brakes before a second step that would enter an enemy cone. She never teleports. She fights only when an enemy reaches her (see [combat.md](combat.md)), and she Dashes only when the player presses `[F]`.
-- **`HOLD_COVER`.** She waits behind her current cover and ambushes unalerted enemies that come within 2 cells.
-- **`AUTONOMOUS_PURGE`.** She works on her own, navigating and clearing rooms, and Dashes illuminated targets by herself.
+- **`HOLD_COVER`.** She waits behind her current cover and ambushes unalerted enemies that come within 2 cells. Light does not matter for these ambushes.
+- **`AUTONOMOUS_PURGE`.** She works on her own, navigating and clearing rooms, and Dashes by herself under the same rules as a player-ordered Dash-Strike (unalerted, illuminated, in range).
 
 Her vision cone is never drawn and her sight is not shared with the player, but her AI uses it for every decision (fight or pin on contact, the escape dash, Dash targets). She hides in the fog like an enemy (see [stealth.md](stealth.md)). A test mode (`F2`, or `heroine_debug_view` on the sandbox) draws her cone and shows her through the fog for tuning her AI.
 
-## Dash-Strike
+## Dash and attack
 
-The player presses `[F]` on a marked enemy that is unalerted, illuminated and within 6 tiles. She leaps onto it and deals `assassination_damage` for 5 mana, then waits 8 ticks before she can Dash again. Most enemies drop at once; strong ones survive and the fight continues.
+Dash and attack are two separate actions. A Dash moves her up to `heroine_dash_range_tiles` (6) for `heroine_dash_mana_cost` (5) and starts the `heroine_dash_cooldown_ticks` (8) cooldown. An attack is one strike on an adjacent enemy. She can do one of each on the same tick, in either order:
+
+- **Dash, then attack** is the Dash-Strike. The player presses `[F]` on a marked enemy that is unalerted, illuminated and within range. She leaps next to it and strikes for `assassination_damage`. Most enemies drop at once; strong ones survive and the fight continues.
+- **Attack, then Dash** is hit-and-run: she strikes and leaps clear on the same tick. This is the shape of a boss fight (see [bosses.md](bosses.md)).
 
 ## Escape dash
 
-When she breaks free from a pin while other enemies are still on her, her AI may Dash on the same tick she spends `self_unpin_mana_cost`. The aim is a tile from which every enemy engaged with her is inside her front cone, so she is no longer fighting one way while exposed the other.
+When she breaks free from a pin (by herself or through the crystal), her AI may Dash on the same tick. The aim is a tile from which every enemy engaged with her is inside her front cone, so she is no longer fighting one way while exposed the other, or simply out of reach so she is not pinned again at once.
 
 This is a normal Dash. It costs the normal Dash mana, needs the cooldown to be ready, starts the cooldown, and is limited to the normal Dash range. The only special part is that it happens on the same tick as the unpin. The AI decides whether a Dash is needed and how far to go, and the scoring is tuned in playtests. See [combat.md](combat.md).
 

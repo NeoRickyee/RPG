@@ -33,7 +33,7 @@ Enemies draw dotted arrows on the tiles they will step onto next.
 `TickManager` has three modes:
 
 - **`STEP_DRIVEN`.** The normal mode. All three ways of advancing work.
-- **Protagonist pinned.** The same rules apply. A direction key no longer moves him but still advances one tick, and every other control works as usual: `Space`, Play, Fast and items.
+- **Protagonist pinned.** A direction key no longer moves him but still advances one tick. `Space`, Play and Fast work as usual. He cannot use items while he is held or down.
 - **`OBSERVATION_LOOP`.** While the heroine is pinned and the protagonist is unspotted, the encounter fills the screen and the same time controls apply: Play, Fast, `Space` to step, and pause, which loops the current grab animation. Moving or using an item leaves the presentation, but the pin keeps running. If he is spotted or chased, play stays `STEP_DRIVEN`.
 
 Full-screen event cutaways pause the clock (see [events.md](events.md)).
@@ -79,4 +79,4 @@ Enemy states are `PATROL`, `SCENT_DRIFT` (`~`), `SUSPICIOUS` (`?`) and `ALERT` (
 
 ## Noise
 
-Noise sources: a walking step (1.5 tiles), a sprinting step (4), a stone (4 tiles for 2 ticks) and a Motion Doorbell (6). An enemy that hears a noise goes to `STATE_INVESTIGATE_NOISE`. The noise system is not built yet.
+Noise sources: a walking step (1.5 tiles), a sprinting step (4), a stone (4 tiles for 2 ticks), a Motion Doorbell (6) and her Peak bloom (6, or 4 for a `[Hold Close]` Peak). Noise draws enemies: one that hears it goes to `STATE_INVESTIGATE_NOISE` and heads for the source. The noise system is not built yet.

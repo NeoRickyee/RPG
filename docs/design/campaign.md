@@ -29,7 +29,7 @@ One SLG tick is 30 minutes.
 | Evening operations: combat, ends at the 21:00 curfew | 17:00–21:00 | 8 |
 | Night at home | 21:00–24:00 | 6 |
 
-How combat ticks map to the evening clock is still open.
+During evening operations, each combat tick advances the clock by one minute (placeholder), so 17:00–21:00 is 240 combat ticks. A combat tick and an SLG tick are different units: 30 combat ticks make one SLG tick.
 
 Morning and night events change instability (see [mana.md](mana.md) for decay and sleep), so they shape the evening's fight. If the protagonist works late, he arrives at 19:30 (see [heroine.md](heroine.md)). On nights he works overtime, he only sees the crystal's telemetry log, and works out what happened from her state and behaviour when she gets home at 21:30.
 

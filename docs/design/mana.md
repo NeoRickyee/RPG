@@ -26,7 +26,7 @@ Gaining instability therefore always costs usable mana, and the portrait always 
 2. `mana_current -= M * ((1 - k) * (1 - instability_gauge / 100) + k)`
 3. `instability_gauge = 100 * (1 - mana_current / mana_total)`
 
-Spending while unstable costs proportionally more usable mana, so spending pushes instability up. Attacks, Dash-Strikes, self-unpins, the Molotov shield and crystal calls all go through `spend_mana`.
+Spending while unstable costs proportionally more usable mana, so spending pushes instability up. Enemy hits, Dashes, self-unpins, the Molotov shield and crystal calls all go through `spend_mana`. Her own attacks do too, but `heroine_attack_mana_cost` is 0 by default.
 
 When `mana_current` reaches 0 or `instability_gauge` reaches 100, she Peaks.
 
@@ -49,7 +49,7 @@ Tiers carry no stat bonuses or penalties. Whatever a tier means in combat alread
 A Peak can come from a pin, from a long fight, from spending mana to zero, or from `[Hold Close]`. Every Peak runs the same sequence:
 
 1. **Discharge.** If an enemy is pinning her, it is incapacitated. The discharge causes no knockback and affects no other enemy. A Peak while she is not pinned incapacitates no one.
-2. **Bloom.** An open Peak blooms 6 tiles. A muffled `[Hold Close]` Peak blooms 4 tiles. How the bloom affects enemies is an open question.
+2. **Bloom.** An open Peak blooms 6 tiles. A muffled `[Hold Close]` Peak blooms 4 tiles. The bloom is both a one-off scent pulse and a noise of that radius: unalerted enemies inside it pick up her scent, and enemies that hear it come to investigate (see [stealth.md](stealth.md)).
 3. **Collapse.** This is `recovery_cooldown`, lasting `peak_recovery_cooldown_ticks` for every Peak, including `[Hold Close]`. Instability is held at 100, so `mana_current` is 0 and she is `TIER_0_DEPLETED` by the normal formula. She cannot move or act.
 4. **Reset when she stands up.** `mana_total = clamp(mana_total * (1 - x) + y * mana_max, 0, mana_max)` with `x = 0.25` and `y = 0.15`. Instability resets to 40, so `mana_current = 0.6 * mana_total`. Repeated Peaks pull `mana_total` toward `(y / x) * mana_max`.
 5. **Weakened** for `peak_weakened_ticks`. Movement cost is multiplied by `weakened_move_cost_multiplier` and damage by `weakened_damage_multiplier`.
@@ -65,8 +65,11 @@ During the day (09:00–17:00), instability decays by only 0.5 per 30-minute tic
 ## Resonance Crystal
 
 - `crystal_charge` (0–150) is the crystal's stored mana. It is fully insulated while the protagonist carries it.
-- **Transfer.** He hands it over within `crystal_contact_max_distance_tiles`, or throws it within `crystal_throw_range_tiles` with a clear line of sight. Contact transfers the whole charge:
-  - **Clean crystal.** `mana_total = min(mana_total + charge, mana_max)` and `mana_current = min(mana_current + charge, mana_total)`. Instability is re-derived from the invariant, so it drops. If this lifts a pinned heroine to `TIER_3` or better, the normal self-unpin rule fires.
+- **Transfer.** He hands it over when she is on an adjacent tile, or throws it within `crystal_throw_range_tiles` with a clear line of sight. He cannot use it while he is held or down. Contact transfers the whole charge:
+  - **Clean crystal.** `mana_total = min(mana_total + charge, mana_max)` and `mana_current = min(mana_current + charge, mana_total)`. Instability is re-derived from the invariant, so it drops. Three things also happen on the same tick:
+    - A collapse ends at once, and the weakened ticks are cleared. The Peak reset does not apply; the charge takes its place.
+    - If she is pinned, she breaks free through the normal self-unpin (she pays `self_unpin_mana_cost` and deals `self_unpin_damage`), whatever her tier and however long she has been held.
+    - Once free, her AI may Dash away on that tick (see [heroine.md](heroine.md)).
   - **Contaminated crystal.** It adds +50 instability and applies `STATUS_AGITATED`.
   - Either way, the charge resets to 0.
 - **Sensory call.** A call costs `spend_mana(crystal_call_mana_ratio * mana_total)` and makes no noise. See [ui.md](ui.md).

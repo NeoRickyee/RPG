@@ -20,7 +20,7 @@ The open items for this phase are tracked in [DESIGN_CHECKLIST.md](DESIGN_CHECKL
 
 ## Phase 3: HUD without art
 
-The 70/30 split screen (`scenes/ui/MainHUD.tscn`), a procedural mannequin portrait driven by `portrait_status.gdshader`, a procedural four-ring crystal widget, and an `F1` developer overlay with live numbers.
+The 70/30 split screen (`scenes/ui/MainHUD.tscn`), a procedural mannequin portrait driven by `portrait_status.gdshader`, a procedural crystal widget, and an `F1` developer overlay with live numbers.
 
 ## Phase 4: Gadgets, Inspector and bosses
 
