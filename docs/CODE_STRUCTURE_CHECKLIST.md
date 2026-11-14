@@ -18,13 +18,12 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 
 ## Rewrite A: units take actions
 
-**Done.** Every unit decides an `Action` and `CombatSim` applies it (`scripts/sim/actions/`). The protagonist pays energy like everyone else (`CombatSim.perform`). `WorldView.blockers_for` is the one occupancy rule and `CombatSim.move_unit` the one way to walk, so enemies no longer overlap. Her priority ladder and the escape dash are in her brain (`CompanionController`), which is stateless and reads a `WorldView`. `CombatSim` only knows `Enemy`, whose `State` is now only what it knows; who is pinned, who is fighting and what is burning each have one owner (`PinSystem`, `FightSystem`, `FireSystem`).
-
-**Left for when their design lands.** Both change what data looks like, so they should follow a design decision, not precede it.
-- [ ] **Enemy types as data.** When the second enemy kind is designed (the Inspector or the Brute): an `EnemyType` resource (HP, hit cost, energy costs, vision range) with one `.tres` per type, replacing `apply_type_stats` and the `patrol_enemy_*` balance fields. With one kind it would only move six numbers out of `BalanceConfig`.
-- [ ] **An inventory.** When carry slots are built (items.md): the protagonist holds item resources, and `UseCrystalAction` and `ThrowMolotovAction` become one `UseItemAction` that asks the item. Today `molotov_count` is a field on the sim and the crystal lives in `HeroineBody`, which is saved; moving it is a save-format change.
+**Done.** Every unit decides an `Action` and `CombatSim` applies it (`scripts/sim/actions/`). The protagonist pays energy like everyone else (`CombatSim.perform`). `WorldView.blockers_for` is the one occupancy rule and `CombatSim.move_unit` the one way to walk, so enemies no longer overlap. Her priority ladder and the escape dash are in her brain (`CompanionController`), which is stateless and reads a `WorldView`. `CombatSim` only knows `Enemy`, whose `State` is now only what it knows; who is pinned, who is fighting and what is burning each have one owner (`PinSystem`, `FightSystem`, `FireSystem`). An enemy's numbers are an `EnemyType` file (`data/enemies/`). What he carries is an `Inventory` of `Item` resources, used through one `UseItemAction`.
 
 **Small follow-ups.**
+- [ ] **Rooms name their enemies by type.** Enemies are still built in code (`StealthSandboxController`). When rooms become scenes (Rewrite C), an enemy marker carries its `EnemyType` and patrol route, and the type names the `Enemy` subclass to build.
+- [ ] **Item numbers.** Item tuning (`molotov_*`, `crystal_*`) is still flat in `BalanceConfig`. Move it onto the item files if two items ever need the same field with different values.
+- [ ] **Targeting.** Hotkeys aim an item with `Item.default_target`. A real targeting UI replaces it.
 - [ ] **Playtest bug 2 is now a one-line decision.** `CombatSim.perform` loops ticks until he can act again, so a crouched step still passes two ticks in one key press. Dropping the loop (one tick per key press, the step lands on the second) is the fix proposed in DESIGN_CHECKLIST.md; it needs the view to show a half-finished step.
 - [ ] **Port the sim tests to `SimGridMap.from_rows`** and split them one behaviour per test (see Tests).
 

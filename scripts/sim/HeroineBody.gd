@@ -1,7 +1,7 @@
 class_name HeroineBody
 extends RefCounted
-## The heroine's body: mana and instability, outfit tier, Peak and collapse, dash cooldown, the crystal and
-## her aura. Headless, like the rest of `scripts/sim/`. `GameState` keeps one across days and saves it;
+## The heroine's body: mana and instability, outfit tier, Peak and collapse, dash cooldown and her aura,
+## plus the status the crystal widget shows. Headless, like the rest of `scripts/sim/`. `GameState` keeps one across days and saves it;
 ## `CombatSim` is handed it and drives it tick by tick. The rules are in `docs/design/mana.md`.
 
 enum OutfitIntegrityTier {
@@ -33,7 +33,6 @@ signal peak_triggered(is_muffled_hold: bool, bloom_radius_tiles: float)
 signal recovery_cooldown_changed(remaining_ticks: int)
 ## The collapse ended and the Peak reset applied.
 signal heroine_stood_up()
-signal crystal_state_changed(charge: float, is_contaminated: bool)
 signal combat_friendly_fire_game_over()
 
 var balance: BalanceConfig
@@ -55,11 +54,6 @@ var outfit_integrity_tier: OutfitIntegrityTier = OutfitIntegrityTier.TIER_4_INTA
 var aura_scent_radius: float = 3.5
 ## Set after contact with a contaminated crystal.
 var status_effect: StatusEffect = StatusEffect.STATUS_NONE
-
-## Mana stored in the crystal (0 to `crystal_max_charge`).
-var crystal_charge: float = 0.0
-## Contaminated crystals raise instability instead of restoring mana.
-var crystal_is_contaminated: bool = false
 
 ## Collapse after a Peak (combat ticks): on her knees, `TIER_0_DEPLETED`, unable to move or act.
 var recovery_cooldown: int = 0
@@ -103,8 +97,6 @@ func reset() -> void:
 	instability_gauge = 0.0
 	mana_current = mana_max
 	status_effect = StatusEffect.STATUS_NONE
-	crystal_charge = 0.0
-	crystal_is_contaminated = false
 	recovery_cooldown = 0
 	weakened_ticks = 0
 	heroine_dash_cd = 0
@@ -340,33 +332,24 @@ func apply_fire_to_heroine(mana_cost: float) -> bool:
 	return true
 
 
-## Crystal contact (`distance <= crystal_contact_max_distance_tiles`).
+## A crystal's charge reaches her (`CrystalItem`).
 ## A clean charge also ends a collapse at once: the Peak reset applies, she stands up weakened, and then the
-## charge flows in (open question 1 in `DESIGN_CHECKLIST.md` keeps this behaviour for now).
-func try_absorb_crystal(distance_tiles: float) -> bool:
-	if distance_tiles > balance.crystal_contact_max_distance_tiles:
-		return false
-	if crystal_charge <= 0.0 and not crystal_is_contaminated:
-		return false
-
-	if not crystal_is_contaminated:
+## charge flows in (open question 1 in `DESIGN_CHECKLIST.md` keeps this behaviour for now). A contaminated one
+## adds `crystal_contamination_instability_spike` instead.
+func absorb_crystal(charge: float, is_contaminated: bool) -> void:
+	if not is_contaminated:
 		if is_heroine_collapsed():
 			_stand_up()
 		# The charge refills mana_total (up to mana_max) and restores usable mana directly (up to the new
 		# mana_total); instability_gauge is then re-derived from the invariant, so it drops.
-		mana_total = clampf(mana_total + crystal_charge, 0.0, mana_max)
-		mana_current = minf(mana_current + crystal_charge, mana_total)
+		mana_total = clampf(mana_total + charge, 0.0, mana_max)
+		mana_current = minf(mana_current + charge, mana_total)
 		if mana_total > 0.0:
 			instability_gauge = clampf(100.0 * (1.0 - (mana_current / mana_total)), 0.0, 100.0)
 	else:
 		status_effect = StatusEffect.STATUS_AGITATED
 		add_instability(balance.crystal_contamination_instability_spike, false)
-
-	crystal_charge = 0.0
-	crystal_is_contaminated = false
-	crystal_state_changed.emit(crystal_charge, crystal_is_contaminated)
 	_recalculate_invariant_and_telemetry()
-	return true
 
 
 # ==============================================================================
@@ -430,10 +413,6 @@ func get_crystal_flicker_hz() -> float:
 	)
 
 
-func get_crystal_tint() -> Color:
-	return balance.crystal_contaminated_tint if crystal_is_contaminated else balance.crystal_clean_tint
-
-
 ## Shader parameters for `portrait_status.gdshader`.
 func get_portrait_shader_params() -> Dictionary:
 	var fabric_opacity: float = 1.0
@@ -492,19 +471,6 @@ func start_dash_cooldown() -> void:
 	heroine_dash_cd = balance.heroine_dash_cooldown_ticks
 
 
-func set_crystal_charge(charge: float) -> void:
-	crystal_charge = charge
-	crystal_state_changed.emit(crystal_charge, crystal_is_contaminated)
-
-
-## Contaminated water spoils a charged crystal: it will raise instability instead of restoring mana.
-func contaminate_crystal() -> void:
-	if crystal_charge <= 0.0:
-		return
-	crystal_is_contaminated = true
-	crystal_state_changed.emit(crystal_charge, crystal_is_contaminated)
-
-
 func _recalculate_invariant_and_telemetry() -> void:
 	instability_gauge = clampf(instability_gauge, 0.0, 100.0)
 	mana_total = clampf(mana_total, 0.0, mana_max)
@@ -552,8 +518,6 @@ func to_save_dictionary() -> Dictionary:
 		"instability_gauge": instability_gauge,
 		"mana_total": mana_total,
 		"status_effect": int(status_effect),
-		"crystal_charge": crystal_charge,
-		"crystal_is_contaminated": crystal_is_contaminated,
 		"recovery_cooldown": recovery_cooldown,
 		"weakened_ticks": weakened_ticks,
 		"heroine_dash_cd": heroine_dash_cd,
@@ -566,8 +530,6 @@ func from_save_dictionary(data: Dictionary) -> void:
 	instability_gauge = float(data.get("instability_gauge", 0.0))
 	mana_total = float(data.get("mana_total", mana_max))
 	status_effect = int(data.get("status_effect", 0)) as StatusEffect
-	crystal_charge = float(data.get("crystal_charge", 0.0))
-	crystal_is_contaminated = bool(data.get("crystal_is_contaminated", false))
 	recovery_cooldown = int(data.get("recovery_cooldown", 0))
 	weakened_ticks = int(data.get("weakened_ticks", 0))
 	heroine_dash_cd = int(data.get("heroine_dash_cd", 0))

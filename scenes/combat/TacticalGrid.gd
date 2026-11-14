@@ -391,7 +391,6 @@ func refresh_overlays() -> void:
 	var crouching: bool = sim.heroine.is_crouching
 	var cone_deg: float = b.vision_cone_angle_deg
 	var p_range: float = b.player_vision_crouching_tiles if crouching else b.player_vision_standing_tiles
-	var e_range: float = b.enemy_vision_tiles
 
 	player_lit_cells = sim.get_player_seen_cells()
 	player_vision_poly = compute_smooth_vision_fan_polygon(p.cell, p.facing, p_range, cone_deg, crouching)
@@ -412,10 +411,10 @@ func refresh_overlays() -> void:
 		var in_cam: bool = sim.world.is_cell_lit(enemy.cell)
 		var in_friendly_sight: bool = player_lit_cells.has(enemy.cell)
 		if (in_cam or in_friendly_sight) and not sim.pins.is_pinner(enemy):
-			for ec in map.compute_cone_cells(enemy.cell, enemy.facing, e_range, cone_deg, false):
+			for ec in map.compute_cone_cells(enemy.cell, enemy.facing, enemy.type.vision_tiles, cone_deg, false):
 				watched_enemy_cells[ec] = true
 			var cone := ConeOverlay.new()
-			cone.poly = compute_smooth_vision_fan_polygon(enemy.cell, enemy.facing, e_range, cone_deg, false)
+			cone.poly = compute_smooth_vision_fan_polygon(enemy.cell, enemy.facing, enemy.type.vision_tiles, cone_deg, false)
 			cone.color = ENEMY_CONE_COLOR
 			if enemy.state == Enemy.State.SUSPICIOUS:
 				cone.color = SUSPICIOUS_CONE_COLOR

@@ -93,7 +93,7 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 	for enemy in enemies:
 		if not enemy.is_active() or pins.is_pinner(enemy):
 			continue
-		for c in map.compute_cone_cells(enemy.cell, enemy.facing, balance.enemy_vision_tiles, balance.vision_cone_angle_deg, false):
+		for c in map.compute_cone_cells(enemy.cell, enemy.facing, enemy.type.vision_tiles, balance.vision_cone_angle_deg, false):
 			cells[c] = true
 	return cells
 

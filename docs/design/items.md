@@ -12,6 +12,8 @@ The protagonist carries **2 heavy slots** (`heavy_slots_max`) plus a pocket. Hea
 | `ITEM_MOTION_DOORBELL` | Pocket, max 3 | A wall tripwire that makes a 6-tile noise when crossed. |
 | `ITEM_STONE` | Pocket, unlimited | Thrown up to 6 tiles; makes a 4-tile noise for 2 ticks. |
 
+Each heavy item he carries takes one heavy slot. A pocket item takes no slot and is limited only by its own maximum. Using an item uses it up, except the crystal: he keeps it empty. Items are kept between days and saved.
+
 ## Trap tiles
 
 There are two kinds of trap, and only the second can catch the heroine:

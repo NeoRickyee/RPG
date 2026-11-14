@@ -1,7 +1,7 @@
 class_name GameStateBus
 extends Node
-## Campaign state (`GameState` autoload): the SLG calendar, progression, the protagonist's loadout and the
-## rolling saves. It keeps the heroine's `HeroineBody` across days; combat rules drive that body through
+## Campaign state (`GameState` autoload): the SLG calendar, progression, what the protagonist carries and the
+## rolling saves. It keeps the heroine's `HeroineBody` and his `Inventory` across days; combat rules drive that body through
 ## `CombatSim`, never through this node.
 
 enum DailyPhase {
@@ -19,16 +19,16 @@ const SAVE_DIR: String = "user://saves/"
 const SAVE_PRE_COMBAT: String = "autosave_pre_combat.sav"
 const SAVE_DAY_START: String = "autosave_day_start.sav"
 ## Bump when the save layout changes.
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 
 var balance: BalanceConfig = preload(DEFAULT_BALANCE_PATH)
-## The heroine's mana, Peak, crystal and aura. Handed to `CombatSim` for each encounter.
+## The heroine's mana, Peak and aura. Handed to `CombatSim` for each encounter.
 var heroine: HeroineBody = HeroineBody.new(balance)
+## What the protagonist carries, and the crystal's charge. Handed to `CombatSim` too.
+var inventory: Inventory = Inventory.new(balance.heavy_slots_max)
 
 ## Gates home interactions (deferred).
 var intimacy_level: float = 0.0
-## Protagonist's heavy carry slots.
-var heavy_slots_max: int = 2
 ## Spent on sprinting; regenerates while walking or waiting unalerted.
 var player_stamina: int = 4
 
@@ -57,7 +57,7 @@ func apply_balance_config(cfg: BalanceConfig) -> void:
 	if cfg == null:
 		return
 	balance = cfg
-	heavy_slots_max = balance.heavy_slots_max
+	inventory.heavy_slots_max = balance.heavy_slots_max
 	player_stamina = mini(player_stamina, balance.player_stamina_max)
 	heroine.apply_balance_config(cfg)
 
@@ -65,8 +65,10 @@ func apply_balance_config(cfg: BalanceConfig) -> void:
 ## Clean Day 1.
 func reset_to_new_game() -> void:
 	heroine.reset()
+	inventory.clear()
+	inventory.empty_crystal()
+	inventory.heavy_slots_max = balance.heavy_slots_max
 	intimacy_level = 0.0
-	heavy_slots_max = balance.heavy_slots_max
 	player_stamina = balance.player_stamina_max
 	chapter_day_index = 1
 	current_slg_tick_in_day = 0
@@ -145,8 +147,8 @@ func to_save_dictionary() -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
 		"heroine": heroine.to_save_dictionary(),
+		"inventory": inventory.to_save_dictionary(),
 		"intimacy_level": intimacy_level,
-		"heavy_slots_max": heavy_slots_max,
 		"player_stamina": player_stamina,
 		"chapter_day_index": chapter_day_index,
 		"current_slg_tick_in_day": current_slg_tick_in_day,
@@ -160,7 +162,7 @@ func to_save_dictionary() -> Dictionary:
 func from_save_dictionary(data: Dictionary) -> void:
 	heroine.from_save_dictionary(data.get("heroine", {}) as Dictionary)
 	intimacy_level = float(data.get("intimacy_level", 0.0))
-	heavy_slots_max = int(data.get("heavy_slots_max", balance.heavy_slots_max))
+	inventory.from_save_dictionary(data.get("inventory", {}) as Dictionary, balance.heavy_slots_max)
 	player_stamina = int(data.get("player_stamina", balance.player_stamina_max))
 	chapter_day_index = int(data.get("chapter_day_index", 1))
 	current_slg_tick_in_day = int(data.get("current_slg_tick_in_day", 0))

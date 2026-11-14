@@ -29,7 +29,7 @@ func clear() -> void:
 
 ## One exchange per tick between her and `fighters` (everyone in the fight, in the sim's enemy order). She strikes
 ## first, at the first of them; then each of them lands a hit. Each of her attacks costs `heroine_attack_mana_cost`
-## and each hit on her costs that enemy's `attack_mana_cost`, so a long fight drives her to a Peak.
+## and each hit on her costs that enemy's `EnemyType.attack_mana_cost`, so a long fight drives her to a Peak.
 func exchange_blows(fighters: Array[Enemy], heroine: Heroine, body: HeroineBody, balance: BalanceConfig) -> void:
 	if fighters.is_empty():
 		return
@@ -44,4 +44,4 @@ func exchange_blows(fighters: Array[Enemy], heroine: Heroine, body: HeroineBody,
 		if body.is_heroine_collapsed():
 			break
 		if has(enemy):
-			body.spend_mana(enemy.attack_mana_cost)
+			body.spend_mana(enemy.type.attack_mana_cost)

@@ -44,7 +44,7 @@ In priority order. Answer each before the matching code is written.
 - Bugs 1–3 above.
 - Crystal: hand-off only on an adjacent tile (`crystal_contact_max_distance_tiles` to 1); a clean charge ends a collapse without the reset, clears the weakened ticks, frees her through the self-unpin at any tier, and allows the escape dash on that tick (`HeroineBody.try_absorb_crystal`, `CombatSim.command_use_crystal`).
 - Self-unpin deals `self_unpin_damage` to the attacker (`CombatSim._resolve_heroine_pin`).
-- He cannot use items while held or down (`UseCrystalAction.can_apply` and `ThrowMolotovAction.can_apply` do not check `is_protagonist_restrained`).
+- He cannot use items while held or down (`UseItemAction.can_apply` does not check `is_protagonist_restrained`).
 - Drop `HeroineBody.get_crystal_active_ring_count`; the crystal has one glow.
 - Fix the comment typos in `BalanceConfig.gd` ("sel-unpin", "dash strick").
 - A cutaway UI for `EventDirector.event_started` (it auto-finishes today).

@@ -45,8 +45,6 @@ extends Resource
 @export var self_unpin_damage: float = 20.0
 
 @export_group("Fights (HP and damage)")
-@export var patrol_enemy_hp: float = 30.0 ## Standard patrol enemy HP
-@export var patrol_enemy_attack_mana_cost: float = 6.0 ## spend_mana per patrol-enemy hit that lands on her
 @export var heroine_attack_damage: float = 10.0 ## Damage per heroine attack in a fight
 @export var heroine_attack_mana_cost: float = 0.0 ## spend_mana per heroine attack
 @export_range(0.05, 1.0, 0.05) var alerted_damage_multiplier: float = 0.5 ## Damage multiplier against an alerted (!) target
@@ -82,16 +80,12 @@ extends Resource
 @export var protagonist_sprint_energy_cost: int = 50 ## 2.0 tiles/tick
 @export var heroine_move_energy_cost: int = 80 ## 1.25 tiles/tick — PASSIVE_FOLLOW regroup speed
 @export var heroine_solo_energy_cost: int = 100 ## 1.0 tile/tick — operating alone (HOLD_COVER / AUTONOMOUS_PURGE)
-@export var enemy_patrol_energy_cost: int = 100 ## 1.0 tile/tick
-@export var enemy_scent_drift_energy_cost: int = 200 ## 0.5 tiles/tick
-@export var enemy_alert_chase_energy_cost: int = 80 ## 1.25 tiles/tick
 
 @export_group("Stealth, Vision & Tactical Gadgets (1x1 Logical Tiles)")
 @export var vision_cone_angle_deg: float = 145.0
 @export var player_vision_standing_tiles: float = 6.0
 @export var player_vision_crouching_tiles: float = 3.5
 @export var player_sense_halo_tiles: float = 1.5 ## He also senses all around him out to this radius (1.5 = the 8 tiles around him; walls still block)
-@export var enemy_vision_tiles: float = 5.0
 @export_range(0.05, 1.0, 0.05) var vision_tile_min_coverage: float = 0.25 ## Share of a tile a vision or light shape must cover for the tile to count as seen (every viewer and camera)
 @export var enemy_alert_broadcast_tiles: float = 8.0
 @export var companion_leash_tiles: int = 1 ## PASSIVE_FOLLOW regroups when farther than this (Manhattan) from him

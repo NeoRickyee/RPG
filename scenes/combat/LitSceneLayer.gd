@@ -13,7 +13,7 @@ const CHARACTER_BASE_BIAS: float = -14.0 ## The key is 14 px below the feet; rea
 
 
 ## One drawn thing. `draw_fn(canvas)` draws in the parent's coordinates.
-class Item:
+class DrawnItem:
 	extends Node2D
 	var draw_fn: Callable
 	var light_version: int = -1
@@ -32,7 +32,7 @@ class Item:
 
 ## Material for the floor (each pixel reads the light where it is).
 var floor_material: ShaderMaterial = null
-var _pool: Array[Item] = []
+var _pool: Array[DrawnItem] = []
 var _light_mask: Texture2D = null
 var _light_version: int = 0
 var _grid_origin := Vector2.ZERO
@@ -62,11 +62,11 @@ func show_items(items: Array[SandboxRenderer.DrawItem], grid: TacticalGrid, sim:
 	var cutaway: Dictionary = WallRenderer.cutaway_shader_params(grid, grid.position, grid.scale)
 	var no_cutaway := {"fade_lobe_count": 0}
 	while _pool.size() < items.size():
-		var node := Item.new()
+		var node := DrawnItem.new()
 		_pool.append(node)
 		add_child(node)
 	for i in range(_pool.size()):
-		var node: Item = _pool[i]
+		var node: DrawnItem = _pool[i]
 		if i >= items.size():
 			node.visible = false
 			node.draw_fn = Callable()

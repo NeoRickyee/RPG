@@ -167,7 +167,8 @@ func test_slg_daily_decay_overnight_sleep_and_rolling_saves() -> void:
 	_assert_approx(body.instability_gauge, 42.0, "Daytime passive decay should subtract 8.0% across 16 ticks")
 
 	# Test pre-combat save and reload
-	body.crystal_charge = 95.0
+	gs.inventory.add(Items.MOLOTOV)
+	gs.inventory.set_crystal_charge(95.0)
 	assert_eq(gs.save_pre_combat(), OK, "save_pre_combat should succeed")
 
 	# Advance remaining 14 ticks (8 evening + 6 night) to roll into Day 2 morning (07:00)
@@ -179,7 +180,8 @@ func test_slg_daily_decay_overnight_sleep_and_rolling_saves() -> void:
 	# Reload pre-combat save and verify restoration
 	assert_eq(gs.load_save_slot(GameStateBus.SAVE_PRE_COMBAT), OK, "load_save_slot should succeed")
 	assert_eq(gs.chapter_day_index, 1, "Loaded save restores Day 1")
-	_assert_approx(body.crystal_charge, 95.0, "Loaded save restores crystal_charge = 95.0")
+	_assert_approx(gs.inventory.crystal_charge, 95.0, "Loaded save restores crystal_charge = 95.0")
+	assert_eq(gs.inventory.count(Items.MOLOTOV), 1, "Loaded save restores what he carries")
 
 
 func test_action_energy_accumulator_cadence() -> void:
@@ -198,7 +200,7 @@ func test_action_energy_accumulator_cadence() -> void:
 		&"protagonist_sprint": gs.balance.protagonist_sprint_energy_cost, # 50
 		&"protagonist_crouch": gs.balance.protagonist_crouch_energy_cost, # 200
 		&"heroine": gs.balance.heroine_move_energy_cost, # 80
-		&"enemy_scent": gs.balance.enemy_scent_drift_energy_cost, # 200
+		&"enemy_scent": PatrolEnemy.DEFAULT_TYPE.scent_drift_energy_cost, # 200
 	}
 	var meters: Dictionary = {}
 	for actor_id in costs.keys():
@@ -413,9 +415,7 @@ func test_pin_during_collapse_holds_then_runs_normal_rules_after_reset() -> void
 
 
 func test_contaminated_crystal_adds_its_instability_spike() -> void:
-	body.crystal_charge = 50.0
-	body.contaminate_crystal()
-	assert_true(body.try_absorb_crystal(0.0), "Contaminated crystal is absorbed")
+	body.absorb_crystal(50.0, true)
 	_assert_approx(body.instability_gauge, gs.balance.crystal_contamination_instability_spike, "Spike from BalanceConfig")
 	_assert_approx(gs.balance.crystal_contamination_instability_spike, 50.0, "Design value is +50")
 	assert_eq(body.status_effect, HeroineBody.StatusEffect.STATUS_AGITATED, "Agitated")
@@ -436,8 +436,7 @@ func test_crystal_call_spends_through_spend_mana_and_keeps_ceiling() -> void:
 func test_crystal_absorb_ends_collapse() -> void:
 	body.add_instability(100.0)
 	assert_true(body.is_heroine_collapsed(), "Collapsed after Peak")
-	body.crystal_charge = 50.0
-	assert_true(body.try_absorb_crystal(0.0), "Crystal absorbed")
+	body.absorb_crystal(50.0, false)
 	assert_false(body.is_heroine_collapsed(), "Clean crystal ends the collapse")
 	assert_true(body.instability_gauge < 40.0, "The Peak reset applied, then the charge lowered instability further")
 	assert_true(body.is_heroine_weakened(), "She is standing but weakened")
@@ -451,3 +450,40 @@ func test_content_gate_portrait_cap() -> void:
 	assert_eq(gate.get_presented_outfit_tier(4), 4, "Higher tiers draw as-is")
 	gate.apply_policy(load("res://data/content_policy_full.tres") as ContentPolicy)
 	assert_eq(gate.get_presented_outfit_tier(0), 0, "Full build draws every tier")
+
+
+func test_inventory_heavy_slots_item_caps_and_crystal_contamination() -> void:
+	var inv := Inventory.new(2)
+	assert_true(inv.add(Items.RESONANCE_CRYSTAL), "The crystal takes a heavy slot")
+	assert_false(inv.add(Items.RESONANCE_CRYSTAL), "He carries one crystal at most")
+	assert_true(inv.add(Items.MOLOTOV), "A Molotov takes the second heavy slot")
+	assert_false(inv.add(Items.MOLOTOV), "No heavy slot left")
+	assert_eq(inv.get_heavy_slots_used(), 2, "Both slots are used")
+	assert_eq(inv.get_items(), [Items.RESONANCE_CRYSTAL, Items.MOLOTOV] as Array[Item], "Hotkey order is pick-up order")
+	assert_true(inv.remove(Items.MOLOTOV), "Used up")
+	assert_false(inv.remove(Items.MOLOTOV), "He has none left to remove")
+	assert_true(inv.add(Items.MOLOTOV), "The slot is free again")
+
+	inv.contaminate_crystal()
+	assert_false(inv.crystal_is_contaminated, "An empty crystal cannot be spoiled")
+	inv.set_crystal_charge(40.0)
+	inv.contaminate_crystal()
+	assert_true(inv.crystal_is_contaminated, "A charged crystal he carries is spoiled")
+
+	var copy := Inventory.new(1)
+	copy.from_save_dictionary(inv.to_save_dictionary(), 1)
+	assert_eq(copy.heavy_slots_max, 2, "Slots survive a save")
+	assert_eq(copy.count(Items.MOLOTOV), 1, "Items survive a save")
+	assert_true(copy.crystal_is_contaminated, "The crystal's state survives a save")
+
+
+func test_enemy_numbers_come_from_its_type() -> void:
+	var type := PatrolEnemy.DEFAULT_TYPE.duplicate() as EnemyType
+	type.max_hp = 77.0
+	type.alert_chase_energy_cost = 40
+	var enemy := PatrolEnemy.new(&"fast", Vector2i(3, 3), Vector2.LEFT, [], type)
+	_assert_approx(enemy.hp, 77.0, "HP comes from the type")
+	enemy.state = Enemy.State.ALERT
+	assert_eq(enemy.get_action_energy_cost(gs.balance), 40, "So does its speed")
+	var standard := PatrolEnemy.new(&"standard")
+	_assert_approx(standard.hp, PatrolEnemy.DEFAULT_TYPE.max_hp, "Without a type it is the standard patrol")

@@ -128,7 +128,7 @@ static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> v
 			HeroineBody.OutfitIntegrityTier.keys()[body.outfit_integrity_tier]
 		],
 		"Aura Scent Radius: %.2f tiles | Collapse: %d | Weakened: %d | Crystal [1]: %.0f" % [
-			body.aura_scent_radius, body.recovery_cooldown, body.weakened_ticks, body.crystal_charge
+			body.aura_scent_radius, body.recovery_cooldown, body.weakened_ticks, sim.protagonist.inventory.crystal_charge
 		],
 		"Crouching [Ctrl/C]: %s (2 ticks/step) | Hold Close [E]: %s" % [str(sim.protagonist.is_crouching), str(body.is_holding_close)],
 		"Heroine Stance [Q]: %s | Sees Player: %s" % [
@@ -146,7 +146,7 @@ static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> v
 			str(sim.protagonist.cell),
 			" (HELD)" if sim.pins.is_protagonist_restrained() else (" (DOWN)" if sim.protagonist.is_downed else ""),
 			str(sim.heroine.cell),
-			sim.molotov_count,
+			sim.protagonist.inventory.count(Items.MOLOTOV),
 		],
 		"Controls: [WASD] Move | [Space] Wait (hold = play) | [P] Play | [O] Fast",
 		"          [C] Crouch | [Q] Mode | [E] Hold | [F] Dash | [1] Crystal | [2] Molotov",
@@ -162,7 +162,7 @@ static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> v
 static func _fight_summary(sim: CombatSim) -> String:
 	var parts: Array[String] = []
 	for enemy in sim.world.get_fighting_enemies():
-		parts.append("%s %.0f/%.0f HP" % [enemy.enemy_id, enemy.hp, enemy.max_hp])
+		parts.append("%s %.0f/%.0f HP" % [enemy.enemy_id, enemy.hp, enemy.type.max_hp])
 	return "none" if parts.is_empty() else ", ".join(parts)
 
 

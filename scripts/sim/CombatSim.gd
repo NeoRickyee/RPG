@@ -63,7 +63,7 @@ signal game_over()
 const SCENT_PING_TTL_TICKS: int = 2
 
 var map: SimGridMap
-## The heroine's mana, Peak and crystal state (`GameState.heroine` in the game, a fresh one in tests).
+## The heroine's mana and Peak state (`GameState.heroine` in the game, a fresh one in tests).
 var body: HeroineBody
 var balance: BalanceConfig
 var pins: PinSystem
@@ -77,8 +77,6 @@ var fog_pings: Array[FogPing] = []
 var room_traps: Array[RoomTrap] = []
 var tick_count: int = 0
 var is_game_over: bool = false
-## Molotovs the protagonist carries.
-var molotov_count: int = 0
 ## Drives the random side of a knock-aside. Seed it for reproducible runs.
 var rng := RandomNumberGenerator.new()
 ## Parameters the enemy AIs share (`Enemy.blackboard`).
@@ -89,13 +87,15 @@ var world: WorldView
 var _tick_mode: TickMode = TickMode.STEP_DRIVEN
 
 
-func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig) -> void:
+## `p_inventory` is what the protagonist carries in; without one he starts with empty hands.
+func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_inventory: Inventory = null) -> void:
 	map = p_map
 	body = p_body
 	balance = p_balance
 	map.set_vision_min_coverage(balance.vision_tile_min_coverage)
 	companion = CompanionController.new()
 	protagonist = Protagonist.new()
+	protagonist.inventory = p_inventory if p_inventory != null else Inventory.new(balance.heavy_slots_max)
 	heroine = Heroine.new(body, companion)
 	pins = PinSystem.new()
 	world = WorldView.new(self)
@@ -129,7 +129,6 @@ func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing
 func add_enemy(enemy: Enemy) -> void:
 	enemy.energy.clear()
 	enemy.blackboard = blackboard
-	enemy.apply_type_stats(balance)
 	enemies.append(enemy)
 
 
@@ -297,7 +296,7 @@ func _on_unit_entered(unit: Unit) -> void:
 	if unit == heroine:
 		_spring_trap_under_heroine()
 	elif unit == protagonist and map.get_tile_type(protagonist.cell) == SimGridMap.TileType.CONTAMINATED_WATER:
-		body.contaminate_crystal()
+		protagonist.inventory.contaminate_crystal()
 	if unit == heroine or unit == protagonist:
 		body.set_heroine_position_telemetry(
 			maxf(1.0, map.grid_distance(protagonist.cell, heroine.cell)), map.is_cell_camera_lit(heroine.cell)
@@ -379,7 +378,7 @@ func _evaluate_enemy_vision() -> void:
 func _check_release_protagonist_for_heroine(enemy: Enemy) -> void:
 	if pins.is_heroine_pinned() or body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
 		return
-	if not map.is_cell_in_vision_cone(enemy.cell, enemy.facing, heroine.cell, balance.enemy_vision_tiles, balance.vision_cone_angle_deg, false, heroine.is_crouching):
+	if not map.is_cell_in_vision_cone(enemy.cell, enemy.facing, heroine.cell, enemy.type.vision_tiles, balance.vision_cone_angle_deg, false, heroine.is_crouching):
 		return
 	_release_protagonist()
 	enemy.alert_on(heroine.cell, true)
@@ -583,12 +582,8 @@ func command_dash() -> bool:
 	return perform(DashStrikeAction.new())
 
 
-func command_use_crystal() -> bool:
-	return perform(UseCrystalAction.new())
-
-
-func command_throw_molotov(target_cell: Vector2i) -> bool:
-	return perform(ThrowMolotovAction.new(target_cell))
+func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
+	return perform(UseItemAction.new(item, target_cell))
 
 
 # ==============================================================================
@@ -619,27 +614,6 @@ func landing_next_to(target_cell: Vector2i) -> Vector2i:
 			best = cand
 			best_dist = dist
 	return best
-
-
-## Walkable cells a Molotov landing on `target_cell` would set on fire.
-func get_molotov_area(target_cell: Vector2i) -> Array[Vector2i]:
-	var cells: Array[Vector2i] = []
-	var half: int = balance.molotov_size_tiles / 2
-	for dy in range(-half, half + 1):
-		for dx in range(-half, half + 1):
-			var c: Vector2i = target_cell + Vector2i(dx, dy)
-			if map.is_walkable(c):
-				cells.append(c)
-	return cells
-
-
-## Where `[2]` throws in the sandbox: on whoever holds one of them, else nowhere (`Grid.NO_CELL`).
-func default_molotov_target() -> Vector2i:
-	if pins.heroine_pinner != null:
-		return pins.heroine_pinner.cell
-	if pins.protagonist_pinner != null:
-		return pins.protagonist_pinner.cell
-	return Grid.NO_CELL
 
 
 # ==============================================================================

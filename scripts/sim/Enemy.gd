@@ -1,9 +1,9 @@
 class_name Enemy
 extends Unit
 ## Base class for hostile units: identity, alert state, HP, what it remembers seeing, and the energy cost
-## its state implies. `CombatSim` only knows this class. A kind of enemy is a subclass that overrides `decide`
-## (from `Unit`), `evaluate_vision`, `receive_mana_scent_pulse` and `get_intent_preview_cells`, as `PatrolEnemy`
-## does; contact, fights and pins are applied by `CombatSim`.
+## its state implies. `CombatSim` only knows this class. Its numbers are its `type` (an `EnemyType` file); how it
+## behaves is a subclass that overrides `decide` (from `Unit`), `evaluate_vision`, `receive_mana_scent_pulse` and
+## `get_intent_preview_cells`, as `PatrolEnemy` does. Contact, fights and pins are applied by `CombatSim`.
 
 ## What it knows. Whether it is holding someone or fighting her is not stored here: ask `PinSystem` and
 ## `FightSystem` (an enemy doing either stays `ALERT`).
@@ -27,6 +27,12 @@ class VisionResult:
 
 
 var enemy_id: StringName = &"enemy"
+## Its numbers (`data/enemies/`). Setting it refills its HP.
+var type: EnemyType = EnemyType.new():
+	set(value):
+		type = value
+		hp = value.max_hp
+var hp: float = type.max_hp
 var state: State = State.PATROL
 ## Out of the fight (HP 0, or a Peak discharge).
 var is_incapacitated: bool = false
@@ -38,16 +44,6 @@ var last_seen_protagonist_cell: Vector2i = Grid.NO_CELL
 
 ## Board shared by every enemy in the combat (set by `CombatSim.add_enemy`).
 var blackboard: SquadBlackboard = null
-
-var max_hp: float = 1.0
-var hp: float = 1.0
-## `spend_mana` per hit that lands on the heroine.
-var attack_mana_cost: float = 0.0
-
-
-## Sets HP and hit cost for this enemy type from `balance`. Subclasses override.
-func apply_type_stats(_balance: BalanceConfig) -> void:
-	pass
 
 
 ## Scent pulse from the heroine's aura. Returns true when this pulse made the enemy pick up the scent.
@@ -120,12 +116,12 @@ func get_chase_goal(heroine_is_pinned: bool) -> Vector2i:
 
 
 ## Energy cost per action for the accumulator, derived from the current state.
-func get_action_energy_cost(balance: BalanceConfig) -> int:
+func get_action_energy_cost(_balance: BalanceConfig) -> int:
 	match state:
 		State.SCENT_DRIFT:
-			return balance.enemy_scent_drift_energy_cost
+			return type.scent_drift_energy_cost
 		State.ALERT:
-			return balance.enemy_alert_chase_energy_cost
+			return type.alert_chase_energy_cost
 		_:
-			return balance.enemy_patrol_energy_cost
+			return type.patrol_energy_cost
 

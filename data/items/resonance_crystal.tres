@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="CrystalItem" format=3]
+
+[ext_resource type="Script" path="res://scripts/sim/items/CrystalItem.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = &"ITEM_RESONANCE_CRYSTAL"
+name_key = "ITEM_RESONANCE_CRYSTAL"
+slot = 0
+max_carried = 1
+consumed_on_use = false

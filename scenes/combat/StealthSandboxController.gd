@@ -18,7 +18,7 @@ const HOLD_CLOSE_TWEEN_SEC: float = 0.18
 
 ## Wall camera mounts (cells) for painted rooms; each lights `wall_camera_radius_tiles` around it.
 @export var wall_camera_cells: Array[Vector2i] = [Vector2i(14, 1)]
-## Resonance Crystal charge the protagonist carries into the sandbox (`[1]` hands or throws it to the heroine).
+## Charge of the Resonance Crystal he carries into the sandbox (`[1]` hands or throws it to the heroine).
 @export var start_crystal_charge: float = 100.0
 ## Molotovs he carries in (`[2]` throws one on whoever holds one of them).
 @export var start_molotovs: int = 1
@@ -86,11 +86,10 @@ func _setup_sandbox() -> void:
 
 	if sim != null:
 		sim.release()
-	sim = CombatSim.new(grid.map, gs.heroine, gs.balance)
+	_pack_sandbox_loadout(gs.inventory)
+	sim = CombatSim.new(grid.map, gs.heroine, gs.balance, gs.inventory)
 	grid.bind_sim(sim)
 	sim.place_units(PROTAGONIST_START, Vector2.RIGHT, HEROINE_START, Vector2.RIGHT)
-	gs.heroine.set_crystal_charge(start_crystal_charge)
-	sim.molotov_count = start_molotovs
 	for i in range(room_trap_cells.size()):
 		sim.add_room_trap(StringName("room_trap_%02d" % (i + 1)), room_trap_cells[i])
 
@@ -110,6 +109,14 @@ func _setup_sandbox() -> void:
 	if director != null:
 		director.bind_sim(sim, tm, _autoload("ContentGate") as ContentGateBus, gs)
 	refresh_tactical_overlays()
+
+
+## What he carries into the sandbox: the crystal first (`[1]`), then the Molotovs (`[2]`).
+func _pack_sandbox_loadout(inventory: Inventory) -> void:
+	inventory.clear()
+	inventory.add(Items.RESONANCE_CRYSTAL)
+	inventory.set_crystal_charge(start_crystal_charge)
+	inventory.add(Items.MOLOTOV, start_molotovs)
 
 
 ## Builds the room from the `GroundLayer` / `PropsLayer` children and `Props` scenes painted in the editor.
@@ -184,14 +191,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	refresh_tactical_overlays()
 
 
+## Uses the item on hotkey `index` (the order he picked them up), aimed where the item says by default.
+func _use_carried_item(index: int) -> void:
+	var items: Array[Item] = sim.protagonist.inventory.get_items()
+	if index < items.size():
+		sim.command_use_item(items[index], items[index].default_target(sim))
+
+
 ## Moves, items and the Dash. Returns true when `event` was one of them.
 func _handle_action_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("dash_strike"):
 		sim.command_dash()
 	elif event.is_action_pressed("item_slot_1"):
-		sim.command_use_crystal()
+		_use_carried_item(0)
 	elif event.is_action_pressed("item_slot_2"):
-		sim.command_throw_molotov(sim.default_molotov_target())
+		_use_carried_item(1)
 	elif event.is_action_pressed("move_up"):
 		_move(Vector2i.UP)
 	elif event.is_action_pressed("move_down"):

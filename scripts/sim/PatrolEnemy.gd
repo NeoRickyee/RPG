@@ -3,6 +3,8 @@ extends Enemy
 ## Standard patrol enemy: `PATROL` -> `SCENT_DRIFT (~)` -> `SUSPICIOUS (?, 1-tick grace)` -> `ALERT (!)`.
 ## It decides where to step; `CombatSim` moves it (knock-aside, contact, fights and pins live there).
 
+const DEFAULT_TYPE: EnemyType = preload("res://data/enemies/patrol.tres")
+
 var patrol_waypoints: Array[Vector2i] = []
 var current_waypoint_index: int = 0
 var suspicious_grace_ticks: int = 0
@@ -14,20 +16,16 @@ func _init(
 	p_id: StringName = &"enemy_01",
 	p_start_cell: Vector2i = Vector2i(10, 7),
 	p_facing: Vector2 = Vector2.LEFT,
-	p_waypoints: Array[Vector2i] = []
+	p_waypoints: Array[Vector2i] = [],
+	p_type: EnemyType = DEFAULT_TYPE
 ) -> void:
 	enemy_id = p_id
+	type = p_type
 	cell = p_start_cell
 	facing = p_facing.normalized() if p_facing.length_squared() > 0.01 else Vector2.LEFT
 	patrol_waypoints = p_waypoints.duplicate()
 	if patrol_waypoints.is_empty():
 		patrol_waypoints.append(cell)
-
-
-func apply_type_stats(balance: BalanceConfig) -> void:
-	max_hp = balance.patrol_enemy_hp
-	hp = max_hp
-	attack_mana_cost = balance.patrol_enemy_attack_mana_cost
 
 
 # ==============================================================================
@@ -209,7 +207,7 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 
 func _sees(world: WorldView, target_cell: Vector2i, target_is_crouching: bool) -> bool:
 	return world.map.is_cell_in_vision_cone(
-		cell, facing, target_cell, world.balance.enemy_vision_tiles, world.balance.vision_cone_angle_deg, false, target_is_crouching
+		cell, facing, target_cell, type.vision_tiles, world.balance.vision_cone_angle_deg, false, target_is_crouching
 	)
 
 
