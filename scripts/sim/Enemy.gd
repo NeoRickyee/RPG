@@ -1,8 +1,9 @@
 class_name Enemy
 extends Unit
 ## Base class for hostile units: identity, alert state, HP, what it remembers seeing, and the energy cost
-## its state implies. Behaviour (patrol, scent, vision, movement) lives in subclasses such as `PatrolEnemy`;
-## contact, fights and pins are applied by `CombatSim`.
+## its state implies. `CombatSim` only knows this class. A kind of enemy is a subclass that overrides `decide`
+## (from `Unit`), `evaluate_vision`, `receive_mana_scent_pulse` and `get_intent_preview_cells`, as `PatrolEnemy`
+## does; contact, fights and pins are applied by `CombatSim`.
 
 enum State {
 	PATROL = 0,
@@ -17,6 +18,15 @@ enum State {
 
 ## Who an alerted enemy is going for (`docs/design/combat.md`, target priority).
 enum ChaseTarget { NONE, HEROINE, PROTAGONIST }
+
+
+## Result of one sight check.
+class VisionResult:
+	var spotted: bool = false
+	var transitioned_to_alert: bool = false
+	var target_cell: Vector2i = Grid.NO_CELL
+	var target_is_heroine: bool = false
+
 
 var enemy_id: StringName = &"enemy"
 var state: State = State.PATROL
@@ -38,6 +48,21 @@ var attack_mana_cost: float = 0.0
 ## Sets HP and hit cost for this enemy type from `balance`. Subclasses override.
 func apply_type_stats(_balance: BalanceConfig) -> void:
 	pass
+
+
+## Scent pulse from the heroine's aura. Returns true when this pulse made the enemy pick up the scent.
+func receive_mana_scent_pulse(_world: WorldView) -> bool:
+	return false
+
+
+## One sight check at the end of a tick: updates what it remembers and how alert it is.
+func evaluate_vision(_world: WorldView) -> VisionResult:
+	return VisionResult.new()
+
+
+## The path it intends to walk (starting with `cell`), shown under light.
+func get_intent_preview_cells(_world: WorldView, _steps: int) -> Array[Vector2i]:
+	return [cell]
 
 
 func is_active() -> bool:

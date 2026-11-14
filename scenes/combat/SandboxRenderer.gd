@@ -118,9 +118,7 @@ static func draw_dock(canvas: CanvasItem, sim: CombatSim, show_telemetry: bool) 
 
 static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> void:
 	var body: HeroineBody = sim.body
-	var heroine_sees_player: bool = sim.companion.can_heroine_see_protagonist(
-		sim.map, sim.protagonist.cell, sim.heroine.cell
-	)
+	var heroine_sees_player: bool = sim.companion.can_heroine_see_protagonist(sim.world)
 	var lines: Array[String] = [
 		"=== KLEI STEALTH SANDBOX (F1 TELEMETRY) ===",
 		"Tick: %d | Mode: %s" % [sim.tick_count, CombatSim.TickMode.keys()[sim.get_tick_mode()]],
@@ -163,7 +161,7 @@ static func _draw_telemetry(canvas: CanvasItem, sim: CombatSim, font: Font) -> v
 
 static func _fight_summary(sim: CombatSim) -> String:
 	var parts: Array[String] = []
-	for enemy in sim.get_fighting_enemies():
+	for enemy in sim.world.get_fighting_enemies():
 		parts.append("%s %.0f/%.0f HP" % [enemy.enemy_id, enemy.hp, enemy.max_hp])
 	return "none" if parts.is_empty() else ", ".join(parts)
 

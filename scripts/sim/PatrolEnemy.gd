@@ -1,20 +1,13 @@
 class_name PatrolEnemy
 extends Enemy
 ## Standard patrol enemy: `PATROL` -> `SCENT_DRIFT (~)` -> `SUSPICIOUS (?, 1-tick grace)` -> `ALERT (!)`.
-## It decides where to go; `CombatSim` moves it (knock-aside, contact, fights and pins live there).
-
-
-## Result of one sight check.
-class VisionResult:
-	var spotted: bool = false
-	var transitioned_to_alert: bool = false
-	var target_cell: Vector2i = Grid.NO_CELL
-	var target_is_heroine: bool = false
-
+## It decides where to step; `CombatSim` moves it (knock-aside, contact, fights and pins live there).
 
 var patrol_waypoints: Array[Vector2i] = []
 var current_waypoint_index: int = 0
 var suspicious_grace_ticks: int = 0
+## Where the step it last decided on is heading (`Grid.NO_CELL` while running out of fire).
+var _goal: Vector2i = Grid.NO_CELL
 
 
 func _init(
@@ -37,18 +30,46 @@ func apply_type_stats(balance: BalanceConfig) -> void:
 	attack_mana_cost = balance.patrol_enemy_attack_mana_cost
 
 
-## The patrol intention path (starting with `cell`), shown under light.
-func get_intent_preview_cells(map: SimGridMap, steps: int, heroine_is_pinned: bool = false) -> Array[Vector2i]:
-	var preview: Array[Vector2i] = [cell]
+# ==============================================================================
+# Deciding
+# ==============================================================================
+
+## One action: run out of fire, or take a step toward the current goal (patrol waypoint, scent origin or the
+## last place it saw its target). Returns null when it stays where it is; `CombatSim` checks contact either way.
+func decide(world: WorldView) -> Action:
+	if is_active() and not is_pinning() and world.is_burning(cell):
+		return _decide_fire_escape(world)
+	if blackboard != null:
+		blackboard.clear_post(enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
+	var heroine_is_pinned: bool = world.pins.is_heroine_pinned()
+	_goal = decide_goal(heroine_is_pinned, world.body.aura_scent_radius <= 0.01)
+	if _goal == Grid.NO_CELL:
+		return null
+	var chases_her: bool = state == State.ALERT and select_chase_target(heroine_is_pinned) == ChaseTarget.HEROINE
+	var solid: Dictionary[Vector2i, bool] = world.blockers_for(self)
+	if chases_her or _goal == world.protagonist.cell:
+		solid.erase(world.protagonist.cell) # Going for her it shoves him aside; going for him it walks up to him
+	var next: Vector2i = next_step_toward(world.map, _goal, solid)
+	if next == cell or next == world.heroine.cell:
+		return null
+	if next == world.protagonist.cell and not chases_her:
+		return null
+	return StepAction.new(next)
+
+
+## Picks this action's destination and applies the state changes that come with deciding.
+## Returns `Grid.NO_CELL` when it should stay put. Frozen and engaged enemies never move.
+func decide_goal(heroine_is_pinned: bool, aura_is_suppressed: bool) -> Vector2i:
 	if not is_active() or state == State.SUSPICIOUS or is_engaged():
-		return preview
+		return Grid.NO_CELL
+	if state == State.SCENT_DRIFT and aura_is_suppressed:
+		state = State.PATROL # Aura at 0 (`[Hold Close]`): the trail is lost
+		investigate_target_cell = Grid.NO_CELL
+	if state == State.PATROL and patrol_waypoints.size() > 1:
+		if cell == patrol_waypoints[current_waypoint_index % patrol_waypoints.size()]:
+			current_waypoint_index = (current_waypoint_index + 1) % patrol_waypoints.size()
 	var goal: Vector2i = _goal_without_side_effects(heroine_is_pinned)
-	if goal == Grid.NO_CELL:
-		return preview
-	var path: Array[Vector2i] = map.get_grid_path(cell, goal, true)
-	for i in range(1, mini(path.size(), steps + 1)):
-		preview.append(path[i])
-	return preview
+	return goal if goal != cell else Grid.NO_CELL
 
 
 func _goal_without_side_effects(heroine_is_pinned: bool) -> Vector2i:
@@ -67,18 +88,73 @@ func _goal_without_side_effects(heroine_is_pinned: bool) -> Vector2i:
 	return cell
 
 
-## Scent pulse from the heroine's aura. Unalerted enemies inside `aura_radius_tiles` start drifting toward her.
-## Returns true when this pulse made the enemy pick up the scent (the sim then shows a fog ping).
-func receive_mana_scent_pulse(map: SimGridMap, heroine_cell: Vector2i, aura_radius_tiles: float) -> bool:
+## Standing in fire: it drops whatever it was doing, picks the reachable non-burning cell with the shortest
+## path, posts it on the squad blackboard (`KEY_FIRE_ESCAPE_TARGET`) and steps toward it (null when trapped).
+## Coordination between several burning enemies is reserved for later; they can read each other's posts.
+func _decide_fire_escape(world: WorldView) -> Action:
+	if state == State.HARD_FIGHT:
+		alert_on(world.heroine.cell, true)
+	_goal = Grid.NO_CELL
+	var path: Array[Vector2i] = world.map.find_exit_path(cell, world.get_burning_cells(), world.blockers_for(self, false))
+	if path.is_empty():
+		return null
+	if blackboard != null:
+		blackboard.post(enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, path[path.size() - 1])
+	return StepAction.new(path[1])
+
+
+## Next cell along a cardinal path to `goal` that avoids `solid_cells` (`cell` when there is none).
+func next_step_toward(map: SimGridMap, goal: Vector2i, solid_cells: Dictionary[Vector2i, bool]) -> Vector2i:
+	var path: Array[Vector2i] = map.get_grid_path_avoiding(cell, goal, solid_cells, {}, 1.0, true)
+	return path[1] if path.size() >= 2 else cell
+
+
+## The step, then the arrival bookkeeping: a patrol turns to its next waypoint, a drift that reached the
+## scent origin goes back to patrolling.
+func step_to(to_cell: Vector2i) -> void:
+	super(to_cell)
+	if cell != _goal:
+		return
+	if state == State.PATROL and patrol_waypoints.size() > 1:
+		current_waypoint_index = (current_waypoint_index + 1) % patrol_waypoints.size()
+		var next_wp: Vector2i = patrol_waypoints[current_waypoint_index]
+		if next_wp != cell:
+			facing = snap_cardinal(Vector2(next_wp - cell))
+	elif state == State.SCENT_DRIFT:
+		state = State.PATROL
+		investigate_target_cell = Grid.NO_CELL
+
+
+## The patrol intention path (starting with `cell`), shown under light.
+func get_intent_preview_cells(world: WorldView, steps: int) -> Array[Vector2i]:
+	var preview: Array[Vector2i] = [cell]
+	if not is_active() or state == State.SUSPICIOUS or is_engaged():
+		return preview
+	var goal: Vector2i = _goal_without_side_effects(world.pins.is_heroine_pinned())
+	if goal == Grid.NO_CELL:
+		return preview
+	var path: Array[Vector2i] = world.map.get_grid_path(cell, goal, true)
+	for i in range(1, mini(path.size(), steps + 1)):
+		preview.append(path[i])
+	return preview
+
+
+# ==============================================================================
+# Sensing
+# ==============================================================================
+
+## Unalerted enemies inside her aura radius start drifting toward her.
+func receive_mana_scent_pulse(world: WorldView) -> bool:
 	if not is_active() or is_alerted() or state == State.SUSPICIOUS:
 		return false
+	var aura_radius_tiles: float = world.body.aura_scent_radius
 	if aura_radius_tiles <= 0.01:
 		if state == State.SCENT_DRIFT:
 			state = State.PATROL
 		return false
-	if Grid.within(cell, heroine_cell, aura_radius_tiles):
+	if Grid.within(cell, world.heroine.cell, aura_radius_tiles):
 		state = State.SCENT_DRIFT
-		investigate_target_cell = heroine_cell
+		investigate_target_cell = world.heroine.cell
 		return true
 	return false
 
@@ -87,32 +163,23 @@ func receive_mana_scent_pulse(map: SimGridMap, heroine_cell: Vector2i, aura_radi
 ## Breaking sight during the grace tick downgrades to a quiet scent drift toward the last seen cell.
 ## Every sighting updates the enemy's memory; reaching a remembered cell and not seeing the target there
 ## forgets it, and an ALERT enemy with nothing left to chase returns to its patrol.
-func evaluate_vision(
-	map: SimGridMap,
-	protagonist_cell: Vector2i,
-	heroine_cell: Vector2i,
-	units_are_crouching: bool,
-	vision_range_tiles: float,
-	cone_angle_deg: float
-) -> VisionResult:
+func evaluate_vision(world: WorldView) -> VisionResult:
 	var result := VisionResult.new()
 	if not is_active() or is_engaged():
 		return result
 
-	var sees_protagonist: bool = map.is_cell_in_vision_cone(
-		cell, facing, protagonist_cell, vision_range_tiles, cone_angle_deg, false, units_are_crouching
-	)
-	var sees_heroine: bool = map.is_cell_in_vision_cone(
-		cell, facing, heroine_cell, vision_range_tiles, cone_angle_deg, false, units_are_crouching
-	)
+	var protagonist_cell: Vector2i = world.protagonist.cell
+	var heroine_cell: Vector2i = world.heroine.cell
+	var sees_protagonist: bool = _sees(world, protagonist_cell, world.heroine.is_crouching)
+	var sees_heroine: bool = _sees(world, heroine_cell, world.heroine.is_crouching)
 	if sees_heroine:
 		last_seen_heroine_cell = heroine_cell
 	else:
-		last_seen_heroine_cell = _check_remembered_cell(map, last_seen_heroine_cell, vision_range_tiles, cone_angle_deg)
+		last_seen_heroine_cell = _check_remembered_cell(world, last_seen_heroine_cell)
 	if sees_protagonist:
 		last_seen_protagonist_cell = protagonist_cell
 	else:
-		last_seen_protagonist_cell = _check_remembered_cell(map, last_seen_protagonist_cell, vision_range_tiles, cone_angle_deg)
+		last_seen_protagonist_cell = _check_remembered_cell(world, last_seen_protagonist_cell)
 
 	if sees_heroine or sees_protagonist:
 		result.spotted = true
@@ -137,65 +204,18 @@ func evaluate_vision(
 	return result
 
 
+func _sees(world: WorldView, target_cell: Vector2i, target_is_crouching: bool) -> bool:
+	return world.map.is_cell_in_vision_cone(
+		cell, facing, target_cell, world.balance.enemy_vision_tiles, world.balance.vision_cone_angle_deg, false, target_is_crouching
+	)
+
+
 ## Next to a remembered cell where the target is not seen: if it can see that cell, the target is gone and the
 ## memory clears; if it is looking the other way, it turns toward the cell and checks again next tick.
-func _check_remembered_cell(map: SimGridMap, remembered: Vector2i, vision_range_tiles: float, cone_angle_deg: float) -> Vector2i:
-	if remembered == Grid.NO_CELL or map.manhattan_distance(cell, remembered) > 1:
+func _check_remembered_cell(world: WorldView, remembered: Vector2i) -> Vector2i:
+	if remembered == Grid.NO_CELL or world.map.manhattan_distance(cell, remembered) > 1:
 		return remembered
-	if remembered == cell or map.is_cell_in_vision_cone(cell, facing, remembered, vision_range_tiles, cone_angle_deg, false, false):
+	if remembered == cell or _sees(world, remembered, false):
 		return Grid.NO_CELL
 	face_toward_cell(remembered)
 	return remembered
-
-
-## Picks this action's destination and applies the state changes that come with deciding.
-## Returns `Grid.NO_CELL` when it should stay put. Frozen and engaged enemies never move.
-func decide_goal(heroine_is_pinned: bool, aura_is_suppressed: bool) -> Vector2i:
-	if not is_active() or state == State.SUSPICIOUS or is_engaged():
-		return Grid.NO_CELL
-	if state == State.SCENT_DRIFT and aura_is_suppressed:
-		state = State.PATROL # Aura at 0 (`[Hold Close]`): the trail is lost
-		investigate_target_cell = Grid.NO_CELL
-	if state == State.PATROL and patrol_waypoints.size() > 1:
-		if cell == patrol_waypoints[current_waypoint_index % patrol_waypoints.size()]:
-			current_waypoint_index = (current_waypoint_index + 1) % patrol_waypoints.size()
-	var goal: Vector2i = _goal_without_side_effects(heroine_is_pinned)
-	return goal if goal != cell else Grid.NO_CELL
-
-
-## Standing in fire: pick the reachable non-burning cell with the shortest path, post it on the squad
-## blackboard (`KEY_FIRE_ESCAPE_TARGET`) and return the next step toward it (`cell` when trapped).
-## Coordination between several burning enemies is reserved for later; they can read each other's posts.
-func plan_fire_escape(map: SimGridMap, burning: Dictionary[Vector2i, bool], solid_cells: Dictionary[Vector2i, bool]) -> Vector2i:
-	var best_path: Array[Vector2i] = map.find_exit_path(cell, burning, solid_cells)
-	if best_path.is_empty():
-		return cell
-	if blackboard != null:
-		blackboard.post(enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, best_path[best_path.size() - 1])
-	return best_path[1]
-
-
-## Next cell along a cardinal path to `goal` that avoids `solid_cells` (`cell` when there is none).
-func next_step_toward(map: SimGridMap, goal: Vector2i, solid_cells: Dictionary[Vector2i, bool]) -> Vector2i:
-	var path: Array[Vector2i] = map.get_grid_path_avoiding(cell, goal, solid_cells, {}, 1.0, true)
-	return path[1] if path.size() >= 2 else cell
-
-
-func move_to(next_cell: Vector2i) -> void:
-	var step_dir := Vector2(next_cell - cell)
-	if step_dir.length_squared() > 0.01:
-		facing = snap_cardinal(step_dir)
-	cell = next_cell
-
-
-## Arrival bookkeeping after a move toward `goal`.
-func after_move(goal: Vector2i) -> void:
-	if state == State.PATROL and not patrol_waypoints.is_empty() and cell == goal:
-		if patrol_waypoints.size() > 1:
-			current_waypoint_index = (current_waypoint_index + 1) % patrol_waypoints.size()
-			var next_wp: Vector2i = patrol_waypoints[current_waypoint_index]
-			if next_wp != cell:
-				facing = snap_cardinal(Vector2(next_wp - cell))
-	elif state == State.SCENT_DRIFT and cell == goal:
-		state = State.PATROL
-		investigate_target_cell = Grid.NO_CELL

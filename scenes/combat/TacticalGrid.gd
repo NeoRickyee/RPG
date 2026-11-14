@@ -409,7 +409,7 @@ func refresh_overlays() -> void:
 	for enemy in sim.enemies:
 		if not enemy.is_active():
 			continue
-		var in_cam: bool = sim.is_cell_lit(enemy.cell)
+		var in_cam: bool = sim.world.is_cell_lit(enemy.cell)
 		var in_friendly_sight: bool = player_lit_cells.has(enemy.cell)
 		if (in_cam or in_friendly_sight) and not enemy.is_pinning():
 			for ec in map.compute_cone_cells(enemy.cell, enemy.facing, e_range, cone_deg, false):
@@ -423,17 +423,17 @@ func refresh_overlays() -> void:
 				cone.color = SCENT_COLOR
 			active_enemy_cones.append(cone)
 		if in_cam:
-			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(map, ENEMY_INTENT_PREVIEW_STEPS, sim.pins.is_heroine_pinned())
+			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(sim.world, ENEMY_INTENT_PREVIEW_STEPS)
 			if preview.size() >= 2:
 				var arrow := IntentArrow.new()
 				arrow.path = preview
 				arrow.color = INTENT_ARROW_COLOR
 				intent_arrows.append(arrow)
 
-	var dash_enemy: PatrolEnemy = sim.find_dash_target()
+	var dash_enemy: Enemy = sim.find_dash_target()
 	dash_target_cell = dash_enemy.cell if dash_enemy != null else Grid.NO_CELL
 
-	heroine_intent_cells = sim.get_heroine_preview_cells()
+	heroine_intent_cells = sim.companion.get_preview_cells(sim.world)
 
 	var occupied: Array[Vector2i] = [p.cell, h.cell]
 	for enemy in sim.enemies:
@@ -452,7 +452,7 @@ static func _to_set(cells: Array[Vector2i]) -> Dictionary[Vector2i, bool]:
 
 ## The player sees a cell inside his own cone or in camera or fire light. Her sight is never shared.
 func is_cell_visible_to_player(cell: Vector2i) -> bool:
-	var lit: bool = sim.is_cell_lit(cell) if sim != null else map.is_cell_camera_lit(cell)
+	var lit: bool = sim.world.is_cell_lit(cell) if sim != null else map.is_cell_camera_lit(cell)
 	return player_lit_cells.has(cell) or lit
 
 
@@ -691,7 +691,7 @@ func _draw_scent_ring() -> void:
 func _draw_fire_and_traps() -> void:
 	if sim == null:
 		return
-	for cell: Vector2i in sim.get_burning_cells():
+	for cell: Vector2i in sim.world.get_burning_cells():
 		var rect := Rect2(cell.x * tile_size, cell.y * tile_size, tile_size, tile_size).grow(-1.0)
 		var flicker: float = 0.30 + 0.10 * sin(anim_time * 9.0 + float(cell.x * 3 + cell.y))
 		draw_rect(rect, Color(1.0, 0.45, 0.05, flicker), true)

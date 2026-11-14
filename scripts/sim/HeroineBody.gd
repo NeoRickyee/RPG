@@ -487,11 +487,6 @@ func set_heroine_position_telemetry(distance_tiles: float, in_camera_light: bool
 	_recalculate_invariant_and_telemetry()
 
 
-func set_in_camera_light(in_camera_light: bool) -> void:
-	is_in_camera_light = in_camera_light
-	_recalculate_invariant_and_telemetry()
-
-
 ## Starts the Dash-Strike cooldown.
 func start_dash_cooldown() -> void:
 	heroine_dash_cd = balance.heroine_dash_cooldown_ticks

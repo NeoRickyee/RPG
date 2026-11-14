@@ -14,6 +14,22 @@ func _init(p_cell: Vector2i = Vector2i.ZERO, p_facing: Vector2 = Vector2.RIGHT) 
 	facing = p_facing
 
 
+## Energy one action costs in the unit's current state (its speed).
+func get_action_energy_cost(balance: BalanceConfig) -> int:
+	return balance.base_tick_energy_threshold
+
+
+## What the unit does with its next action, or null to do nothing and keep its energy.
+func decide(_world: WorldView) -> Action:
+	return null
+
+
+## Walks onto the neighbouring `to_cell`, facing the step.
+func step_to(to_cell: Vector2i) -> void:
+	face_toward_cell(to_cell)
+	cell = to_cell
+
+
 ## Turns to the cardinal direction of `target` (unchanged when `target` is this cell).
 func face_toward_cell(target: Vector2i) -> void:
 	var dir := Vector2(target - cell)

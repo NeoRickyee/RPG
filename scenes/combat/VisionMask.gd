@@ -41,7 +41,7 @@ func update_from(grid: TacticalGrid, sim: CombatSim) -> void:
 		_add_shape(origin, sim.get_player_cone_polygon(true), false)
 		_add_shape(origin, sim.get_player_halo_polygon(true), true)
 		_squares.append(p.cell)
-		for c: Vector2i in sim.get_burning_cells():
+		for c: Vector2i in sim.world.get_burning_cells():
 			_squares.append(c)
 	for cam in map.get_cameras():
 		var full: bool = cam.cone_angle_deg >= 359.9

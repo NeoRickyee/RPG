@@ -23,5 +23,16 @@ func actions_after_grant(grant: int, cost: int) -> int:
 	return (value + grant) / maxi(1, cost)
 
 
+## One tick of energy for a unit that acts on the player's input between ticks: it cannot bank more than one
+## tick's worth, however long the player waits.
+func grant_capped(grant: int) -> void:
+	value = mini(value + grant, grant)
+
+
+## This actor acted as part of `other`'s action: it gets no turn of its own until `other` can act again.
+func wait_for(other: ActionEnergy, grant: int) -> void:
+	value = other.value - grant
+
+
 func clear() -> void:
 	value = 0

@@ -7,14 +7,14 @@ Open questions and what the combat demo still needs. Rule for every item: outcom
 Diagnosed from the code, not yet fixed.
 
 1. **Pinned "from two tiles away" while following.** He is at (0,0), she is at (0,1), an enemy is at (0,3). He steps left; she steps into (0,0) and the enemy pins her. Two things combine:
-   - *She turns her back.* `_move_heroine` sets her facing to her step, so following him away from a chaser points her blind spot straight at it. Any chaser that reaches her while she retreats pins her instead of fighting her.
+   - *She turns her back.* A step turns her to face it (`Unit.step_to`), so following him away from a chaser points her blind spot straight at it. Any chaser that reaches her while she retreats pins her instead of fighting her.
    - *The chaser's burst step.* A chase costs 80 energy, so it moves 1, 1, 1, 2 tiles over four ticks (`ActionEnergy`). On the 2-tile tick it closes 3 tiles to 1 in one key press. If he was crouched, one key press is 2 ticks, which gives the chaser 2–3 steps (bug 2). The intent arrows show the next 3 path tiles, not how many it takes this tick, and only in camera light.
    - Proposed fix: she keeps facing an alerted enemy she has seen while she follows (her own last-seen memory, like the enemies'), and a chaser's preview marks the tiles it reaches on the next tick. Decide before coding.
-2. **Crouching makes enemies jump.** A crouched step costs 200 energy, and `command_move` runs both ticks inside one key press. Enemies take 2 patrol steps or 2–3 chase steps between two frames the player sees, and the player gets no decision in between. In `HOLD_COVER` or `AUTONOMOUS_PURGE` she also gets only one reaction window per two ticks. Options:
+2. **Crouching makes enemies jump.** A crouched step costs 200 energy, and `CombatSim.perform` runs ticks until he can act again, so both ticks pass inside one key press. Enemies take 2 patrol steps or 2–3 chase steps between two frames the player sees, and the player gets no decision in between. In `HOLD_COVER` or `AUTONOMOUS_PURGE` she also gets only one reaction window per two ticks. Options:
    - One key press is always one tick. A crouched step takes two presses: the first starts the step (a half-tile tween), the second lands it. Any other input in between cancels it. This is the energy model applied to him.
    - Keep two ticks per press, but play each tick out on screen (about 0.15 s apart) so the player sees every enemy step.
    - Recommendation: the first, which also makes sprint (50 energy, 2 steps per tick) consistent.
-3. **Enemies overlap.** `_enemy_action` only treats fire, her cell and sometimes his cell as solid, never other enemies. A second enemy can walk onto the tile of an enemy fighting her and then reach her blind side. Also, after a self-unpin her facing is not turned toward the attacker until the fight resolves at the end of the tick, so an enemy arriving in that tick sees her back. Fix: enemies path around each other, and she faces her attacker the moment she breaks free.
+3. **Seen from behind after a self-unpin.** After a self-unpin her facing is not turned toward the attacker until the fight resolves at the end of the tick, so an enemy arriving in that tick sees her back. Fix: she faces her attacker the moment she breaks free. (Enemies no longer overlap: every unit paths around every other standing unit, and `CombatSim.move_unit` refuses an occupied tile.)
 
 ## Open questions
 
@@ -44,7 +44,7 @@ In priority order. Answer each before the matching code is written.
 - Bugs 1–3 above.
 - Crystal: hand-off only on an adjacent tile (`crystal_contact_max_distance_tiles` to 1); a clean charge ends a collapse without the reset, clears the weakened ticks, frees her through the self-unpin at any tier, and allows the escape dash on that tick (`HeroineBody.try_absorb_crystal`, `CombatSim.command_use_crystal`).
 - Self-unpin deals `self_unpin_damage` to the attacker (`CombatSim._resolve_heroine_pin`).
-- He cannot use items while held or down (`command_use_crystal` and `command_throw_molotov` do not check `is_protagonist_restrained`).
+- He cannot use items while held or down (`UseCrystalAction.can_apply` and `ThrowMolotovAction.can_apply` do not check `is_protagonist_restrained`).
 - Drop `HeroineBody.get_crystal_active_ring_count`; the crystal has one glow.
 - Fix the comment typos in `BalanceConfig.gd` ("sel-unpin", "dash strick").
 - A cutaway UI for `EventDirector.event_started` (it auto-finishes today).

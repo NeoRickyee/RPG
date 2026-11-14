@@ -6,7 +6,7 @@ What already works and should stay: the sim is headless and takes its dependenci
 
 ## Order of work
 
-1. Rewrite A and B together: the sim core. The tests run headless and in CI, which is the safety net.
+1. Rewrite B, then the rest of Rewrite A: the sim core. The tests run headless and in CI, which is the safety net.
 2. Rewrite C: the room view, which consumes what B produces.
 3. The remaining items, in any order.
 
@@ -18,24 +18,15 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 
 ## Rewrite A: units take actions
 
-**Today.** `CombatSim` (965 lines) moves each kind of unit with its own procedure. The heroine has `_heroine_action`, enemies have `_enemy_action`, and the protagonist is outside the energy system: each `command_*` moves him and then runs ticks by hand. "Which cells are solid for this unit" is rebuilt in seven places with slightly different rules. Her AI is split between `CombatSim` and `CompanionController`, whose functions take up to nine positional arguments. `CombatSim` is typed to `PatrolEnemy`, so a new enemy kind means editing it.
+**Done.** Every unit decides an `Action` and `CombatSim` applies it (`scripts/sim/actions/`). The protagonist pays energy like everyone else (`CombatSim.perform`). `WorldView.blockers_for` is the one occupancy rule and `CombatSim.move_unit` the one way to walk, so enemies no longer overlap. Her priority ladder and the escape dash are in her brain (`CompanionController`), which is stateless and reads a `WorldView`; the preview asks the same function that decides. `CombatSim` only knows `Enemy`. The `moved_with_protagonist` flag is gone: when she steps with him she has spent her turn.
 
-**Proposed.** Every unit, him included, sits in one list with an energy accumulator and a brain. A brain reads a read-only world view and returns an `Action` (`Move`, `Wait`, `Attack`, `Grab`, `Dash`, `UseItem`, `Revive`, `ToggleStance`). The sim validates and applies every action through one path, and that path is the only place that checks occupancy, springs traps and resolves contact. Player input sets his brain's next action. `CombatSim` keeps the tick order and owns small systems (`PinSystem`, a `FightSystem`, a `FireSystem`), the way `PinSystem` works today.
-
-**What it buys.**
-- Playtest bugs 2 and 3 go away by construction: he pays energy like everyone else, so a crouched step is two ticks with a decision in between, and no unit can enter an occupied cell because there is one check.
-- Sprint, every item in items.md, `AUTONOMOUS_PURGE`, the Inspector and the bosses become new actions or new brains, not edits to `CombatSim`.
-- An intent preview is "ask the brain, do not apply". The `update_game_state` flag and the separate `_goal_without_side_effects` disappear.
-- The `moved_with_protagonist` flag disappears: her follow step is part of his `Move`.
-- LimboAI fits cleanly later, as one kind of brain.
-
-**Cost.** `CombatSim`, `CompanionController`, `PatrolEnemy` and `Enemy` are rewritten (about 1,600 lines) and most Phase 2 sim tests are ported. The rules and `BalanceConfig` do not change. `HeroineBody`, `PinSystem`, `ActionEnergy` and `SimGridMap` survive as they are.
-
-- [ ] Write the `Action` types, the world view and the apply path; port him first (fixes bug 2).
-- [ ] Port the heroine: the priority ladder (leave fire, free him, revive him, regroup) and the escape dash become her brain.
-- [ ] Port enemies: `Enemy` holds awareness (`PATROL`, `SCENT_DRIFT`, `SUSPICIOUS`, `ALERT`) and a brain; engagement (`PINNING_*`, `HARD_FIGHT`) is read from `PinSystem` and `FightSystem` instead of being stored a second time in `Enemy.State`.
-- [ ] Enemy types as data: an `EnemyType` resource (HP, hit cost, energy costs, vision range, brain) with one `.tres` per type, replacing `apply_type_stats` and the `patrol_enemy_*` balance fields.
-- [ ] Items: an inventory on the protagonist and one small script per item with `can_use` and `use`, replacing `molotov_count` and the two hand-written commands.
+**Still to do.**
+- [ ] **Engagement out of `Enemy.State`.** `PINNING_*` and `HARD_FIGHT` are stored on the enemy and again in `PinSystem`, and "who is fighting her" is found by scanning for `HARD_FIGHT`. Add a `FightSystem` that owns the fight roster and the exchange (`_resolve_fights`, `start_fight`, `break_off_fights`), keep only awareness (`PATROL`, `SCENT_DRIFT`, `SUSPICIOUS`, `ALERT`) on the enemy, and read engagement from `PinSystem` and `FightSystem`.
+- [ ] **A `FireSystem`.** Zones, burning cells, the burn tick and `ignite` are still in `CombatSim` and `WorldView`.
+- [ ] **Enemy types as data.** An `EnemyType` resource (HP, hit cost, energy costs, vision range) with one `.tres` per type, replacing `apply_type_stats` and the `patrol_enemy_*` balance fields.
+- [ ] **An inventory.** `molotov_count` is a field on the sim and the crystal lives in `HeroineBody`. Give the protagonist an inventory of item resources; `UseCrystalAction` and `ThrowMolotovAction` become one `UseItemAction` that asks the item.
+- [ ] **Playtest bug 2 is now a one-line decision.** `CombatSim.perform` loops ticks until he can act again, so a crouched step still passes two ticks in one key press. Dropping the loop (one tick per key press, the step lands on the second) is the fix proposed in DESIGN_CHECKLIST.md; it needs the view to show a half-finished step.
+- [ ] **Port the sim tests to `SimGridMap.from_rows`** and split them one behaviour per test (see Tests).
 
 ## Rewrite B: ticks return events
 
@@ -49,7 +40,7 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 - Tests assert on the log ("she was pinned by enemy_02 on tick 3") instead of probing state after the fact.
 - The log is a free debugging and replay tool.
 
-**Cost.** Small when done with A, since the apply path is the one place that writes events. Retrofitting it onto today's `CombatSim` would touch every procedure, so do not do B alone.
+**Cost.** Small now that Rewrite A is in: `Action.apply`, `move_unit` and the handful of resolution functions in `CombatSim` are the only places that change state.
 
 - [ ] Event types and the per-tick log, written by the apply path.
 - [ ] `EventDirector` and `TickManager` listen to the log; remove their connections to `sim.body` and remove `release()`.

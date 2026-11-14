@@ -33,7 +33,7 @@ func before_each() -> void:
 
 
 func _heroine_actions_next_tick() -> int:
-	return sim.heroine.energy.actions_after_grant(gs.balance.base_tick_energy_threshold, sim.companion.get_heroine_move_energy_cost())
+	return sim.heroine.energy.actions_after_grant(gs.balance.base_tick_energy_threshold, sim.heroine.get_action_energy_cost(gs.balance))
 
 
 func _set_enemies(list: Array[PatrolEnemy]) -> void:
@@ -244,7 +244,7 @@ func test_separated_follow_ai_los_mode_switch_and_pin_lock() -> void:
 	sim.heroine.facing = Vector2.DOWN
 	var pinner := _alerted_enemy(&"pinner", Vector2i(2, 5)) # Behind her
 	body.add_instability(55.0) # TIER_2: she cannot self-unpin, so the pin persists
-	sim._check_contact(pinner)
+	sim.check_contact(pinner)
 	assert_true(sim.pins.is_heroine_pinned(), "Contact from her blind spot pins her")
 
 	sim.command_move(Vector2i.RIGHT) # Protagonist moves to (4, 4)
@@ -262,7 +262,7 @@ func test_enemy_scent_drift_hold_close_and_1_tick_suspicious_grace() -> void:
 	sim.heroine.cell = Vector2i(4, 6)
 
 	# 1. Trigger Mana Scent Pulse -> Enemy at (6, 7) is within 3.5 tiles of (4, 6) (`dist = 2.23`)
-	var smelled: bool = enemy.receive_mana_scent_pulse(map, sim.heroine.cell, body.aura_scent_radius)
+	var smelled: bool = enemy.receive_mana_scent_pulse(sim.world)
 	assert_true(smelled, "Enemy within aura_scent_radius detects scent pulse")
 	assert_eq(enemy.state, PatrolEnemy.State.SCENT_DRIFT, "Enemy enters SCENT_DRIFT (~) state")
 	assert_eq(
@@ -291,14 +291,14 @@ func test_enemy_scent_drift_hold_close_and_1_tick_suspicious_grace() -> void:
 	sim.protagonist.cell = Vector2i(5, 3) # Distance 3 tiles, inside 5-tile 145° cone
 	sim.heroine.cell = Vector2i(2, 3)
 
-	var v1: PatrolEnemy.VisionResult = enemy.evaluate_vision(map, sim.protagonist.cell, sim.heroine.cell, false, 5.0, 145.0)
+	var v1: Enemy.VisionResult = enemy.evaluate_vision(sim.world)
 	assert_true(v1.spotted, "Protagonist spotted in 5-tile cone")
 	assert_false(v1.transitioned_to_alert, "First tick in cone must grant 1-tick `?` grace window")
 	assert_eq(enemy.state, PatrolEnemy.State.SUSPICIOUS, "Enemy state is SUSPICIOUS (?)")
 
 	# Protagonist steps behind pillar at (5, 4) -> moves to (4, 4) so pillar at (5, 4) or out-of-cone breaks sight
 	sim.protagonist.cell = Vector2i(2, 3) # Distance 6 tiles (outside 5-tile cone)
-	var v2: PatrolEnemy.VisionResult = enemy.evaluate_vision(map, sim.protagonist.cell, sim.heroine.cell, false, 5.0, 145.0)
+	var v2: Enemy.VisionResult = enemy.evaluate_vision(sim.world)
 	assert_false(v2.spotted, "Stepping out of cone breaks sight")
 	assert_eq(
 		enemy.state,
@@ -333,7 +333,7 @@ func test_illuminated_dash_assassination_and_zero_knockback_double_enemy_chain()
 	var pin_enemy_2 := _alerted_enemy(&"pin_2", Vector2i(14, 6))
 
 	body.add_instability(55.0) # TIER_2: no self-unpin, rescue window = 3 ticks
-	sim._check_contact(pin_enemy_1)
+	sim.check_contact(pin_enemy_1)
 	assert_eq(pin_enemy_1.state, PatrolEnemy.State.PINNING_HEROINE, "Enemy #1 pins heroine from her blind spot")
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.OBSERVATION_LOOP, "Enters OBSERVATION_LOOP")
 
@@ -727,12 +727,20 @@ func test_room_props_load_through_tile_map_loader_and_share_bounds() -> void:
 
 
 func test_protagonist_step_respects_directional_chair_rows() -> void:
-	var g: TacticalGrid = _make_prop_grid()
-	g.register_prop(Vector2i(5, 5), RoomProp.DEFAULT_TEXTURE, Rect2(2, 10, 2, 2), SimGridMap.TileType.LOW_COVER, SimGridMap.PassAxis.HORIZONTAL, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
-	var blocked: CompanionController.StepResult = sim.companion.resolve_protagonist_step(g.map, Vector2i(5, 4), Vector2i(1, 1), Vector2i.DOWN)
-	assert_false(blocked.moved, "Stepping into a horizontal chair row from the north is blocked")
-	var allowed: CompanionController.StepResult = sim.companion.resolve_protagonist_step(g.map, Vector2i(4, 5), Vector2i(1, 1), Vector2i.RIGHT)
-	assert_true(allowed.moved, "Stepping into a horizontal chair row from the side is allowed")
+	sim.release()
+	var chairs := CombatSim.new(SimGridMap.from_rows([
+		"#######",
+		"#.....#",
+		"#..--.#",
+		"#.....#",
+		"#######",
+	]), body, gs.balance)
+	chairs.place_units(Vector2i(3, 1), Vector2.RIGHT, Vector2i(1, 1), Vector2.RIGHT)
+	assert_false(chairs.command_move(Vector2i.DOWN), "Stepping into a horizontal chair row from the north is blocked")
+	assert_eq(chairs.tick_count, 0, "A blocked step costs no time")
+	chairs.place_units(Vector2i(2, 2), Vector2.RIGHT, Vector2i(1, 1), Vector2.RIGHT)
+	assert_true(chairs.command_move(Vector2i.RIGHT), "Stepping into a horizontal chair row from the side is allowed")
+	assert_eq(chairs.protagonist.cell, Vector2i(3, 2), "He is on the chair row")
 
 
 func test_wall_camera_mount_and_dither_fade_back_side_and_camera_without_front_trigger() -> void:
@@ -912,14 +920,14 @@ func test_self_unpin_becomes_an_hp_fight_she_wins_or_another_pin_interrupts() ->
 	sim.heroine.cell = Vector2i(3, 3)
 	sim.heroine.facing = Vector2.RIGHT
 	var pinner := _alerted_enemy(&"hf_pinner", Vector2i(3, 2)) # Above her: blind spot
-	sim._check_contact(pinner)
+	sim.check_contact(pinner)
 	assert_true(sim.pins.is_heroine_pinned(), "Healthy heroine is pinned from behind")
 
 	var total_before: float = body.mana_total
 	sim.command_wait() # 1 pinned tick -> self-unpin, then the first exchange
 	assert_false(sim.pins.is_heroine_pinned(), "She self-unpins at TIER_4")
 	assert_eq(pinner.state, PatrolEnemy.State.HARD_FIGHT, "The attacker is now in an ordinary fight with her")
-	assert_true(sim.is_heroine_fighting(), "Sim tracks the fight")
+	assert_true(sim.world.is_heroine_fighting(), "Sim tracks the fight")
 	var expected_hit: float = gs.balance.heroine_attack_damage * gs.balance.alerted_damage_multiplier
 	_assert_approx(pinner.hp, pinner.max_hp - expected_hit, "One exchange: she deals attack damage x alerted multiplier")
 
@@ -931,7 +939,7 @@ func test_self_unpin_becomes_an_hp_fight_she_wins_or_another_pin_interrupts() ->
 			break
 		sim.command_wait()
 	assert_false(pinner.is_active(), "The fight ends when the attacker's HP reaches 0")
-	assert_false(sim.is_heroine_fighting(), "Fight cleared")
+	assert_false(sim.world.is_heroine_fighting(), "Fight cleared")
 	var exchanges: int = int(ceilf(pinner.max_hp / expected_hit))
 	var min_spent: float = gs.balance.self_unpin_mana_cost + exchanges * gs.balance.heroine_attack_mana_cost
 	assert_true(body.mana_total <= total_before - min_spent + 0.01, "Every attack and every hit costs her mana")
@@ -943,13 +951,13 @@ func test_self_unpin_becomes_an_hp_fight_she_wins_or_another_pin_interrupts() ->
 	sim.heroine.cell = Vector2i(3, 3)
 	sim.heroine.facing = Vector2.UP
 	var p1 := _alerted_enemy(&"hf_a", Vector2i(3, 2)) # In front: a fight
-	sim._check_contact(p1)
+	sim.check_contact(p1)
 	assert_eq(p1.state, PatrolEnemy.State.HARD_FIGHT, "Contact inside her cone starts a fight")
 	var p2 := _alerted_enemy(&"hf_b", Vector2i(3, 4)) # Behind
-	sim._check_contact(p2)
+	sim.check_contact(p2)
 	assert_true(sim.pins.is_heroine_pinned(), "Second enemy pins her mid-fight")
 	assert_eq(p1.state, PatrolEnemy.State.ALERT, "The interrupted fighter returns to ALERT")
-	assert_false(sim.is_heroine_fighting(), "Fight interrupted")
+	assert_false(sim.world.is_heroine_fighting(), "Fight interrupted")
 
 
 func test_escape_dash_after_self_unpin_puts_every_engaged_enemy_in_front() -> void:
@@ -958,9 +966,9 @@ func test_escape_dash_after_self_unpin_puts_every_engaged_enemy_in_front() -> vo
 	sim.heroine.cell = Vector2i(3, 3)
 	sim.heroine.facing = Vector2.UP
 	var front := _alerted_enemy(&"front", Vector2i(3, 2))
-	sim._check_contact(front)
+	sim.check_contact(front)
 	var back := _alerted_enemy(&"back", Vector2i(3, 4))
-	sim._check_contact(back)
+	sim.check_contact(back)
 	assert_true(sim.pins.is_heroine_pinned(), "Pinned from behind while fighting the one in front")
 
 	var mana_before: float = body.mana_total
@@ -981,12 +989,12 @@ func test_fight_or_pin_is_decided_by_her_facing() -> void:
 	sim.heroine.cell = Vector2i(5, 7)
 	sim.heroine.facing = Vector2.RIGHT
 	var front := _alerted_enemy(&"front", Vector2i(6, 7))
-	sim._check_contact(front)
+	sim.check_contact(front)
 	assert_eq(front.state, PatrolEnemy.State.HARD_FIGHT, "Contact inside her 145-degree cone starts a fight")
 	assert_false(sim.pins.is_heroine_pinned(), "No pin when she sees it coming")
 
 	var back := _alerted_enemy(&"back", Vector2i(4, 7))
-	sim._check_contact(back)
+	sim.check_contact(back)
 	assert_eq(back.state, PatrolEnemy.State.PINNING_HEROINE, "Contact from her blind spot pins her")
 
 	# While she is collapsed any contact pins her, even from the front.
@@ -995,7 +1003,7 @@ func test_fight_or_pin_is_decided_by_her_facing() -> void:
 	front.incapacitate()
 	body.trigger_peak()
 	var front_again := _alerted_enemy(&"front_again", Vector2i(6, 7))
-	sim._check_contact(front_again)
+	sim.check_contact(front_again)
 	assert_eq(front_again.state, PatrolEnemy.State.PINNING_HEROINE, "Collapsed: she cannot fight, so contact pins her")
 
 
@@ -1007,8 +1015,8 @@ func test_long_fight_drains_her_to_a_peak_that_incapacitates_nobody() -> void:
 	var brute := _alerted_enemy(&"brute", Vector2i(6, 7))
 	brute.max_hp = 1000.0
 	brute.hp = 1000.0
-	sim._check_contact(brute)
-	assert_true(sim.is_heroine_fighting(), "Fight started")
+	sim.check_contact(brute)
+	assert_true(sim.world.is_heroine_fighting(), "Fight started")
 	for _i in range(60):
 		if body.is_heroine_collapsed():
 			break
@@ -1164,21 +1172,21 @@ func test_molotov_breaks_the_pin_shields_her_and_blocks_paths() -> void:
 	sim.heroine.cell = Vector2i(3, 7)
 	sim.heroine.facing = Vector2.RIGHT
 	var pinner := _alerted_enemy(&"grabber", Vector2i(3, 6))
-	sim._check_contact(pinner)
+	sim.check_contact(pinner)
 	body.add_instability(55.0)
 	assert_true(sim.pins.is_heroine_pinned(), "Pinned")
 	sim.molotov_count = 1
 	var total_before: float = body.mana_total
 	assert_true(sim.command_throw_molotov(sim.default_molotov_target()), "Molotov thrown on the pinner")
 	assert_false(sim.pins.is_heroine_pinned(), "Fire on the pinning enemy breaks the pin")
-	assert_true(sim.is_burning(pinner.cell) and sim.is_cell_lit(pinner.cell), "Its cell burns and gives light")
+	assert_true(sim.world.is_burning(pinner.cell) and sim.world.is_cell_lit(pinner.cell), "Its cell burns and gives light")
 	assert_true(body.mana_total <= total_before - gs.balance.molotov_heroine_shield_mana_cost + 0.01, "Her uniform shielded her for its mana cost")
 	assert_eq(sim.molotov_count, 0, "One Molotov used")
 	assert_false(sim.is_game_over, "Clothed: no Game Over")
 	assert_false(sim.pins.is_heroine_pinned(), "An enemy standing in fire cannot grab her again")
-	var path: Array[Vector2i] = map.get_grid_path_avoiding(Vector2i(1, 7), Vector2i(5, 7), sim.get_burning_cells(), {}, 1.0, false)
+	var path: Array[Vector2i] = map.get_grid_path_avoiding(Vector2i(1, 7), Vector2i(5, 7), sim.world.get_burning_cells(), {}, 1.0, false)
 	for c in path:
-		assert_false(sim.is_burning(c), "Burning cells block pathfinding")
+		assert_false(sim.world.is_burning(c), "Burning cells block pathfinding")
 
 
 func test_fire_burns_enemies_each_tick_and_they_run_for_the_nearest_safe_tile() -> void:
@@ -1193,20 +1201,20 @@ func test_fire_burns_enemies_each_tick_and_they_run_for_the_nearest_safe_tile() 
 	sim.protagonist.cell = Vector2i(4, 12)
 	var hp_before: float = burner.hp
 	assert_true(sim.command_throw_molotov(Vector2i(7, 12)), "Thrown at the enemy")
-	assert_true(hp_before - burner.hp >= gs.balance.molotov_fire_damage_per_tick - 0.01 or not sim.is_burning(burner.cell), "Fire damaged it on the tick it was in")
+	assert_true(hp_before - burner.hp >= gs.balance.molotov_fire_damage_per_tick - 0.01 or not sim.world.is_burning(burner.cell), "Fire damaged it on the tick it was in")
 	var posted: Variant = sim.blackboard.get_post(&"burner", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
-	assert_true(posted is Vector2i and not sim.is_burning(posted as Vector2i), "It posted its escape tile on the squad blackboard")
+	assert_true(posted is Vector2i and not sim.world.is_burning(posted as Vector2i), "It posted its escape tile on the squad blackboard")
 	for _i in range(3):
-		if not sim.is_burning(burner.cell):
+		if not sim.world.is_burning(burner.cell):
 			break
 		sim.command_wait()
-	assert_false(sim.is_burning(burner.cell), "It ran out of the fire by the shortest path")
+	assert_false(sim.world.is_burning(burner.cell), "It ran out of the fire by the shortest path")
 	assert_true(burner.is_active(), "It survived by escaping")
 	sim.command_wait()
 	assert_true(sim.blackboard.get_post(&"burner", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET) == null, "Out of the fire it withdraws its post")
 	for _i in range(gs.balance.molotov_duration_ticks):
 		sim.command_wait()
-		assert_false(sim.is_burning(bystander.cell), "Enemies outside never walk into fire")
+		assert_false(sim.world.is_burning(bystander.cell), "Enemies outside never walk into fire")
 
 	# An enemy that cannot get out burns down.
 	sim.enemies.clear()
@@ -1263,7 +1271,7 @@ func test_molotov_never_burns_the_thrower_and_he_cannot_walk_into_fire() -> void
 	assert_false(sim.command_throw_molotov(Vector2i(7, 7)), "Too close: the fire would cover his own tile")
 	assert_eq(sim.molotov_count, 1, "A refused throw keeps the Molotov")
 	assert_true(sim.command_throw_molotov(Vector2i(8, 7)), "Two tiles away is fine")
-	assert_false(sim.is_burning(sim.protagonist.cell), "He is never in his own fire")
+	assert_false(sim.world.is_burning(sim.protagonist.cell), "He is never in his own fire")
 	assert_eq(sim.fires[0].ttl_ticks, gs.balance.molotov_duration_ticks - 1, "Lasts molotov_duration_ticks (one already burned)")
 	assert_false(sim.command_move(Vector2i.RIGHT), "He cannot step into fire")
 	assert_eq(sim.protagonist.cell, Vector2i(6, 7), "He stays out")
@@ -1284,10 +1292,10 @@ func test_heroine_pays_mana_each_tick_in_fire_and_walks_out_when_free() -> void:
 	# Free, she leaves the fire on her own.
 	sim.pins.end_heroine_pin()
 	for _i in range(3):
-		if not sim.is_burning(sim.heroine.cell):
+		if not sim.world.is_burning(sim.heroine.cell):
 			break
 		sim.command_wait()
-	assert_false(sim.is_burning(sim.heroine.cell), "Free, she walks out of the fire by the shortest way")
+	assert_false(sim.world.is_burning(sim.heroine.cell), "Free, she walks out of the fire by the shortest way")
 
 
 func test_saved_from_a_pin_she_acts_at_once_unless_she_is_collapsed() -> void:
@@ -1297,11 +1305,11 @@ func test_saved_from_a_pin_she_acts_at_once_unless_she_is_collapsed() -> void:
 	sim.heroine.facing = Vector2.DOWN
 	var grabber := _alerted_enemy(&"grabber", Vector2i(3, 7)) # Behind her
 	body.add_instability(55.0)
-	sim._check_contact(grabber)
+	sim.check_contact(grabber)
 	sim.molotov_count = 1
 	var before: Vector2i = sim.heroine.cell
 	assert_true(sim.command_throw_molotov(Vector2i(3, 6)), "Fire on the pinner, not on her")
-	assert_false(sim.is_burning(sim.heroine.cell), "She is outside the fire")
+	assert_false(sim.world.is_burning(sim.heroine.cell), "She is outside the fire")
 	assert_false(sim.pins.is_heroine_pinned(), "The pin is broken")
 	assert_ne(sim.heroine.cell, before, "She is up and moving on the same tick")
 
@@ -1312,7 +1320,7 @@ func test_saved_from_a_pin_she_acts_at_once_unless_she_is_collapsed() -> void:
 	sim.heroine.facing = Vector2.DOWN
 	body.trigger_peak()
 	var grabber_2 := _alerted_enemy(&"grabber_2", Vector2i(3, 7))
-	sim._check_contact(grabber_2)
+	sim.check_contact(grabber_2)
 	assert_true(sim.pins.is_heroine_pinned(), "Pinned during the collapse")
 	sim.molotov_count = 1
 	assert_true(sim.command_throw_molotov(Vector2i(3, 6)), "Fire on the pinner")
@@ -1336,13 +1344,32 @@ func test_molotov_on_a_tier0_heroine_is_the_only_game_over() -> void:
 	assert_eq(sim.tick_count, t, "Nothing advances after the Game Over")
 
 
+func test_enemies_never_share_a_tile() -> void:
+	sim.enemies.clear()
+	sim.protagonist.cell = Vector2i(2, 12)
+	sim.heroine.cell = Vector2i(3, 3)
+	sim.heroine.facing = Vector2.RIGHT
+	var front := _alerted_enemy(&"front", Vector2i(4, 3))
+	var behind := _alerted_enemy(&"behind", Vector2i(5, 3))
+	assert_true(sim.world.blockers_for(behind).has(front.cell), "Another standing enemy is in the way")
+	assert_false(sim.world.blockers_for(behind).has(behind.cell), "A unit is never in its own way")
+	assert_false(sim.move_unit(behind, front.cell), "A step onto another standing unit is refused")
+	for _i in range(4):
+		sim.command_wait()
+		if front.is_active() and behind.is_active():
+			assert_ne(behind.cell, front.cell, "The second chaser goes around the first")
+			assert_ne(behind.cell, sim.heroine.cell, "And never onto her")
+
+
 func test_follow_leash_targets_a_free_cell_next_to_him() -> void:
-	var blocked: Dictionary[Vector2i, bool] = {Vector2i(9, 3): true}
-	var goal: Vector2i = sim.companion.choose_regroup_cell(map, Vector2i(4, 3), Vector2i(10, 3), blocked, {})
+	sim.protagonist.cell = Vector2i(10, 3)
+	sim.add_enemy(PatrolEnemy.new(&"west", Vector2i(9, 3)))
+	var goal: Vector2i = sim.companion.choose_regroup_cell(sim.world, Vector2i(4, 3))
 	assert_eq(map.manhattan_distance(goal, Vector2i(10, 3)), 1, "Goal is next to him")
 	assert_ne(goal, Vector2i(9, 3), "Never a cell an enemy stands on")
-	var all_blocked: Dictionary[Vector2i, bool] = {Vector2i(9, 3): true, Vector2i(11, 3): true, Vector2i(10, 2): true, Vector2i(10, 4): true}
-	assert_eq(sim.companion.choose_regroup_cell(map, Vector2i(4, 3), Vector2i(10, 3), all_blocked, {}), Grid.NO_CELL, "No free side: no goal")
+	for cell: Vector2i in [Vector2i(11, 3), Vector2i(10, 2), Vector2i(10, 4)]:
+		sim.add_enemy(PatrolEnemy.new(&"side", cell))
+	assert_eq(sim.companion.choose_regroup_cell(sim.world, Vector2i(4, 3)), Grid.NO_CELL, "No free side: no goal")
 
 	sim.enemies.clear()
 	sim.protagonist.cell = Vector2i(10, 3)
@@ -1375,7 +1402,7 @@ func test_alert_broadcast_does_not_pull_an_enemy_out_of_a_fight() -> void:
 	sim.heroine.cell = Vector2i(5, 7)
 	sim.heroine.facing = Vector2.RIGHT
 	var fighter := _alerted_enemy(&"fighter", Vector2i(6, 7))
-	sim._check_contact(fighter)
+	sim.check_contact(fighter)
 	var caller := PatrolEnemy.new(&"caller", Vector2i(8, 3), Vector2.LEFT, [Vector2i(8, 3)])
 	sim.add_enemy(caller)
 	sim._broadcast_alert(caller, sim.heroine.cell, true)
@@ -1406,17 +1433,17 @@ func test_room_trap_pins_her_and_the_event_director_presents_it() -> void:
 	body.crystal_charge = 100.0
 	assert_true(sim.command_use_crystal(), "Crystal hand-off")
 	assert_false(sim.pins.is_heroine_pinned(), "Self-unpin frees her from the trap")
-	assert_false(sim.is_heroine_fighting(), "A trap leaves no fight behind")
+	assert_false(sim.world.is_heroine_fighting(), "A trap leaves no fight behind")
 	sim.command_wait()
 	assert_eq(shown.size(), 1, "The event does not repeat once the trap is spent")
 
 
 func test_heroine_solo_speed_is_one_tile_per_tick() -> void:
-	assert_eq(sim.companion.get_heroine_move_energy_cost(), gs.balance.heroine_move_energy_cost, "PASSIVE_FOLLOW regroups at 80")
+	assert_eq(sim.heroine.get_action_energy_cost(gs.balance), gs.balance.heroine_move_energy_cost, "PASSIVE_FOLLOW regroups at 80")
 	sim.heroine.stance = Heroine.Stance.HOLD_COVER
-	assert_eq(sim.companion.get_heroine_move_energy_cost(), 100, "Operating alone she walks 1 tile/tick")
+	assert_eq(sim.heroine.get_action_energy_cost(gs.balance), 100, "Operating alone she walks 1 tile/tick")
 	sim.heroine.stance = Heroine.Stance.AUTONOMOUS_PURGE
-	assert_eq(sim.companion.get_heroine_move_energy_cost(), 100, "AUTONOMOUS_PURGE walks 1 tile/tick")
+	assert_eq(sim.heroine.get_action_energy_cost(gs.balance), 100, "AUTONOMOUS_PURGE walks 1 tile/tick")
 	sim.command_wait()
 	assert_eq(_heroine_actions_next_tick(), 1, "Accumulator grants exactly 1 solo step per tick")
 
@@ -1428,7 +1455,7 @@ func test_crystal_is_the_only_rescue_and_shove_does_nothing() -> void:
 	sim.heroine.facing = Vector2.RIGHT
 	var pinner := _alerted_enemy(&"cr_pinner", Vector2i(3, 2))
 	body.add_instability(55.0) # TIER_2: cannot self-unpin
-	sim._check_contact(pinner)
+	sim.check_contact(pinner)
 	assert_true(sim.pins.is_heroine_pinned(), "Heroine pinned at TIER_2")
 
 	# Stepping onto her cell does not shove the attacker off.
