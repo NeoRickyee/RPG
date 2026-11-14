@@ -2,7 +2,7 @@ class_name CombatSim
 extends RefCounted
 ## Headless combat simulation. Owns the units, the pin state and the tick order; applies every action and
 ## decides every outcome. Units decide what to do (`Unit.decide`, reading `world`); the player's actions come in
-## through `perform`. Views (`TacticalGrid`, `StealthSandboxController`) read this object and draw; `TickManager`
+## through `perform`. Views (`RoomView`, `StealthSandboxController`) read this object and draw; `TickManager`
 ## only decides *when* a tick runs (auto-play); `EventDirector` presents what happened.
 ## Everything that happens is written to `log` as a `CombatEvent`, in order; that is how the outside hears of it.
 ## The rules are in `docs/design/combat.md`, `mana.md`, `heroine.md` and `stealth.md`.
@@ -83,6 +83,9 @@ var blackboard := SquadBlackboard.new()
 var world: WorldView
 
 var _tick_mode: TickMode = TickMode.STEP_DRIVEN
+## The last answer of `get_player_seen_cells` and what he looked like when it was computed.
+var _seen_cells: Dictionary[Vector2i, bool] = {}
+var _seen_key: Array = []
 ## Each enemy's `State` when it was last logged (`_log_awareness_changes`).
 var _logged_states: Dictionary[Enemy, Enemy.State] = {}
 
@@ -668,14 +671,34 @@ func get_player_halo_polygon(into_blockers: bool = false) -> PackedVector2Array:
 
 
 ## Walkable tiles he sees with his own eyes: his cone, his halo and his own tile (camera and fire light not
-## included; see `WorldView.is_cell_lit`).
+## included; see `WorldView.is_cell_lit`). Kept until he moves, turns or crouches; read it, do not change it.
 func get_player_seen_cells() -> Dictionary[Vector2i, bool]:
-	var cells: Dictionary[Vector2i, bool] = {protagonist.cell: true}
+	var key: Array = [protagonist.cell, protagonist.facing, protagonist.is_crouching]
+	if key == _seen_key:
+		return _seen_cells
+	_seen_key = key
+	_seen_cells = {protagonist.cell: true}
 	for c in map.compute_covered_cells(get_player_cone_polygon()):
-		cells[c] = true
+		_seen_cells[c] = true
 	for c in map.compute_covered_cells(get_player_halo_polygon()):
-		cells[c] = true
-	return cells
+		_seen_cells[c] = true
+	return _seen_cells
+
+
+## Fog of war: the player sees a cell inside his own sight or in camera or fire light. Her sight is never shared.
+func is_cell_visible_to_player(cell: Vector2i) -> bool:
+	return get_player_seen_cells().has(cell) or world.is_cell_lit(cell)
+
+
+## An enemy shows only when the player sees its cell, or while it holds someone. In unlit fog it is hidden
+## (only its `~` ping shows).
+func is_enemy_visible_to_player(enemy: Enemy) -> bool:
+	return enemy != null and (pins.is_pinner(enemy) or is_cell_visible_to_player(enemy.cell))
+
+
+## Visible, or marked by a fog ping on its cell.
+func is_enemy_detected_by_player(enemy: Enemy) -> bool:
+	return enemy != null and (is_enemy_visible_to_player(enemy) or has_fog_ping_at(enemy.cell))
 
 
 ## The first enemy a Dash-Strike could hit right now, or null.

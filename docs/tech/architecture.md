@@ -42,9 +42,25 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 | `CompanionController` | The heroine's brain, stateless: her action priorities (leave fire, free him, revive him, regroup), the follow step and its preview, when she joins his step, and the checks behind `[Q]`, `[Hold Close]` and the Dash. |
 | `Grid` | Constants every layer shares: `TILE_PX`, `NO_CELL`, `CARDINALS`, and the range check `Grid.within`. |
 
-`CombatSim` takes a `SimGridMap`, a `HeroineBody`, a `BalanceConfig` and the protagonist's `Inventory`; it depends on no autoload. Every unit acts the same way: it decides an `Action` and the sim applies it. The AI units do so inside the tick while they have energy; the protagonist does so on input (`CombatSim.perform`), pays the action's energy, and ticks run until he can act again. The sandbox hands the sim `GameState.heroine`, so mana carries over between encounters and days. Tests build it directly. In the sandbox, `StealthSandboxController` maps input to the sim's `command_*` wrappers, `TacticalGrid` builds the room and draws the floor and the overlays, and `SandboxRenderer` builds the Y-sorted walls, props and pawns that `LitSceneLayer` draws, one node each.
+`CombatSim` takes a `SimGridMap`, a `HeroineBody`, a `BalanceConfig` and the protagonist's `Inventory`; it depends on no autoload. Every unit acts the same way: it decides an `Action` and the sim applies it. The AI units do so inside the tick while they have energy; the protagonist does so on input (`CombatSim.perform`), pays the action's energy, and ticks run until he can act again. The sandbox hands the sim `GameState.heroine`, so mana carries over between encounters and days. Tests build it directly.
 
-Lighting: `VisionMask` (a `SubViewport`) draws the player's light (his vision shape, camera light, fire, his own tile) as a white mask, using `get_vision_polygon(..., into_blockers = true)` so the near side of walls and furniture is lit. `scene_lit.gdshader` keeps lit pixels in colour and greys out the rest. The floor reads the mask where each pixel is; walls, props and pawns read it on their ground footprint (`base_y`, set per node), so tall things are lit by where they stand, not by where they are drawn. The shader also carries the wall cutaway fade. Tune the look with its `lit_*` and `shadow_*` uniforms.
+## Room view
+
+The room is shown as it is painted (`scenes/combat/`). Views read the sim and decide nothing; coordinates are room pixels (cell `(x, y)` is at `(x, y) * 32`) and a `Camera2D` frames the room.
+
+| Class | Does |
+|---|---|
+| `RoomView` (`room/`) | The room node. `build` reads its painted children into a `SimGridMap` and sets the room up once: floor layers with the lit material, each `RoomProp` and one `WallPiece` scene per wall cell under a Y-sorted node, wall cameras. `bind_sim` gives it a combat: one pawn per unit, moved by the `UnitMoved` events of each tick. It also fades tall props and opens walls in front of whoever the player knows about. |
+| `RoomLoader` | Painted `TileMapLayer`s and `RoomProp`s in, a `SimGridMap` out. The only place authoring nodes become game data. |
+| `WallAutotile` | Picks the wall piece scene for a wall cell from its neighbours. |
+| `RoomOverlay` | The drawing on the floor: enemy vision fans and watched tiles, scent ring, fire, traps, intent paths, fog pings, dash reticle. |
+| `PawnView` (`pawns/`) | One unit on the floor: slides on a step, snaps otherwise, hides in the fog. `EnemyPawn`, `HeroinePawn` and `ProtagonistPawn` draw the graybox figures; final art replaces their drawing. |
+| `VisionMask` | The player's light as a texture (below). |
+| `StealthSandboxController`, `SandboxHud` | The sandbox: sets up the encounter and maps input to the sim's `command_*` wrappers; draws the dock and the `F1` telemetry. |
+
+Fog of war is a sim rule (`CombatSim.is_cell_visible_to_player`, `is_enemy_visible_to_player`, `is_enemy_detected_by_player`); the view and the HUD ask the same questions.
+
+Lighting: `VisionMask` (a `SubViewport`) draws the player's light (his vision shape, camera light, fire, his own tile) as a white mask, using `get_vision_polygon(..., into_blockers = true)` so the near side of walls and furniture is lit. `scene_lit.gdshader` keeps lit pixels in colour and greys out the rest. The floor reads the mask where each pixel is; walls, props and pawns read it on their ground footprint, so tall things are lit by where they stand, not by where they are drawn. Every upright thing shares one material; where it stands is an instance uniform set per node (`RoomView.light_upright`). The shader also carries the wall cutaway fade. Tune the look with its `lit_*` and `shadow_*` uniforms.
 
 ## Tuning values
 

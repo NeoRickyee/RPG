@@ -5,31 +5,34 @@ shader_type canvas_item;
 // - Upright things (`sample_at_base = true`): each pixel reads the mask at its own x but on the object's ground
 //   footprint (`base_y`, and `footprint_depth` further north for walls and furniture), so a
 //   guard or cabinet half inside the light is lit only on that half, however tall it is drawn.
-// Walls also keep the cutaway fade (see `WallRenderer.sync_cutaway_shader_uniforms`).
+// Walls also fade where someone stands behind them (the cutaway; `RoomView` sets the lobes).
+// Everything is in room pixels (the canvas the room's nodes live on). Every upright thing shares one material;
+// what differs per thing is an instance uniform, set on each of its canvas items by `RoomView.light_upright`.
 
 const int MAX_FADE_LOBES = 24;
 
-// Cutaway: each lobe is `vec4(center_x, center_y, inner_radius_px, outer_radius_px)` in canvas pixels.
+// Cutaway: each lobe is `vec4(center_x, center_y, inner_radius_px, outer_radius_px)`.
 uniform int fade_lobe_count = 0;
 uniform vec4 fade_lobes[MAX_FADE_LOBES];
 // For each lobe, the bottom baseline Y of its source cell. A lobe only fades walls whose bottom is at or below it
 // (the trigger is behind or beside the wall, never in front).
 uniform float fade_lobe_source_bottom_y[MAX_FADE_LOBES];
-uniform float grid_offset_y = 84.0;
-uniform float tile_px = 32.0;
-uniform float wall_scale_y = 2.0;
+// The wall's bottom line; negative for things that never fade (props, pawns, the outer side walls).
+instance uniform float cutaway_bottom_y = -1.0;
+// Only pixels north of this line fade; the baseboard below it stays solid.
+instance uniform float cutaway_solid_y = 0.0;
 uniform float min_cutaway_alpha = 0.18;
 uniform float dither_strength = 0.45;
 
 // Lighting.
 uniform sampler2D light_mask : filter_linear, repeat_disable;
-uniform vec2 grid_origin = vec2(0.0, 84.0); // Canvas position of the grid's top-left corner
-uniform vec2 grid_size = vec2(1344.0, 960.0); // Canvas size of the whole grid
+uniform vec2 grid_origin = vec2(0.0, 0.0); // The room's top-left corner
+uniform vec2 grid_size = vec2(672.0, 480.0); // Size of the whole room
 uniform bool sample_at_base = false;
-uniform float base_y = 0.0; // Canvas y of the thing's ground line (its feet, or the south edge of its footprint)
-uniform float footprint_depth = 0.0; // Canvas px the ground footprint reaches north of `base_y` (0 = a character)
-uniform float front_reach = 8.0; // Walls and furniture are also lit when the floor this far in front is lit
-uniform float blur_px = 4.0; // Softens the light edge (canvas px)
+instance uniform float base_y = 0.0; // The thing's ground line (its feet, or the south edge of its footprint)
+instance uniform float footprint_depth = 0.0; // How far the ground footprint reaches north of `base_y` (0 = a character)
+uniform float front_reach = 4.0; // Walls and furniture are also lit when the floor this far in front is lit
+uniform float blur_px = 2.0; // Softens the light edge
 uniform vec3 lit_tint : source_color = vec3(1.0, 0.98, 0.92);
 uniform float lit_boost = 1.12;
 uniform vec3 shadow_tint : source_color = vec3(0.55, 0.68, 0.86);
@@ -75,7 +78,7 @@ float light_amount() {
 	if (footprint_depth > 0.0) {
 		lit = max(lit, mask_at(vec2(v_canvas_pos.x, base_y + front_reach)));
 		lit = max(lit, mask_at(vec2(v_canvas_pos.x, base_y - footprint_depth * 0.5)));
-		lit = max(lit, mask_at(vec2(v_canvas_pos.x, base_y - footprint_depth + 2.0)));
+		lit = max(lit, mask_at(vec2(v_canvas_pos.x, base_y - footprint_depth + 1.0)));
 	}
 	return lit;
 }
@@ -90,17 +93,12 @@ void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
 	vec3 rgb = tex.rgb * v_modulate.rgb;
 	float alpha = tex.a * v_modulate.a;
-	// Wall draws encode their anchor row `wy` in `v_modulate.a = (190 + wy) / 255` (`[0.745, 0.992]`); every
-	// other draw uses an alpha outside that band and skips the cutaway.
-	if (v_modulate.a >= 0.74 && v_modulate.a <= 0.995) {
-		alpha = tex.a;
+	if (cutaway_bottom_y >= 0.0 && v_canvas_pos.y < cutaway_solid_y) {
 		if (fade_lobe_count > 0) {
-			float anchor_row = round(v_modulate.a * 255.0 - 190.0);
-			float wall_bottom_y = grid_offset_y + (anchor_row + 1.0) * tile_px * wall_scale_y;
 			float combined_visibility = 1.0;
 			int count = min(fade_lobe_count, MAX_FADE_LOBES);
 			for (int i = 0; i < count; i++) {
-				if (fade_lobe_source_bottom_y[i] > wall_bottom_y + 2.0) {
+				if (fade_lobe_source_bottom_y[i] > cutaway_bottom_y + 1.0) {
 					continue;
 				}
 				vec4 lobe = fade_lobes[i];

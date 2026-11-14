@@ -1,11 +1,12 @@
 @tool
 class_name WallPiece
 extends RoomProp
-## Visual multi-sprite wall prop scene (`res://scenes/combat/walls/*.tscn`).
+## One wall shape as an editable scene (`res://scenes/combat/walls/*.tscn`).
 ##
 ## Each `WallPiece` scene is a `RoomProp` (`tile_type = TileType.WALL`) whose visual parts
 ## are standard child nodes (`ColorRect` for `#000000` roof fills and `Sprite2D` with
-## `region_enabled = true` for `Office_Walls_32x32.png` sub-regions).
+## `region_enabled = true` for `Office_Walls_32x32.png` sub-regions). The game shows these nodes as they are:
+## `RoomView` instantiates the piece `WallAutotile` picks for each wall cell.
 ##
 ## Coordinate Convention (matching `RoomProp`):
 ## - `(0, 0)` to `(32, 32)` is the `1x1` logical anchor cell on the floor (`wy`).
@@ -19,7 +20,7 @@ extends RoomProp
 
 const WALL_TEXTURE: Texture2D = preload("res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Walls_32x32.png")
 
-## Canonical identifier used by `WallRenderer` when matching auto-tiled neighbor configurations.
+## The name `WallAutotile` picks this piece by.
 @export var piece_id: StringName = &""
 
 ## Height in pixels at the bottom of the anchor cell (`y = 32 - baseboard_height_px .. 32`)
@@ -39,59 +40,7 @@ func _init() -> void:
 	tile_type = 1
 
 
-## True when this `WallPiece` contains explicit child `Sprite2D` or `ColorRect` layers.
-func has_composite_children() -> bool:
-	for child in get_children():
-		if child is Sprite2D or child is ColorRect:
-			return true
-	return false
-
-
-## Extracts ordered draw commands from child `ColorRect` and `Sprite2D` nodes in scene tree order.
-func extract_draw_layers() -> Array[Dictionary]:
-	var layers: Array[Dictionary] = []
-	for child in get_children():
-		if child is CanvasItem and not (child as CanvasItem).visible:
-			continue
-		if child is ColorRect:
-			var cr := child as ColorRect
-			layers.append({
-				"type": "rect",
-				"name": String(cr.name),
-				"dst_rect": Rect2(cr.position, cr.size),
-				"color": cr.color * cr.modulate,
-			})
-		elif child is Sprite2D:
-			var sp := child as Sprite2D
-			if sp.texture == null:
-				continue
-			var src_rect: Rect2 = (
-				sp.region_rect
-				if sp.region_enabled
-				else Rect2(Vector2.ZERO, sp.texture.get_size())
-			)
-			var dst_pos: Vector2 = sp.position + sp.offset * sp.scale
-			if sp.centered:
-				dst_pos -= (src_rect.size * sp.scale) * 0.5
-			var dst_size: Vector2 = src_rect.size * sp.scale
-			layers.append({
-				"type": "sprite",
-				"name": String(sp.name),
-				"texture": sp.texture,
-				"src_rect": src_rect,
-				"dst_rect": Rect2(dst_pos, dst_size),
-				"modulate": sp.modulate,
-			})
-	return layers
-
-
-func _draw_editor_preview() -> void:
-	if not has_composite_children() and texture != null:
-		var size_cells: Vector2i = get_size_cells()
-		var px_region: Rect2 = get_pixel_region()
-		var dst := Rect2(0.0, float(Grid.TILE_PX - size_cells.y * Grid.TILE_PX), px_region.size.x, px_region.size.y)
-		draw_texture_rect_region(texture, dst, px_region)
-
+func _draw_editor_guides() -> void:
 	# Draw the 1x1 logical collision footprint on the floor cell `(0, 0, 32, 32)`
 	var footprint_tint := Color(0.95, 0.35, 0.25, 0.28)
 	for offset in get_footprint_offsets():

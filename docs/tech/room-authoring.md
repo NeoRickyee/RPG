@@ -1,8 +1,9 @@
 # Room Authoring
 
-Rooms are painted in the Godot editor, not coded. The painted data lives in
-[`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn) and is read by
-`TacticalGrid.load_from_tile_map_layers()` at startup.
+Rooms are painted in the Godot editor, not coded, and the game shows what is painted. A room is a `Room` node
+(`RoomView`) holding the painted layers and a `Props` node, as in
+[`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn). At startup `RoomLoader` reads it into the map the
+rules use, and `RoomView` puts a wall piece on every wall cell.
 
 ## Painting a room
 
@@ -81,7 +82,7 @@ Behaviour: a *detected* character (vision, camera or ping) in any art cell north
 to 45%. Undetected characters never fade anything. The tile palette (below) only holds 1-cell-wide tiles; it has no multi-tile stamps.
 ## Adding new tiles to the palette
 
-Each palette tile carries custom data: `tile_type` (`TacticalGrid.TileType`), `variant`, `is_decal`, `pass_axis`.
+Each palette tile carries custom data: `tile_type` (`SimGridMap.TileType`), `variant`, `is_decal`, `pass_axis`.
 Add a line to [`tools/build_room_tileset.gd`](../../tools/build_room_tileset.gd) and regenerate:
 
 ```powershell
@@ -90,7 +91,8 @@ Godot_v4.7.2-stable_win64.exe --headless --path . --script res://tools/build_roo
 
 You can also edit the `.tres` in Godot's TileSet editor (set the custom data on the tile), but regenerating keeps the palette reproducible.
 
-## Fallback
+## The room in tests
 
-If neither layer has painted cells, `build_default_sandbox_room()` builds the same room in code (used by unit tests;
-`test_painted_room_layers_load_into_grid_with_tileset_art` asserts the painted room matches it).
+Sim tests use the same layout as text (`tests/SandboxRoomFixture.gd`, built with `SimGridMap.from_rows`).
+`test_painted_sandbox_room_matches_the_test_fixture` checks that the painted room and the text agree, so change both
+together.

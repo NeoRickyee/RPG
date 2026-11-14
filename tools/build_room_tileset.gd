@@ -3,7 +3,7 @@ extends SceneTree
 ## 1. Ground Layer tiles:
 ##    - `(9, 1)` from `Office_Walls_32x32.png` as the `1x1` floor tile (`TileType.FLOOR`)
 ##    - `(6, 7)` from `Office_Walls_32x32.png` as the `1x2` (2-tile-high) wall brush tile (`TileType.WALL`),
-##      auto-tiled at runtime by `WallRenderer` into horizontal walls (`(6,7)` + `(2,0)` top border),
+##      auto-tiled at runtime by `WallAutotile` into horizontal walls (`(6,7)` + `(2,0)` top border),
 ##      1-tile-wide screen-facing walls (`L(12,7)+R(11,7)` + `L(4,2)+R(5,2)` top border), and
 ##      vertical walls (`L(3,1)+R(1,1)` + `#000000` black roof fill).
 ##    - `(6, 5)` from `dirty_publicbathroom_set_withshadow.png` as contaminated water (`TileType.CONTAMINATED_WATER`)
@@ -32,8 +32,8 @@ const WATER: int = SimGridMap.TileType.CONTAMINATED_WATER
 func _init() -> void:
 	var tile_set := TileSet.new()
 	tile_set.tile_size = Vector2i(TILE_PX, TILE_PX)
-	_add_custom_data(tile_set, 0, TacticalGrid.DATA_TILE_TYPE, TYPE_INT)
-	_add_custom_data(tile_set, 1, TacticalGrid.DATA_IS_DECAL, TYPE_BOOL)
+	_add_custom_data(tile_set, 0, RoomLoader.DATA_TILE_TYPE, TYPE_INT)
+	_add_custom_data(tile_set, 1, RoomLoader.DATA_IS_DECAL, TYPE_BOOL)
 
 	var bathroom: TileSetAtlasSource = _add_source(tile_set, SRC_BATHROOM, TEX_BATHROOM)
 	var walls: TileSetAtlasSource = _add_source(tile_set, SRC_WALLS, TEX_WALLS)
@@ -44,7 +44,7 @@ func _init() -> void:
 	# ==========================================================================
 	_tile(walls, Vector2i(9, 1), 1, FLOOR) # Clean grey office floor tile
 	_tile(bathroom, Vector2i(6, 5), 1, WATER) # Contaminated puddle
-	_tile(walls, Vector2i(6, 7), 2, WALL) # 2-tile-high wall brush (auto-tiled by WallRenderer)
+	_tile(walls, Vector2i(6, 7), 2, WALL) # 2-tile-high wall brush (auto-tiled by WallAutotile)
 
 	# ==========================================================================
 	# 2. Walkable `1x1` Floor Litter / Clutter Decals (`is_decal = true`)
@@ -90,6 +90,6 @@ func _tile(
 ) -> void:
 	source.create_tile(coords, Vector2i(1, rows))
 	var data: TileData = source.get_tile_data(coords, 0)
-	data.set_custom_data(TacticalGrid.DATA_TILE_TYPE, tile_type)
-	data.set_custom_data(TacticalGrid.DATA_IS_DECAL, is_decal)
+	data.set_custom_data(RoomLoader.DATA_TILE_TYPE, tile_type)
+	data.set_custom_data(RoomLoader.DATA_IS_DECAL, is_decal)
 	data.texture_origin = Vector2i(0, int((rows - 1) * TILE_PX * 0.5))

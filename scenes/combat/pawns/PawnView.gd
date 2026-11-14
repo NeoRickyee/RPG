@@ -1,0 +1,94 @@
+class_name PawnView
+extends Node2D
+## One unit on the room floor. It follows its `Unit`: a step is a short slide (`show_move`), anything else snaps
+## (`sync`). The graybox figures are drawn in code by the subclasses; final art replaces `_draw_figure` with
+## sprites inside this node and nothing else changes.
+##
+## The node's origin is its sort line, `SORT_BIAS_PX` south of the feet, so a pawn standing just north of a wall
+## or a cabinet is drawn behind it.
+
+const SORT_BIAS_PX: float = 7.0
+const STEP_SEC: float = 0.12
+## The figures are drawn in screen pixels at the room's 2x zoom.
+const DRAW_SCALE: float = 0.5
+
+var unit: Unit
+var sim: CombatSim
+
+var _shown_cell: Vector2i = Grid.NO_CELL
+var _shown_offset := Vector2.ZERO
+var _tween: Tween = null
+
+
+func _init(p_unit: Unit, p_sim: CombatSim) -> void:
+	unit = p_unit
+	sim = p_sim
+	set_notify_local_transform(true)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+		RoomView.light_upright(self, position.y - SORT_BIAS_PX, 0.0)
+
+
+## Brings the pawn up to date with its unit: where it stands (snapping if it is somewhere else), how it leans,
+## whether the player sees it, and what it looks like.
+func sync() -> void:
+	visible = _is_shown()
+	var offset: Vector2 = _pose_offset()
+	if unit.cell != _shown_cell:
+		_place(unit.cell, offset, false)
+	elif offset != _shown_offset:
+		_place(unit.cell, offset, true)
+	queue_redraw()
+
+
+## The unit moved: slide there for a step, jump for anything else (a dash, a shove).
+func show_move(to_cell: Vector2i, is_step: bool) -> void:
+	_place(to_cell, _pose_offset(), is_step)
+
+
+## Whether the player sees this pawn (fog of war).
+func _is_shown() -> bool:
+	return true
+
+
+## Room px this pawn leans away from the centre of its cell (a grab, an embrace).
+func _pose_offset() -> Vector2:
+	return Vector2.ZERO
+
+
+## Draws the figure with its feet at the origin, in screen pixels.
+func _draw_figure(_font: Font) -> void:
+	pass
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2(0.0, -SORT_BIAS_PX), 0.0, Vector2(DRAW_SCALE, DRAW_SCALE))
+	_draw_figure(ThemeDB.fallback_font)
+
+
+func _place(cell: Vector2i, offset: Vector2, animated: bool) -> void:
+	_shown_cell = cell
+	_shown_offset = offset
+	var target: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * float(Grid.TILE_PX) + offset + Vector2(0.0, SORT_BIAS_PX)
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	if animated and is_inside_tree() and visible:
+		_tween = create_tween()
+		_tween.tween_property(self, "position", target, STEP_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		position = target
+
+
+func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in range(20):
+		var angle: float = TAU * float(i) / 20.0
+		points.append(center + Vector2(cos(angle) * radii.x, sin(angle) * radii.y))
+	draw_colored_polygon(points, color)
+
+
+func _draw_tag(text: String, at: Vector2, size: Vector2, font: Font, font_size: int, background: Color, color: Color) -> void:
+	draw_rect(Rect2(at + Vector2(-4, -size.y + 4), size), background, true)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

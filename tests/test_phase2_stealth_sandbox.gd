@@ -1,16 +1,14 @@
 extends GutTest
-## Automated Test Suite for Phase 2 ("The Graybox Stealth Sandbox"):
-## Verifies `SimGridMap` (`AStarGrid2D` 4-direction cardinal pathfinding, 145° sight cones,
-## Low_Cover standing vs. crouching line-of-sight), `CombatSim` + `CompanionController` (doorway cell-swapping,
-## leash, `[Hold Close]` 0 scent, `[F]` Dash-Strike, pins and the Hard Fight), `PatrolEnemy` (`~` scent drift,
-## `?` 1-tick grace, `!` alert chase, Zero-Knockback Peak chain), and the `TacticalGrid` view (fades, overlays).
-## The sim is built directly on the code-built room; `TacticalGrid` is bound to it only for view assertions.
+## The combat sim on the sandbox room: `SimGridMap` (paths, sight cones, cover), `CombatSim` and
+## `CompanionController` (leash, swaps, `[Hold Close]`, Dash-Strike, pins, fights), `PatrolEnemy` (scent, the
+## `?` grace tick, alert chase), items and fire, and what the overlay shows of it (`RoomOverlay`).
+## The room is `SandboxRoomFixture`; the painted room and its view are tested in `test_room_view.gd`.
 
 var gs: GameStateBus
 var body: HeroineBody
 var tm: TickManagerBus
 var sim: CombatSim
-var grid: TacticalGrid
+var overlay: RoomOverlay
 var map: SimGridMap
 var inventory: Inventory
 
@@ -21,11 +19,10 @@ func before_each() -> void:
 	gs.reset_to_new_game()
 	body = gs.heroine
 
-	grid = autofree(TacticalGrid.new()) as TacticalGrid
-	grid.build_default_sandbox_room(gs.balance.wall_camera_radius_tiles)
-	map = grid.map
+	map = SandboxRoomFixture.build_map(gs.balance.wall_camera_radius_tiles)
 	sim = CombatSim.new(map, body, gs.balance)
-	grid.bind_sim(sim)
+	overlay = autofree(RoomOverlay.new()) as RoomOverlay
+	overlay.bind(map, sim)
 	sim.place_units(Vector2i(3, 7), Vector2.RIGHT, Vector2i(2, 7), Vector2.RIGHT)
 	inventory = sim.protagonist.inventory
 	inventory.add(Items.RESONANCE_CRYSTAL)
@@ -114,9 +111,9 @@ func test_vision_counts_a_tile_once_a_quarter_of_it_is_covered() -> void:
 	assert_true(m.is_cell_in_vision_cone(Vector2i(2, 3), Vector2.RIGHT, edge_cell, 6.0, 90.0, false, false), "Edge tile counts as seen")
 
 
-func test_grid_astar_cardinal_pathfinding_and_pillar_fade() -> void:
-	assert_eq(grid.grid_width, 21, "Default sandbox room width is 21 tiles")
-	assert_eq(grid.grid_height, 15, "Default sandbox room height is 15 tiles")
+func test_grid_astar_cardinal_pathfinding() -> void:
+	assert_eq(map.width, 21, "Default sandbox room width is 21 tiles")
+	assert_eq(map.height, 15, "Default sandbox room height is 15 tiles")
 	assert_eq(map.astar.diagonal_mode, AStarGrid2D.DIAGONAL_MODE_NEVER, "AStarGrid2D must lock diagonal movement")
 
 	var path: Array[Vector2i] = map.get_grid_path(Vector2i(2, 4), Vector2i(7, 4), false)
@@ -127,19 +124,6 @@ func test_grid_astar_cardinal_pathfinding_and_pillar_fade() -> void:
 			1,
 			"Every AStarGrid2D step must be strictly 1 cardinal tile"
 		)
-
-	# Place protagonist directly North ("behind" in 3/4 view) of pillar at (5, 4) -> (5, 3)
-	sim.protagonist.cell = Vector2i(5, 3)
-	grid.refresh_overlays()
-	assert_true(
-		grid.faded_pillar_cells.has(Vector2i(5, 4)),
-		"Pillar at (5,4) must fade to 45% opacity when protagonist is behind it at (5,3)"
-	)
-	assert_gt(
-		grid.player_vision_poly.size(),
-		10,
-		"Layer 1 smooth 145-degree vision fan polygon must be generated for player sight"
-	)
 
 
 func test_vision_cone_145_deg_and_low_cover_crouch_occlusion() -> void:
@@ -286,9 +270,9 @@ func test_enemy_scent_drift_hold_close_and_1_tick_suspicious_grace() -> void:
 	assert_true(hold_ok, "Couple adjacent to pillar can engage [Hold Close]")
 	_assert_approx(body.aura_scent_radius, 0.0, "[Hold Close] immediately drops aura_scent_radius to 0.0")
 	_assert_approx(
-		StealthSandboxController.hold_close_offset(sim.protagonist.cell, sim.heroine.cell, hold_ok).length(),
-		12.0,
-		"[Hold Close] shifts sprite by 12px embrace offset"
+		ProtagonistPawn.hold_close_offset(sim.protagonist.cell, sim.heroine.cell, hold_ok).length(),
+		ProtagonistPawn.HOLD_CLOSE_LEAN_PX,
+		"[Hold Close] leans his sprite toward her"
 	)
 
 	# Enemy takes a tick action while aura is suppressed -> returns to PATROL!
@@ -325,10 +309,10 @@ func test_illuminated_dash_assassination_and_zero_knockback_double_enemy_chain()
 
 	sim.protagonist.cell = Vector2i(9, 5)
 	sim.heroine.cell = Vector2i(10, 5) # 4 tiles away from (14, 5) <= 6-tile Dash range
-	grid.refresh_overlays()
+	overlay.refresh()
 
 	assert_true(map.is_cell_camera_lit(cam_enemy.cell), "Enemy at (14,5) is illuminated by Wall Camera")
-	assert_gt(grid.intent_arrows.size(), 0, "Camera-lit enemy must reveal 3-tick floor patrol intention arrows")
+	assert_gt(overlay.intent_arrows.size(), 0, "Camera-lit enemy must reveal 3-tick floor patrol intention arrows")
 
 	var dash_ok: bool = sim.command_dash()
 	assert_true(dash_ok, "Heroine executes [F] 6-tile Dash-Assassination on camera-lit unalerted enemy")
@@ -435,7 +419,6 @@ func test_post_recovery_regroup_strictly_turn_based_and_never_kos_enemies() -> v
 	var tick_after_recovery: int = sim.tick_count
 	for _frame in range(40):
 		tm._process(0.25)
-		grid._process(0.25)
 	assert_eq(sim.tick_count, tick_after_recovery, "No ticks may advance in _process() without player input")
 	assert_eq(sim.heroine.cell, cell_after_recovery, "Heroine must NOT travel in real-time disregarding game ticks")
 
@@ -488,60 +471,60 @@ func test_fog_of_war_enemy_visibility_heroine_intent_preview_and_2nd_step_cone_b
 	var fog_enemy := PatrolEnemy.new(&"fog_guard", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
 	var cam_enemy := PatrolEnemy.new(&"cam_guard", Vector2i(14, 3), Vector2.DOWN, [Vector2i(14, 3)])
 	_set_enemies([fog_enemy, cam_enemy])
-	grid.refresh_overlays()
+	overlay.refresh()
 
 	assert_false(
-		grid.is_enemy_visible_to_player(fog_enemy),
+		sim.is_enemy_visible_to_player(fog_enemy),
 		"Enemy in unlit Fog of War (outside player sight and camera light) must NOT be displayed"
 	)
 	assert_true(
-		grid.is_enemy_visible_to_player(cam_enemy),
+		sim.is_enemy_visible_to_player(cam_enemy),
 		"Enemy inside Wall Camera light IS displayed"
 	)
 
 	# She hides in the fog by the enemy rule: shown inside his cone or his sense halo, hidden further behind him,
 	# shown in debug mode. Her scent ring hides with her.
-	assert_true(grid.is_heroine_visible_to_player(), "Heroine in front of him (inside his cone) is shown")
+	assert_true(overlay.is_heroine_shown(), "Heroine in front of him (inside his cone) is shown")
 	sim.heroine.cell = Vector2i(3, 7)
-	grid.refresh_overlays()
-	assert_true(grid.is_heroine_visible_to_player(), "Heroine right behind him is inside his sense halo")
-	assert_true(grid.is_scent_ring_shown(), "Her scent ring shows while she is visible")
+	overlay.refresh()
+	assert_true(overlay.is_heroine_shown(), "Heroine right behind him is inside his sense halo")
+	assert_true(overlay.is_scent_ring_shown(), "Her scent ring shows while she is visible")
 	sim.heroine.cell = Vector2i(4, 7)
-	grid.refresh_overlays()
-	assert_false(grid.is_heroine_visible_to_player(), "Heroine two tiles behind him in unlit fog is hidden")
-	assert_false(grid.is_scent_ring_shown(), "Her scent ring hides with her")
-	assert_false(grid.is_enemy_visible_to_player(fog_enemy), "Her cone never reveals enemies to the player")
-	grid.show_heroine_debug = true
-	assert_true(grid.is_heroine_visible_to_player(), "Debug mode shows her through the fog")
-	grid.show_heroine_debug = false
+	overlay.refresh()
+	assert_false(overlay.is_heroine_shown(), "Heroine two tiles behind him in unlit fog is hidden")
+	assert_false(overlay.is_scent_ring_shown(), "Her scent ring hides with her")
+	assert_false(sim.is_enemy_visible_to_player(fog_enemy), "Her cone never reveals enemies to the player")
+	overlay.show_heroine_debug = true
+	assert_true(overlay.is_heroine_shown(), "Debug mode shows her through the fog")
+	overlay.show_heroine_debug = false
 
 	# His sense halo: an enemy right behind him is shown, even diagonally; one two tiles behind is not.
 	var behind := PatrolEnemy.new(&"behind", Vector2i(3, 6), Vector2.UP, [Vector2i(3, 6)])
 	var far_behind := PatrolEnemy.new(&"far_behind", Vector2i(5, 7), Vector2.UP, [Vector2i(5, 7)])
 	_set_enemies([fog_enemy, cam_enemy, behind, far_behind])
 	sim.heroine.cell = Vector2i(1, 7)
-	grid.refresh_overlays()
-	assert_true(grid.is_enemy_visible_to_player(behind), "Diagonally behind him is inside the halo")
-	assert_false(grid.is_enemy_visible_to_player(far_behind), "Two tiles behind him is outside the halo")
+	overlay.refresh()
+	assert_true(sim.is_enemy_visible_to_player(behind), "Diagonally behind him is inside the halo")
+	assert_false(sim.is_enemy_visible_to_player(far_behind), "Two tiles behind him is outside the halo")
 	_set_enemies([fog_enemy, cam_enemy])
-	grid.refresh_overlays()
+	overlay.refresh()
 
-	# 2. Verify Heroine Next-Turn Step Preview (`grid.heroine_intent_cells`) distinguishes 1-tile vs. 2-tile turns:
+	# 2. Verify Heroine Next-Turn Step Preview (`overlay.heroine_intent_cells`) distinguishes 1-tile vs. 2-tile turns:
 	sim.enemies.clear()
 	sim.heroine.cell = Vector2i(2, 2)
 	sim.protagonist.cell = Vector2i(9, 2)
 	sim.heroine.energy.value = 0 # 0 + 100 = 100 -> 1 step (80 cost, 20 leftover)
-	grid.refresh_overlays()
+	overlay.refresh()
 	assert_eq(
-		grid.heroine_intent_cells.size() - 1,
+		overlay.heroine_intent_cells.size() - 1,
 		1,
 		"At 0/80 energy, heroine floor intent preview shows a 1-tile move"
 	)
 
 	sim.heroine.energy.value = 60 # 60 + 100 = 160 -> 2 steps (2 * 80 cost, 0 leftover)
-	grid.refresh_overlays()
+	overlay.refresh()
 	assert_eq(
-		grid.heroine_intent_cells.size() - 1,
+		overlay.heroine_intent_cells.size() - 1,
 		2,
 		"At 60/80 energy (every 4th regroup tick), heroine floor intent preview shows a 2-tile move"
 	)
@@ -564,11 +547,11 @@ func test_fog_of_war_enemy_visibility_heroine_intent_preview_and_2nd_step_cone_b
 	var cone_guard := PatrolEnemy.new(&"cone_guard", Vector2i(10, 2), Vector2.LEFT, [Vector2i(10, 2)])
 	_set_enemies([cone_guard])
 	sim.heroine.energy.value = 60 # 2-step turn queued!
-	grid.refresh_overlays()
+	overlay.refresh()
 
 	# Even though 2 actions are available, the preview and actual execution must brake at (4, 2) (1 tile)!
 	assert_eq(
-		grid.heroine_intent_cells,
+		overlay.heroine_intent_cells,
 		[Vector2i(3, 2), Vector2i(4, 2)],
 		"Preview brakes after 1 tile at the vision cone boundary instead of showing a 2-tile stumble into the cone"
 	)
@@ -586,156 +569,6 @@ func test_fog_of_war_enemy_visibility_heroine_intent_preview_and_2nd_step_cone_b
 	)
 
 
-func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
-	# The room painted in StealthSandbox.tscn (GroundLayer + PropsLayer + Props) must reproduce the reference
-	# code-built room: same tile types, same scene props, same decals.
-	var fresh_tileset: TileSet = ResourceLoader.load(
-		"res://assets/tilesets/stealth_room_tileset.tres",
-		"TileSet",
-		ResourceLoader.CACHE_MODE_REPLACE
-	) as TileSet
-	var walls_src := fresh_tileset.get_source(2) as TileSetAtlasSource
-	if walls_src != null and walls_src.has_tile(Vector2i(6, 7)):
-		var wall_td: TileData = walls_src.get_tile_data(Vector2i(6, 7), 0)
-		if wall_td != null:
-			wall_td.set_custom_data(TacticalGrid.DATA_TILE_TYPE, SimGridMap.TileType.WALL)
-			wall_td.texture_origin = Vector2i(0, 16)
-	var packed: PackedScene = ResourceLoader.load(
-		"res://scenes/combat/StealthSandbox.tscn",
-		"PackedScene",
-		ResourceLoader.CACHE_MODE_REPLACE
-	) as PackedScene
-	var scene_root: Node = autofree(packed.instantiate())
-	var layers: Array[TileMapLayer] = []
-	for layer_name in StealthSandboxController.ROOM_LAYER_NAMES:
-		var l := scene_root.get_node(NodePath(layer_name)) as TileMapLayer
-		l.tile_set = fresh_tileset
-		layers.append(l)
-	var props: Array[RoomProp] = []
-	var prop_container := scene_root.get_node_or_null(NodePath(StealthSandboxController.PROP_CONTAINER_NAME)) as Node2D
-	if prop_container != null:
-		for child in prop_container.get_children():
-			if child is RoomProp:
-				props.append(child as RoomProp)
-	var painted_grid := autofree(TacticalGrid.new()) as TacticalGrid
-	assert_true(painted_grid.load_from_tile_map_layers(layers, props), "Painted layers and RoomProp nodes load successfully")
-
-	var reference := autofree(TacticalGrid.new()) as TacticalGrid
-	reference.build_default_sandbox_room(gs.balance.wall_camera_radius_tiles)
-
-	assert_eq(painted_grid.grid_width, reference.grid_width, "Painted room width matches the painted bounding box")
-	assert_eq(painted_grid.grid_height, reference.grid_height, "Painted room height matches the painted bounding box")
-	assert_eq(painted_grid.get_props().size(), reference.get_props().size(), "Scene prop count matches the reference room")
-
-	var type_mismatches: int = 0
-	var mismatch_sample: String = ""
-	for y in range(reference.grid_height):
-		for x in range(reference.grid_width):
-			var cell := Vector2i(x, y)
-			if painted_grid.get_tile_type(cell) != reference.get_tile_type(cell):
-				type_mismatches += 1
-				if mismatch_sample.is_empty():
-					mismatch_sample = "cell=%s painted=%d ref=%d" % [str(cell), painted_grid.get_tile_type(cell), reference.get_tile_type(cell)]
-	assert_eq(type_mismatches, 0, "Every painted/prop tile type matches the reference room (%s)" % mismatch_sample)
-	assert_true(painted_grid._floor_decals.has(Vector2i(4, 8)), "Painted floor clutter decal is loaded")
-
-	var no_layers: Array[TileMapLayer] = []
-	assert_false(reference.load_from_tile_map_layers(no_layers), "Nothing painted -> loader reports false (fallback to default room)")
-
-
-func _make_prop_grid() -> TacticalGrid:
-	var g := autofree(TacticalGrid.new()) as TacticalGrid
-	g.initialize_grid(16, 14)
-	return g
-
-
-func test_scene_prop_tall_1x3_fades_from_every_cell_behind_it() -> void:
-	var g: TacticalGrid = _make_prop_grid()
-	# 1x3 cabinet, 1x1 base at (3, 8); sprite covers (3, 6..8)
-	g.register_prop(Vector2i(3, 8), RoomProp.DEFAULT_TEXTURE, Rect2(9, 0, 1, 3), SimGridMap.TileType.PILLAR, 0, [Vector2i(0, 0)] as Array[Vector2i])
-	assert_false(g.is_walkable(Vector2i(3, 8)), "1x3 cabinet base blocks movement")
-	assert_true(g.is_walkable(Vector2i(3, 7)), "Cells covered only by the art stay walkable")
-	assert_true(g.is_walkable(Vector2i(3, 6)), "Top art cell stays walkable")
-
-	for behind_y in [7, 6]:
-		g.update_pillar_occlusion([Vector2i(3, behind_y)] as Array[Vector2i])
-		assert_true(g.faded_props.has(0), "Character at (3,%d) behind the 1x3 cabinet fades it" % behind_y)
-	g.update_pillar_occlusion([Vector2i(3, 5)] as Array[Vector2i])
-	assert_false(g.faded_props.has(0), "Character above the art does not fade it")
-	g.update_pillar_occlusion([Vector2i(3, 9)] as Array[Vector2i])
-	assert_false(g.faded_props.has(0), "Character in front (south) does not fade it")
-	g.update_pillar_occlusion([] as Array[Vector2i])
-	assert_false(g.faded_props.has(0), "Undetected characters (empty occupied list) never fade props")
-
-
-func test_scene_prop_wide_and_sideways_footprints() -> void:
-	var g: TacticalGrid = _make_prop_grid()
-	# Wide 2x2 cabinet (2x1 base) at anchor (4, 5): art (4..5, 4..5)
-	g.register_prop(Vector2i(4, 5), RoomProp.DEFAULT_TEXTURE, Rect2(0, 1, 2, 2), SimGridMap.TileType.PILLAR, 0, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
-	for behind_x in [4, 5]:
-		g.update_pillar_occlusion([Vector2i(behind_x, 4)] as Array[Vector2i])
-		assert_true(g.faded_props.has(0), "Character behind either half of the wide cabinet fades the whole prop (x=%d)" % behind_x)
-	g.update_pillar_occlusion([Vector2i(6, 4)] as Array[Vector2i])
-	assert_false(g.faded_props.has(0), "Character beside the wide cabinet does not fade it")
-
-	# Sideways 1x3 cabinet, 1x2 base, anchor (9, 9): base (9,9) + (9,8); art (9, 7..9)
-	var side: int = g.register_prop(Vector2i(9, 9), RoomProp.DEFAULT_TEXTURE, Rect2(9, 5, 1, 3), SimGridMap.TileType.PILLAR, 0, [Vector2i(0, 0), Vector2i(0, -1)] as Array[Vector2i])
-	assert_false(g.is_walkable(Vector2i(9, 9)), "Sideways cabinet base cell 1 blocks")
-	assert_false(g.is_walkable(Vector2i(9, 8)), "Sideways cabinet base cell 2 blocks")
-	assert_true(g.is_walkable(Vector2i(9, 7)), "Sideways cabinet top art cell is walkable")
-	g.update_pillar_occlusion([Vector2i(9, 7)] as Array[Vector2i])
-	assert_true(g.faded_props.has(side), "Character behind the sideways cabinet fades it")
-	g.update_pillar_occlusion([Vector2i(10, 8)] as Array[Vector2i])
-	assert_false(g.faded_props.has(side), "Character beside the sideways cabinet does not fade it")
-
-
-func test_scene_prop_low_table_open_corner_and_chair_rows() -> void:
-	var g: TacticalGrid = _make_prop_grid()
-	# Low 2x2 table with the bottom-left cell walkable, anchor (2, 3)
-	g.register_prop(Vector2i(2, 3), RoomProp.DEFAULT_TEXTURE, Rect2(14, 12, 2, 2), SimGridMap.TileType.LOW_COVER, 0, [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0)] as Array[Vector2i])
-	assert_true(g.is_walkable(Vector2i(2, 3)), "Table open corner is walkable")
-	assert_false(g.is_walkable(Vector2i(2, 2)), "Table top-left blocks")
-	assert_false(g.is_walkable(Vector2i(3, 2)), "Table top-right blocks")
-	assert_false(g.is_walkable(Vector2i(3, 3)), "Table bottom-right blocks")
-	g.update_pillar_occlusion([Vector2i(2, 1)] as Array[Vector2i])
-	assert_true(g.faded_props.is_empty(), "Low props never fade")
-
-	# Horizontal chair row (2 cells) and vertical chair row (2 cells)
-	g.register_prop(Vector2i(6, 8), RoomProp.DEFAULT_TEXTURE, Rect2(2, 10, 2, 2), SimGridMap.TileType.LOW_COVER, SimGridMap.PassAxis.HORIZONTAL, [Vector2i(0, 0), Vector2i(1, 0)] as Array[Vector2i])
-	g.register_prop(Vector2i(10, 8), RoomProp.DEFAULT_TEXTURE, Rect2(6, 10, 1, 2), SimGridMap.TileType.LOW_COVER, SimGridMap.PassAxis.VERTICAL, [Vector2i(0, 0), Vector2i(0, -1)] as Array[Vector2i])
-	assert_true(g.map.can_move_between(Vector2i(5, 8), Vector2i(6, 8)), "Horizontal chair row allows left/right entry")
-	assert_false(g.map.can_move_between(Vector2i(6, 7), Vector2i(6, 8)), "Horizontal chair row blocks vertical entry")
-	assert_true(g.map.can_move_between(Vector2i(10, 9), Vector2i(10, 8)), "Vertical chair row allows up/down entry")
-	assert_false(g.map.can_move_between(Vector2i(9, 8), Vector2i(10, 8)), "Vertical chair row blocks sideways entry")
-
-	var path: Array[Vector2i] = g.map.get_grid_path(Vector2i(9, 8), Vector2i(11, 8), false)
-	assert_gt(path.size(), 3, "AStar2D detours around the vertical chair row instead of crossing it sideways")
-	for i in range(path.size() - 1):
-		assert_true(g.map.can_move_between(path[i], path[i + 1]), "Every path step respects directional chair row edges")
-
-
-func test_room_props_load_through_tile_map_loader_and_share_bounds() -> void:
-	var layer := autofree(TileMapLayer.new()) as TileMapLayer
-	var tile_set: TileSet = ResourceLoader.load("res://assets/tilesets/stealth_room_tileset.tres", "TileSet", ResourceLoader.CACHE_MODE_REPLACE) as TileSet
-	layer.tile_set = tile_set
-	for y in range(8):
-		for x in range(10):
-			if x == 0 or y == 0 or x == 9 or y == 7:
-				layer.set_cell(Vector2i(x, y), 2, Vector2i(6, 7))
-	var prop := autofree(RoomProp.new()) as RoomProp
-	prop.region = Rect2(9, 0, 1, 3)
-	var footprint: Array[Vector2i] = [Vector2i(0, 0)]
-	prop.footprint = footprint
-	prop.position = Vector2(4 * 32, 5 * 32)
-	var g := autofree(TacticalGrid.new()) as TacticalGrid
-	var props: Array[RoomProp] = [prop]
-	assert_true(g.load_from_tile_map_layers([layer], props), "Layers + props load")
-	assert_eq(g.grid_width, 10, "Room width from layer bounds")
-	assert_eq(g.get_props().size(), 1, "Prop registered")
-	assert_false(g.is_walkable(Vector2i(4, 5)), "Prop footprint blocks at its authored cell")
-	assert_true(g.is_cell_owned_by_prop(Vector2i(4, 5)), "Footprint cell is owned by the prop renderer")
-
-
 func test_protagonist_step_respects_directional_chair_rows() -> void:
 	var chairs := CombatSim.new(SimGridMap.from_rows([
 		"#######",
@@ -750,177 +583,6 @@ func test_protagonist_step_respects_directional_chair_rows() -> void:
 	chairs.place_units(Vector2i(2, 2), Vector2.RIGHT, Vector2i(1, 1), Vector2.RIGHT)
 	assert_true(chairs.command_move(Vector2i.RIGHT), "Stepping into a horizontal chair row from the side is allowed")
 	assert_eq(chairs.protagonist.cell, Vector2i(3, 2), "He is on the chair row")
-
-
-func test_wall_camera_mount_and_dither_fade_back_side_and_camera_without_front_trigger() -> void:
-	var g: TacticalGrid = _make_prop_grid()
-	# Build a 3-tile interior wall segment at (7, 6), (8, 6), (9, 6)
-	for wx in [7, 8, 9]:
-		g.map.set_tile_type(Vector2i(wx, 6), SimGridMap.TileType.WALL)
-
-	# 1. Mounting a camera directly on North wall cell (10, 0) places light origin 6px outside the wall inside (10, 1)
-	var mount: SimGridMap.WallCamera = g.map.add_wall_camera(Vector2i(10, 0), 6.0)
-	assert_eq(mount.wall_cell, Vector2i(10, 0), "Camera mounts onto the wall cell (10,0)")
-	assert_eq(mount.playable_cell, Vector2i(10, 1), "Camera projects into playable cell (10,1)")
-	assert_eq(mount.facing, Vector2i.DOWN, "Camera on North wall faces DOWN into room")
-	var edge_px: Vector2 = g.to_px(mount.mount_edge)
-	var light_px: Vector2 = g.to_px(mount.light_origin)
-	_assert_approx(edge_px.y, 32.0, "Wall border edge is at y=32px")
-	_assert_approx(light_px.y, 38.0, "Camera light origin sits 6px outside the wall inside playable cell (10,1)")
-	assert_true(g.map.is_cell_camera_lit(Vector2i(10, 1)), "Playable cell in front of camera is illuminated")
-
-	g.map.clear_cameras()
-
-	# 2. Character directly behind wall (8, 5) fades (7, 6), (8, 6), and (9, 6)
-	g.update_pillar_occlusion([Vector2i(8, 5)] as Array[Vector2i])
-	assert_true(g.faded_pillar_cells.has(Vector2i(8, 6)), "Character directly behind wall (8,5) fades wall (8,6)")
-	assert_true(g.faded_pillar_cells.has(Vector2i(7, 6)), "Smooth cutaway radius also fades adjacent wall (7,6)")
-	assert_true(g.faded_pillar_cells.has(Vector2i(9, 6)), "Smooth cutaway radius also fades adjacent wall (9,6)")
-
-	# 3. Character standing right next to the back/side of the wall ((6, 6) to the left of (7, 6) or (10, 6) to the right of (9, 6))
-	g.update_pillar_occlusion([Vector2i(6, 6)] as Array[Vector2i])
-	assert_true(g.faded_pillar_cells.has(Vector2i(7, 6)), "Character standing to the left of wall (6,6) fades adjacent wall (7,6)")
-	g.update_pillar_occlusion([Vector2i(10, 6)] as Array[Vector2i])
-	assert_true(g.faded_pillar_cells.has(Vector2i(9, 6)), "Character standing to the right of wall (10,6) fades adjacent wall (9,6)")
-
-	# 4. Character standing IN FRONT (South) of the wall ((7, 7), (8, 7), (9, 7)) NEVER triggers fade
-	for front_x in [7, 8, 9]:
-		g.update_pillar_occlusion([Vector2i(front_x, 7)] as Array[Vector2i])
-		assert_false(g.faded_pillar_cells.has(Vector2i(7, 6)), "Character in front at (%d,7) never fades wall (7,6)" % front_x)
-		assert_false(g.faded_pillar_cells.has(Vector2i(8, 6)), "Character in front at (%d,7) never fades wall (8,6)" % front_x)
-		assert_false(g.faded_pillar_cells.has(Vector2i(9, 6)), "Character in front at (%d,7) never fades wall (9,6)" % front_x)
-
-	# 5. Camera placed behind the interior wall (mounted on back face of (8, 6) facing UP into (8, 5)) triggers wall fade
-	var back_cam: SimGridMap.WallCamera = g.map.add_wall_camera(Vector2i(8, 6), 6.0, Vector2i.UP)
-	assert_eq(back_cam.playable_cell, Vector2i(8, 5), "Back-mounted camera projects into (8,5) behind the wall")
-	g.update_pillar_occlusion([] as Array[Vector2i])
-	assert_true(g.faded_pillar_cells.has(Vector2i(8, 6)), "Camera behind wall at (8,5) fades wall (8,6)")
-
-
-func test_wall_renderer_autotiles_horizontal_single_wide_and_vertical_walls() -> void:
-	var g: TacticalGrid = _make_prop_grid()
-
-	# 1. Horizontal wall facing the screen (`(5, 4), (6, 4), (7, 4)`):
-	for wx in [5, 6, 7]:
-		g.map.set_tile_type(Vector2i(wx, 4), SimGridMap.TileType.WALL)
-
-	var left_end: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(5, 4))
-	var mid_seg: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(6, 4))
-	var right_end: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(7, 4))
-	assert_eq(
-		int(left_end["kind"]),
-		int(WallRenderer.WallSegmentKind.HORIZONTAL_LEFT_END),
-		"Left end of horizontal wall uses HORIZONTAL_LEFT_END (L(12,7)+R(6,7) + (2,0) top border)"
-	)
-	assert_eq(
-		int(mid_seg["kind"]),
-		int(WallRenderer.WallSegmentKind.HORIZONTAL_MIDDLE),
-		"Middle of horizontal wall uses HORIZONTAL_MIDDLE ((6,7) + (2,0) top border)"
-	)
-	assert_eq(
-		int(right_end["kind"]),
-		int(WallRenderer.WallSegmentKind.HORIZONTAL_RIGHT_END),
-		"Right end of horizontal wall uses HORIZONTAL_RIGHT_END (L(6,7)+R(11,7) + (2,0) top border)"
-	)
-
-	# 2. 1-tile-wide vertical wall in the middle of the map (`(12, 5), (12, 6), (12, 7)`):
-	for wy in [5, 6, 7]:
-		g.map.set_tile_type(Vector2i(12, wy), SimGridMap.TileType.WALL)
-
-	var vert_top_5: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(12, 5))
-	var vert_top_6: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(12, 6))
-	var vert_south_face: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(12, 7))
-	assert_eq(
-		int(vert_top_5["kind"]),
-		int(WallRenderer.WallSegmentKind.VERTICAL_TOP),
-		"Upper vertical wall cell (12,5) uses VERTICAL_TOP (L(3,1)+R(1,1) + black roof)"
-	)
-	assert_eq(
-		int(vert_top_6["kind"]),
-		int(WallRenderer.WallSegmentKind.VERTICAL_TOP),
-		"Middle vertical wall cell (12,6) uses VERTICAL_TOP (L(3,1)+R(1,1) + black roof)"
-	)
-	assert_eq(
-		int(vert_south_face["kind"]),
-		int(WallRenderer.WallSegmentKind.SINGLE_WIDE_FACING_SCREEN),
-		"Southmost 1-tile-wide wall cell (12,7) uses SINGLE_WIDE_FACING_SCREEN (L(12,7)+R(11,7) + L(4,2)+R(5,2) top border)"
-	)
-	assert_eq(int(vert_top_5["anchor_row"]), 7, "Vertical wall (12,5) anchors cutaway row to South face (row 7) for seamless side fade")
-	assert_eq(int(vert_top_6["anchor_row"]), 7, "Vertical wall (12,6) anchors cutaway row to South face (row 7) for seamless side fade")
-	assert_eq(int(vert_south_face["anchor_row"]), 7, "South face (12,7) anchors cutaway row to row 7")
-	assert_eq(vert_top_5["piece_id"] as StringName, &"north_end_1x1", "Northmost 1-thick vertical wall cell selects WallNorthEnd1x1.tscn")
-	assert_eq(vert_top_6["piece_id"] as StringName, &"vert_middle", "Middle 1-thick vertical wall cell selects WallVertMiddle.tscn")
-	assert_eq(vert_south_face["piece_id"] as StringName, &"south_end_1x1", "Southmost 1-thick vertical wall cell selects WallSouthEnd1x1.tscn")
-	_assert_approx(
-		WallRenderer.encode_wall_row_alpha(7) * 255.0,
-		197.0,
-		"Cutaway alpha tag encodes logical row (190 + 7 = 197)"
-	)
-
-
-func test_wall_piece_scenes_load_and_neighbor_selector_distinguishes_pillar_corners_and_junctions() -> void:
-	for piece_id: StringName in WallRenderer.WALL_PIECE_SCENES.keys():
-		var path: String = String(WallRenderer.WALL_PIECE_SCENES[piece_id])
-		var def: Dictionary = WallRenderer.get_wall_piece_definition(path)
-		assert_false(def.is_empty(), "WallPiece scene loads cleanly: %s" % path)
-		assert_eq(def["piece_id"] as StringName, piece_id, "WallPiece scene piece_id matches catalog for %s" % path)
-		var layers: Array = def["layers"] as Array
-		assert_gt(layers.size(), 0, "WallPiece scene %s extracts child Sprite2D/ColorRect draw layers" % path)
-
-	var g: TacticalGrid = _make_prop_grid()
-
-	# 1. Standalone 1x1 Pillar at (3, 5) vs. 1-thick Vertical South End at (12, 7)
-	g.map.set_tile_type(Vector2i(3, 5), SimGridMap.TileType.WALL)
-	var pillar_info: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(3, 5))
-	assert_eq(pillar_info["piece_id"] as StringName, &"pillar_1x1", "Standalone 1x1 wall cell selects WallPillar1x1.tscn")
-	assert_eq(String(pillar_info["scene_path"]), "res://scenes/combat/walls/WallPillar1x1.tscn", "Standalone 1x1 pillar resolves to WallPillar1x1.tscn")
-
-	# 2. L-Corners & T-Junctions:
-	# Build a U/T shape: vertical left arm (6,3..5), horizontal bar (6..10, 5), vertical middle arm (8, 4..5), vertical right arm (10, 5..7)
-	for y in [3, 4, 5]:
-		g.map.set_tile_type(Vector2i(6, y), SimGridMap.TileType.WALL)
-	for x in [6, 7, 8, 9, 10]:
-		g.map.set_tile_type(Vector2i(x, 5), SimGridMap.TileType.WALL)
-	g.map.set_tile_type(Vector2i(8, 4), SimGridMap.TileType.WALL)
-	for y in [5, 6, 7]:
-		g.map.set_tile_type(Vector2i(10, y), SimGridMap.TileType.WALL)
-
-	var bl_corner: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(6, 5))
-	var t_south: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(8, 5))
-	var tr_corner: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(10, 5))
-	var south_end: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(10, 7))
-
-	assert_eq(bl_corner["piece_id"] as StringName, &"corner_bl", "Bottom-Left L-corner (6,5) selects WallCornerBL.tscn")
-	assert_eq(t_south["piece_id"] as StringName, &"t_junction_south", "Inverted-T junction (8,5) selects WallTJunctionSouth.tscn")
-	assert_eq(tr_corner["piece_id"] as StringName, &"corner_tr", "Top-Right L-corner turning South (10,5) selects WallCornerTR.tscn")
-	assert_eq(south_end["piece_id"] as StringName, &"south_end_1x1", "South face of 1-thick vertical arm (10,7) selects WallSouthEnd1x1.tscn")
-
-	# Verify North, South, West, East flush perimeter walls and 4 perimeter corners:
-	var north_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(4, 0))
-	var south_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(4, g.grid_height - 1))
-	var west_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(0, 4))
-	var east_perim: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(g.grid_width - 1, 4))
-	var perim_tl: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(0, 0))
-	var perim_tr: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(g.grid_width - 1, 0))
-	var perim_bl: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(0, g.grid_height - 1))
-	var perim_br: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(g.grid_width - 1, g.grid_height - 1))
-	assert_eq(north_perim["piece_id"] as StringName, &"perimeter_north", "North perimeter wall (y=0) selects WallPerimeterNorth.tscn")
-	assert_eq(south_perim["piece_id"] as StringName, &"perimeter_south", "South perimeter wall (y=gh-1) selects WallPerimeterSouth.tscn")
-	assert_eq(west_perim["piece_id"] as StringName, &"vert_right_edge", "West perimeter wall (x=0) selects flush WallVertRightEdge.tscn")
-	assert_eq(east_perim["piece_id"] as StringName, &"vert_left_edge", "East perimeter wall (x=gw-1) selects flush WallVertLeftEdge.tscn")
-	assert_eq(perim_tl["piece_id"] as StringName, &"perimeter_corner_tl", "Top-Left perimeter corner (0,0) selects WallPerimeterCornerTL.tscn")
-	assert_eq(perim_tr["piece_id"] as StringName, &"perimeter_corner_tr", "Top-Right perimeter corner (gw-1,0) selects WallPerimeterCornerTR.tscn")
-	assert_eq(perim_bl["piece_id"] as StringName, &"perimeter_corner_bl", "Bottom-Left perimeter corner (0,gh-1) selects WallPerimeterCornerBL.tscn")
-	assert_eq(perim_br["piece_id"] as StringName, &"perimeter_corner_br", "Bottom-Right perimeter corner (gw-1,gh-1) selects WallPerimeterCornerBR.tscn")
-	assert_true(g.is_2tile_wall_cell(Vector2i(4, g.grid_height - 1)), "South perimeter wall is a 2-tile-high wall cell that participates in cutaway fade")
-
-	# 3. Placing a WallPiece prop override pins that specific `.tscn` scene to the cell while keeping TileType.WALL
-	var custom_scene := load("res://scenes/combat/walls/WallPillar1x1.tscn") as PackedScene
-	var custom_piece := autofree(custom_scene.instantiate()) as RoomProp
-	assert_true(g.register_wall_piece_prop(Vector2i(7, 5), custom_piece), "WallPiece prop registers at (7,5)")
-	assert_eq(g.get_tile_type(Vector2i(7, 5)), SimGridMap.TileType.WALL, "WallPiece prop sets TileType.WALL on its footprint")
-	var overridden_info: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(7, 5))
-	assert_eq(overridden_info["piece_id"] as StringName, &"pillar_1x1", "Explicit WallPiece prop override takes precedence at (7,5)")
 
 
 func test_self_unpin_becomes_an_hp_fight_she_wins_or_another_pin_interrupts() -> void:

@@ -52,7 +52,7 @@ Every wall piece configuration—including **standalone `1×1` pillars**, **1-th
 3. Click any child **`Sprite2D`** or **`ColorRect`** in the **Scene** dock:
    - Open the **Region** bottom panel (with a `Sprite2D` selected) to visually adjust its `region_rect` on `Office_Walls_32x32.png`.
    - Move, resize, reorder, or duplicate child `Sprite2D` nodes to add extra corner trim, wall cracks, windows, or decals.
-4. Press **`Ctrl+S`** to save. At runtime, [`WallRenderer`](../../scenes/combat/WallRenderer.gd) automatically reads all child `ColorRect` and `Sprite2D` layers from your saved `.tscn` scene.
+4. Press **`Ctrl+S`** to save. The game shows the scene as you saved it: `RoomView` places an instance of it on every wall cell `WallAutotile` picks it for.
 
 ---
 
@@ -71,18 +71,18 @@ Every wall piece configuration—including **standalone `1×1` pillars**, **1-th
 If you want a specific cell to use a custom `WallPiece` `.tscn` scene (ignoring neighbor auto-selection for its art while still connecting to adjacent walls):
 1. Drag the `.tscn` file from `res://scenes/combat/walls/` onto the **`Props`** node in [`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn).
 2. Snap its `position` to `(cell_x * 32, cell_y * 32)`.
-3. At startup, [`TacticalGrid.load_from_tile_map_layers()`](../../scenes/combat/TacticalGrid.gd#L209-L246) marks that cell as `TileType.WALL` and registers your `WallPiece` scene in `_wall_piece_overrides` so `WallRenderer` renders your exact prop scene at that cell.
+3. At startup `RoomLoader` marks that cell as `TileType.WALL`, and `RoomView` shows your piece there instead of picking one.
 
 ---
 
 ## 4. Mounting Wall Cameras onto Walls
 
-Wall cameras can be mounted via the Inspector (`wall_camera_cells` on `StealthSandbox`) or in code via [`TacticalGrid.add_wall_camera()`](../../scenes/combat/TacticalGrid.gd#L733-L746):
+Wall cameras are mounted in the Inspector (`wall_camera_cells` on the `Room` node) or in code on the map:
 ```gdscript
 # Mounts on the South (front) face of wall (8, 6), projecting 6px into playable cell (8, 7):
-grid.add_wall_camera(Vector2i(8, 6), 7.0, Vector2i.DOWN)
+map.add_wall_camera(Vector2i(8, 6), 7.0, Vector2i.DOWN)
 
-# Optional 4th parameter `cone_angle_deg` defaults to 360.0 (current circle) and supports < 360.0 for future vision cones:
-grid.add_wall_camera(Vector2i(8, 6), 7.0, Vector2i.DOWN, 145.0)
+# Optional 4th parameter `cone_angle_deg` defaults to 360.0 (a circle); below 360.0 it is a cone:
+map.add_wall_camera(Vector2i(8, 6), 7.0, Vector2i.DOWN, 145.0)
 ```
 - **Mount Bracket & Light Origin**: `mount_edge` snaps flush to the wall surface, and `light_origin` sits **`0.1875` tiles (`6 px`) outside the wall** inside the playable floor cell.

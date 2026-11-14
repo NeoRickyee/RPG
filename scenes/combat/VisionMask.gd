@@ -1,7 +1,7 @@
 class_name VisionMask
 extends SubViewport
 ## Offscreen light mask for `scene_lit.gdshader`: white wherever the player's light reaches, black elsewhere,
-## one texel per grid pixel. The light is his vision cone and sense halo, every camera's light shape and
+## one texel per room pixel. The light is his vision cone and sense halo, every camera's light shape and
 ## burning tiles, plus his own tile. Shapes come from `SimGridMap.get_vision_polygon(..., into_blockers = true)`, so the near side of
 ## walls and furniture is lit too. Rules never read this; they use the same shapes without `into_blockers`.
 
@@ -30,8 +30,7 @@ func _init() -> void:
 
 
 ## Rebuilds the mask from the sim's current state.
-func update_from(grid: TacticalGrid, sim: CombatSim) -> void:
-	var map: SimGridMap = grid.map
+func update_from(map: SimGridMap, sim: CombatSim) -> void:
 	size = Vector2i(int(map.width * PX_PER_TILE), int(map.height * PX_PER_TILE))
 	_shapes.clear()
 	_squares.clear()

@@ -2,12 +2,11 @@
 
 How the code could be easier to read, split and extend. Written from a full read of `scripts/`, `scenes/`, `autoload/`, `data/` and `tests/`. Nothing here changes a game rule. When an item lands, update [architecture.md](tech/architecture.md) if it moved something, and delete the item.
 
-What already works and should stay: the sim is headless and takes its dependencies through `_init`, views only read it, pin state has one owner, numbers live in `BalanceConfig`, and the small typed classes (`FogPing`, `DrawItem`, `StepResult`) read well.
+What already works and should stay: the sim is headless and takes its dependencies through `_init`, views only read it, pin state has one owner, numbers live in `BalanceConfig`, and the small typed classes (`FogPing`, `VisionResult`) read well.
 
 ## Order of work
 
-1. Rewrite C: the room view, which animates the events the sim now logs. The tests run headless and in CI, which is the safety net.
-2. The remaining items, in any order.
+The three rewrites are in. The remaining items can be done in any order; the tests run headless and in CI, which is the safety net.
 
 Every rewrite deletes the code it replaces in the same change, and ports or deletes that code's tests.
 
@@ -20,7 +19,6 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 **Done.** Every unit decides an `Action` and `CombatSim` applies it (`scripts/sim/actions/`). The protagonist pays energy like everyone else (`CombatSim.perform`). `WorldView.blockers_for` is the one occupancy rule and `CombatSim.move_unit` the one way to walk, so enemies no longer overlap. Her priority ladder and the escape dash are in her brain (`CompanionController`), which is stateless and reads a `WorldView`. `CombatSim` only knows `Enemy`, whose `State` is now only what it knows; who is pinned, who is fighting and what is burning each have one owner (`PinSystem`, `FightSystem`, `FireSystem`). An enemy's numbers are an `EnemyType` file (`data/enemies/`). What he carries is an `Inventory` of `Item` resources, used through one `UseItemAction`.
 
 **Small follow-ups.**
-- [ ] **Rooms name their enemies by type.** Enemies are still built in code (`StealthSandboxController`). When rooms become scenes (Rewrite C), an enemy marker carries its `EnemyType` and patrol route, and the type names the `Enemy` subclass to build.
 - [ ] **Item numbers.** Item tuning (`molotov_*`, `crystal_*`) is still flat in `BalanceConfig`. Move it onto the item files if two items ever need the same field with different values.
 - [ ] **Targeting.** Hotkeys aim an item with `Item.default_target`. A real targeting UI replaces it.
 - [ ] **Playtest bug 2 is now a one-line decision.** `CombatSim.perform` loops ticks until he can act again, so a crouched step still passes two ticks in one key press. Dropping the loop (one tick per key press, the step lands on the second) is the fix proposed in DESIGN_CHECKLIST.md; it needs the view to show a half-finished step.
@@ -37,26 +35,14 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 
 ## Rewrite C: the room is a scene tree
 
-**Today.** The floor is painted on a `TileMapLayer`, walls are authored as 27 `WallPiece` scenes and furniture as `RoomProp` scenes. At runtime all of them are hidden. `TacticalGrid` repaints the floor tile by tile every frame, `WallRenderer` extracts each wall scene's sprites into dictionaries and repaints them, and `SandboxRenderer.build_items` rebuilds and re-sorts the whole draw list every frame, with pawns drawn as rectangles in code. The grid is scaled 2x and moved 84 px in the controller, so every draw function carries `g_pos` and `g_scale`, and the same numbers are defaults in the shader.
+**Done.** The game shows what is painted. `RoomView` keeps the floor `TileMapLayer`s visible under the lit material, shows every `RoomProp` and one `WallPiece` scene per wall cell under a Y-sorted node, and has one `PawnView` per unit that slides on each `UnitMoved` event. The room is in room pixels under a `Camera2D`; the dock is a `CanvasLayer`. `RoomLoader` turns painted nodes into the `SimGridMap`, `WallAutotile` picks wall pieces once with a typed result, `RoomOverlay` draws the floor overlays, and the fog-of-war rules are in `CombatSim`. Per-node light values are instance uniforms on one shared material. `TacticalGrid`, `SandboxRenderer`, `WallRenderer`, `LitSceneLayer` and the code-built copy of the room are deleted; sim tests use `tests/SandboxRoomFixture.gd`.
 
-**Proposed.** Show what was authored. The floor `TileMapLayer` stays visible with the lit material. Wall and prop scenes are instantiated once under a Y-sorted node. Each pawn is a small scene bound to a `Unit` that tweens on `UnitMoved`. The room sits under one world node with a `Camera2D`. Only the overlays (cones, scent ring, intent arrows, pings) stay as custom drawing.
-
-**What it buys.**
-- The editor shows what the game shows.
-- Godot does sorting, culling and batching; nothing is rebuilt per frame.
-- Final art is a sprite swap inside the pawn and prop scenes.
-- Most of `TacticalGrid`'s drawing, `SandboxRenderer`, the `LitSceneLayer` pool and the layer extraction in `WallRenderer` and `WallPiece` are deleted (about 1,200 lines).
-
-**Cost and risks.** The lit shader reads each thing's ground line from a per-node uniform and walls carry their row in `COLOR.a`; both need a per-node value. Check first whether canvas instance uniforms in your Godot version can carry them; otherwise each node keeps its own material as today. View tests about fades and wall pieces are rewritten.
-
-- [ ] Spike: one wall piece, one prop and one pawn as real nodes under the lit shader, with the cutaway fade working.
-- [ ] Split what is left of `TacticalGrid` into a room loader (painted layers and props in, a `SimGridMap` out) and an overlay node.
-- [ ] Classify walls once when the room is built, from the `SimGridMap`, with a typed result. Today `WallRenderer` reaches the grid through `grid.get(...)` and `grid.call(...)`, returns ten-key dictionaries, and classifies every wall cell twice per frame.
-- [ ] Wall type from tile data. The loader turns a floor tile into a wall when `atlas.texture == TEX_WALLS and atlas_coords != Vector2i(9, 1)`; set `tile_type` on the tile in `build_room_tileset.gd`.
-- [ ] Delete `build_default_sandbox_room`, the second copy of the painted sandbox kept for tests. Sim tests can build their room with `SimGridMap.from_rows`; port them while porting for Rewrite A.
-- [ ] Move the fog-of-war rules (`is_cell_visible_to_player`, `is_enemy_visible_to_player`, `is_enemy_detected_by_player`) from `TacticalGrid` into the sim, next to `get_player_seen_cells`. The HUD needs the same answers.
-- [ ] Encounters as data: start cells, enemies, waypoints, traps and items as marker nodes in the room scene or an `EncounterDef` resource, not code in `_setup_sandbox`.
-- [ ] Palette and strings: `#00E5FF`, `#D500F9` and `#FF2A3C` are repeated across four files; `[F] DASH`, `PINNED`, `[HOLD]`, `[HIDDEN]` and `[NEXT: ...]` are player-facing and skip `tr()`.
+**Small follow-ups.**
+- [ ] **Encounters as data.** Start cells, enemies, waypoints, traps and items are still code in `StealthSandboxController._setup_sandbox`. Make them marker nodes in the room scene or an `EncounterDef` resource; an enemy marker carries its `EnemyType`.
+- [ ] **Pawns as scenes.** `EnemyPawn`, `HeroinePawn` and `ProtagonistPawn` draw graybox figures in code. When art arrives each becomes a `.tscn` with sprites and animations; `PawnView` stays.
+- [ ] **Animate more than steps.** A flash per `Hit`, a mark per `AwarenessChanged`, a bloom per `Peak`: the events are logged, nothing plays them yet.
+- [ ] **Follow the player.** The `Camera2D` is fixed on the sandbox room. Rooms larger than the screen need it to follow him (Phantom Camera).
+- [ ] **Palette and strings.** `#00E5FF`, `#D500F9` and `#FF2A3C` are repeated across the overlay and the pawns; `[F] DASH`, `PINNED`, `[HOLD]`, `[HIDDEN]` and `[NEXT: ...]` are player-facing and skip `tr()`.
 
 ## Heroine body
 
