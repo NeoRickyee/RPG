@@ -11,7 +11,7 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 | Vision and fog | Exact visibility shapes from the sim, lit through a mask shader | Same: `SimGridMap.get_vision_polygon`, `VisionMask`, `scene_lit.gdshader` |
 | AI | `LimboAI` behaviour trees and state machines | Hand-written state machines (`PatrolEnemy`, `CompanionController`) |
 | UI | `CanvasLayer` + global `Theme` | Not built (Phase 3) |
-| Tests | Headless suites | `McpTestSuite` (Godot AI plugin): `tests/test_phase1_core.gd`, `tests/test_phase2_stealth_sandbox.gd` |
+| Tests | Headless suites | GUT 9.7 (`addons/gut`): `tests/test_phase1_core.gd`, `tests/test_phase2_stealth_sandbox.gd`, run from the command line or the GUT panel |
 
 ## Autoloads
 

@@ -1,5 +1,4 @@
-@tool
-extends McpTestSuite
+extends GutTest
 ## Automated Test Suite for Phase 1 ("The Clockwork Core"):
 ## Verifies `BalanceConfig`, `HeroineBody` mana and instability math,
 ## Complex Peak Recovery (`-x% mana_total + y% mana_max`, `40.0%` instability reset),
@@ -12,18 +11,14 @@ var tm: TickManagerBus
 var sim: CombatSim
 
 
-func suite_name() -> String:
-	return "phase1_core"
-
-
-func setup() -> void:
-	gs = track(GameStateBus.new()) as GameStateBus
+func before_each() -> void:
+	gs = autofree(GameStateBus.new()) as GameStateBus
 	gs.apply_balance_config(gs.balance)
 	gs.reset_to_new_game()
 	body = gs.heroine
 
 	sim = _make_sim()
-	tm = track(TickManagerBus.new()) as TickManagerBus
+	tm = autofree(TickManagerBus.new()) as TickManagerBus
 	tm.bind_sim(sim)
 
 
@@ -346,7 +341,7 @@ func test_hard_escalation_only_reachable_when_repinned_during_recovery() -> void
 
 
 func test_content_gate_caps_presentation_not_mechanics() -> void:
-	var gate := track(ContentGateBus.new()) as ContentGateBus
+	var gate := autofree(ContentGateBus.new()) as ContentGateBus
 	var storefront: ContentPolicy = load("res://data/content_policy_storefront.tres") as ContentPolicy
 	assert_true(storefront != null, "Storefront policy resource loads")
 	gate.apply_policy(storefront)
@@ -450,7 +445,7 @@ func test_crystal_absorb_ends_collapse() -> void:
 
 
 func test_content_gate_portrait_cap() -> void:
-	var gate := track(ContentGateBus.new()) as ContentGateBus
+	var gate := autofree(ContentGateBus.new()) as ContentGateBus
 	gate.apply_policy(load("res://data/content_policy_storefront.tres") as ContentPolicy)
 	assert_eq(gate.get_presented_outfit_tier(0), 2, "Storefront portrait never draws below TIER_2")
 	assert_eq(gate.get_presented_outfit_tier(4), 4, "Higher tiers draw as-is")

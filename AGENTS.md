@@ -35,10 +35,11 @@ The pillars in [overview.md](docs/design/overview.md) apply to every change, esp
 ## Code rules
 
 - **English only** in code, node names, comments, docs and default text. User-facing strings go through `tr("KEY")` with keys in `data/translations.csv`, so `zh_CN`, `zh_TW` and `ja` can be added later without code changes.
-- **Data `Resource` scripts are `@tool`** (`BalanceConfig`, `ContentPolicy`, `GameEvent`). Inside the editor, a `.tres` whose script is not `@tool` gets a placeholder script: calling its methods fails, and reading a property the file does not store can crash Godot. The MCP test runner runs inside the editor, so this matters for tests.
+- **Data `Resource` scripts are `@tool`** (`BalanceConfig`, `ContentPolicy`, `GameEvent`). Inside the editor, a `.tres` whose script is not `@tool` gets a placeholder script: calling its methods fails, and reading a property the file does not store can crash Godot.
 - **Statically typed GDScript** for Godot 4: `TileMapLayer`, `CharacterBody2D`, `PointLight2D`, `@export`, `await`. Never use the Godot 3 equivalents.
 - **Clean mechanical terms** in code and chat (`instability_gauge`, `outfit_integrity_tier`, `GrabState`, `EscalationLevel`, "surface contact", "hard escalation"). Explicit scenario prose belongs only in the gated localization files. This keeps LLM safety filters (Gemini, Antigravity) from blocking whole responses.
-- Edit `.gd` and `.tscn` files directly on disk. Use the Godot AI MCP bridge (`hi-godot/godot-ai`) to run scenes, read logs, inspect the live scene tree and run the test suites in `tests/`.
+- Edit `.gd` and `.tscn` files directly on disk. Use the Godot AI MCP bridge (`hi-godot/godot-ai`) to run scenes, read logs, and inspect the live scene tree.
+- Tests are GUT suites in `tests/` (`extends GutTest`). Run them all headless from the project folder with `godot --headless --path . -s addons/gut/gut_cmdln.gd -gexit` (settings in `.gutconfig.json`), or from the GUT panel in the editor. After adding a script with a new `class_name`, open the editor once so Godot registers it.
 
 ## Tooling
 

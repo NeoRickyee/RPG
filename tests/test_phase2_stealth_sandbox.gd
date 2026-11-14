@@ -1,5 +1,4 @@
-@tool
-extends McpTestSuite
+extends GutTest
 ## Automated Test Suite for Phase 2 ("The Graybox Stealth Sandbox"):
 ## Verifies `SimGridMap` (`AStarGrid2D` 4-direction cardinal pathfinding, 145° sight cones,
 ## Low_Cover standing vs. crouching line-of-sight), `CombatSim` + `CompanionController` (doorway cell-swapping,
@@ -15,27 +14,13 @@ var grid: TacticalGrid
 var map: SimGridMap
 
 
-func suite_name() -> String:
-	return "phase2_stealth_sandbox"
-
-
-func setup() -> void:
-	for script_path in [
-		"res://scenes/combat/props/RoomProp.gd",
-		"res://scenes/combat/walls/WallPiece.gd",
-		"res://scenes/combat/WallRenderer.gd",
-		"res://scenes/combat/TacticalGrid.gd",
-	]:
-		var scr := load(script_path) as GDScript
-		if scr != null:
-			scr.source_code = FileAccess.get_file_as_string(script_path)
-			scr.reload(true)
-	gs = track(GameStateBus.new()) as GameStateBus
+func before_each() -> void:
+	gs = autofree(GameStateBus.new()) as GameStateBus
 	gs.apply_balance_config(gs.balance)
 	gs.reset_to_new_game()
 	body = gs.heroine
 
-	grid = track(TacticalGrid.new()) as TacticalGrid
+	grid = autofree(TacticalGrid.new()) as TacticalGrid
 	grid.build_default_sandbox_room(gs.balance.wall_camera_radius_tiles)
 	map = grid.map
 	sim = CombatSim.new(map, body, gs.balance)
@@ -43,7 +28,7 @@ func setup() -> void:
 	sim.place_units(Vector2i(3, 7), Vector2.RIGHT, Vector2i(2, 7), Vector2.RIGHT)
 	body.set_crystal_charge(100.0)
 
-	tm = track(TickManagerBus.new()) as TickManagerBus
+	tm = autofree(TickManagerBus.new()) as TickManagerBus
 	tm.bind_sim(sim)
 
 
@@ -588,7 +573,7 @@ func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
 		"PackedScene",
 		ResourceLoader.CACHE_MODE_REPLACE
 	) as PackedScene
-	var scene_root: Node = track(packed.instantiate())
+	var scene_root: Node = autofree(packed.instantiate())
 	var layers: Array[TileMapLayer] = []
 	for layer_name in StealthSandboxController.ROOM_LAYER_NAMES:
 		var l := scene_root.get_node(NodePath(layer_name)) as TileMapLayer
@@ -600,10 +585,10 @@ func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
 		for child in prop_container.get_children():
 			if child is RoomProp:
 				props.append(child as RoomProp)
-	var painted_grid := track(TacticalGrid.new()) as TacticalGrid
+	var painted_grid := autofree(TacticalGrid.new()) as TacticalGrid
 	assert_true(painted_grid.load_from_tile_map_layers(layers, props), "Painted layers and RoomProp nodes load successfully")
 
-	var reference := track(TacticalGrid.new()) as TacticalGrid
+	var reference := autofree(TacticalGrid.new()) as TacticalGrid
 	reference.build_default_sandbox_room(gs.balance.wall_camera_radius_tiles)
 
 	assert_eq(painted_grid.grid_width, reference.grid_width, "Painted room width matches the painted bounding box")
@@ -627,7 +612,7 @@ func test_painted_room_layers_load_into_grid_with_tileset_art() -> void:
 
 
 func _make_prop_grid() -> TacticalGrid:
-	var g := track(TacticalGrid.new()) as TacticalGrid
+	var g := autofree(TacticalGrid.new()) as TacticalGrid
 	g.initialize_grid(16, 14)
 	return g
 
@@ -698,19 +683,19 @@ func test_scene_prop_low_table_open_corner_and_chair_rows() -> void:
 
 
 func test_room_props_load_through_tile_map_loader_and_share_bounds() -> void:
-	var layer := track(TileMapLayer.new()) as TileMapLayer
+	var layer := autofree(TileMapLayer.new()) as TileMapLayer
 	var tile_set: TileSet = ResourceLoader.load("res://assets/tilesets/stealth_room_tileset.tres", "TileSet", ResourceLoader.CACHE_MODE_REPLACE) as TileSet
 	layer.tile_set = tile_set
 	for y in range(8):
 		for x in range(10):
 			if x == 0 or y == 0 or x == 9 or y == 7:
 				layer.set_cell(Vector2i(x, y), 2, Vector2i(6, 7))
-	var prop := track(RoomProp.new()) as RoomProp
+	var prop := autofree(RoomProp.new()) as RoomProp
 	prop.region = Rect2(9, 0, 1, 3)
 	var footprint: Array[Vector2i] = [Vector2i(0, 0)]
 	prop.footprint = footprint
 	prop.position = Vector2(4 * 32, 5 * 32)
-	var g := track(TacticalGrid.new()) as TacticalGrid
+	var g := autofree(TacticalGrid.new()) as TacticalGrid
 	var props: Array[RoomProp] = [prop]
 	assert_true(g.load_from_tile_map_layers([layer], props), "Layers + props load")
 	assert_eq(g.grid_width, 10, "Room width from layer bounds")
@@ -893,7 +878,7 @@ func test_wall_piece_scenes_load_and_neighbor_selector_distinguishes_pillar_corn
 
 	# 3. Placing a WallPiece prop override pins that specific `.tscn` scene to the cell while keeping TileType.WALL
 	var custom_scene := load("res://scenes/combat/walls/WallPillar1x1.tscn") as PackedScene
-	var custom_piece := track(custom_scene.instantiate()) as RoomProp
+	var custom_piece := autofree(custom_scene.instantiate()) as RoomProp
 	assert_true(g.register_wall_piece_prop(Vector2i(7, 5), custom_piece), "WallPiece prop registers at (7,5)")
 	assert_eq(g.get_tile_type(Vector2i(7, 5)), SimGridMap.TileType.WALL, "WallPiece prop sets TileType.WALL on its footprint")
 	var overridden_info: Dictionary = WallRenderer.classify_wall_cell(g, Vector2i(7, 5))
@@ -1381,7 +1366,7 @@ func test_room_trap_pins_her_and_the_event_director_presents_it() -> void:
 	sim.protagonist.cell = Vector2i(3, 7)
 	sim.heroine.cell = Vector2i(2, 7)
 	var trap := sim.add_room_trap(&"plate_01", Vector2i(3, 7))
-	var director := track(EventDirectorBus.new()) as EventDirectorBus
+	var director := autofree(EventDirectorBus.new()) as EventDirectorBus
 	director.events.append(load("res://data/events/room_trap_basic.tres") as GameEvent)
 	director.bind_sim(sim, tm, null)
 	var shown: Array[String] = []
