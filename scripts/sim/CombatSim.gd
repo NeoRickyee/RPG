@@ -4,12 +4,13 @@ extends RefCounted
 ## decides every outcome. Units decide what to do (`Unit.decide`, reading `world`); the player's actions come in
 ## through `perform`. Views (`TacticalGrid`, `StealthSandboxController`) read this object and draw; `TickManager`
 ## only decides *when* a tick runs (auto-play); `EventDirector` presents what happened.
+## Everything that happens is written to `log` as a `CombatEvent`, in order; that is how the outside hears of it.
 ## The rules are in `docs/design/combat.md`, `mana.md`, `heroine.md` and `stealth.md`.
 ##
 ## The protagonist acts between ticks: `perform` applies his action, he pays its energy, and ticks run until he
 ## can act again (a crouched step costs two ticks' worth). One combat tick (`advance_tick`) runs in this order:
 ##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, pin / hold / suppress
-##      instability). A Peak resolves the pin at once (`_on_peak_triggered`).
+##      instability). A Peak resolves the pin at once (`_on_peak`).
 ##   2. Pin clock: count the pinned tick; she self-unpins if `HeroineBody.can_heroine_self_unpin` allows it,
 ##      and may escape-dash on the same tick.
 ##   3. Actions: every unit gets `base_tick_energy_threshold` energy. The heroine, then the enemies in list order,
@@ -18,7 +19,7 @@ extends RefCounted
 ##   4. Resolution: fire burns (pinners let go, enemies take damage) and dies down, fog pings age, fights exchange
 ##      blows, the scent pulse fires, enemies look (and remember), alerts spread, and every alerted enemy checks
 ##      contact.
-##   5. `tick_completed` is emitted for the views.
+##   5. `tick_completed` is emitted with the events logged since the last tick (his action included).
 
 ## Presentation mode, derived from pin state (time controls are the same in both).
 enum TickMode {
@@ -50,14 +51,9 @@ class RoomTrap:
 		cell = p_cell
 
 
-signal tick_completed(tick_index: int)
+## A tick ended. `events` is what happened since the previous one, in order.
+signal tick_completed(tick_index: int, events: Array[CombatEvent])
 signal tick_mode_changed(new_mode: TickMode)
-signal heroine_pin_started(attacker: Enemy, trap_id: StringName)
-signal pin_resolved(resolution: PinSystem.Resolution)
-signal protagonist_pin_changed(is_pinned: bool)
-signal protagonist_revived()
-signal trap_triggered(trap: RoomTrap)
-signal game_over()
 
 ## Ticks a scent ping stays on the map.
 const SCENT_PING_TTL_TICKS: int = 2
@@ -67,6 +63,8 @@ var map: SimGridMap
 var body: HeroineBody
 var balance: BalanceConfig
 var pins: PinSystem
+## Everything that happened, in order (`CombatEvents`).
+var log := CombatLog.new()
 var fights := FightSystem.new()
 var fires := FireSystem.new()
 var companion: CompanionController
@@ -85,6 +83,8 @@ var blackboard := SquadBlackboard.new()
 var world: WorldView
 
 var _tick_mode: TickMode = TickMode.STEP_DRIVEN
+## Each enemy's `State` when it was last logged (`_log_awareness_changes`).
+var _logged_states: Dictionary[Enemy, Enemy.State] = {}
 
 
 ## `p_inventory` is what the protagonist carries in; without one he starts with empty hands.
@@ -101,19 +101,8 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	world = WorldView.new(self)
 	protagonist.energy.value = balance.base_tick_energy_threshold
 	pins.changed.connect(_on_pins_changed)
-	body.bind_pin_system(pins)
-	body.peak_triggered.connect(_on_peak_triggered)
-	body.combat_friendly_fire_game_over.connect(_on_friendly_fire_game_over)
-
-
-## Disconnects from the `HeroineBody`. Call before dropping a sim whose body lives on (`GameState.heroine`).
-func release() -> void:
-	if body.peak_triggered.is_connected(_on_peak_triggered):
-		body.peak_triggered.disconnect(_on_peak_triggered)
-	if body.combat_friendly_fire_game_over.is_connected(_on_friendly_fire_game_over):
-		body.combat_friendly_fire_game_over.disconnect(_on_friendly_fire_game_over)
-	if body.get_pin_system() == pins:
-		body.bind_pin_system(null)
+	log.logged.connect(_on_event_logged)
+	body.bind_combat(pins, log)
 
 
 func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing: Vector2) -> void:
@@ -130,6 +119,7 @@ func add_enemy(enemy: Enemy) -> void:
 	enemy.energy.clear()
 	enemy.blackboard = blackboard
 	enemies.append(enemy)
+	_logged_states[enemy] = enemy.state
 
 
 func add_room_trap(trap_id: StringName, cell: Vector2i) -> RoomTrap:
@@ -138,9 +128,11 @@ func add_room_trap(trap_id: StringName, cell: Vector2i) -> RoomTrap:
 	return trap
 
 
-## Clears enemies, pins, fires, traps, pings and the tick counter.
+## Clears enemies, pins, fires, traps, pings, the log and the tick counter.
 func reset_encounter() -> void:
 	enemies.clear()
+	_logged_states.clear()
+	log.clear()
 	fog_pings.clear()
 	fires.clear()
 	room_traps.clear()
@@ -197,6 +189,7 @@ func perform(action: Action) -> bool:
 		return false
 	protagonist.energy.value -= action.get_energy_cost(self, protagonist)
 	action.apply(self, protagonist)
+	_log_awareness_changes()
 	while protagonist.energy.value <= 0 and not is_game_over:
 		advance_tick()
 	return true
@@ -206,8 +199,10 @@ func perform(action: Action) -> bool:
 # The combat tick
 # ==============================================================================
 
-func advance_tick() -> void:
+## Runs one tick and returns what happened since the previous one.
+func advance_tick() -> Array[CombatEvent]:
 	tick_count += 1
+	log.tick = tick_count
 	heroine.steps_this_tick = 0
 
 	# 1. Heroine body (may Peak and resolve the pin).
@@ -222,6 +217,7 @@ func advance_tick() -> void:
 	heroine.energy.run_turn(grant, heroine.get_action_energy_cost(balance), _take_action.bind(heroine))
 	for enemy in enemies.duplicate():
 		enemy.energy.run_turn(grant, enemy.get_action_energy_cost(balance), _take_action.bind(enemy))
+	_log_awareness_changes()
 
 	# 4. Resolution.
 	_burn_fires()
@@ -231,10 +227,13 @@ func advance_tick() -> void:
 	_evaluate_enemy_vision()
 	for enemy in enemies:
 		check_contact(enemy)
+	_log_awareness_changes()
 	_update_tick_mode()
 
 	# 5. Views.
-	tick_completed.emit(tick_count)
+	var events: Array[CombatEvent] = log.take_new()
+	tick_completed.emit(tick_count, events)
+	return events
 
 
 func _tick_heroine_pin() -> void:
@@ -244,7 +243,7 @@ func _tick_heroine_pin() -> void:
 	if body.can_heroine_self_unpin(pinned_ticks) and body.perform_self_unpin():
 		_resolve_heroine_pin(PinSystem.Resolution.SELF_UNPIN)
 		_escape_dash()
-	# A spend that triggers Peak has already resolved the pin through `_on_peak_triggered`.
+	# A spend that triggers Peak has already resolved the pin through `_on_peak`.
 
 
 ## One action of an AI unit: the unit decides, the sim applies. Afterwards an enemy checks contact (unless it
@@ -276,7 +275,9 @@ func move_unit(unit: Unit, to_cell: Vector2i) -> bool:
 		_knock_aside_protagonist(unit as Enemy)
 	if world.is_occupied(to_cell, unit):
 		return false
+	var from_cell: Vector2i = unit.cell
 	unit.step_to(to_cell)
+	log.add(CombatEvents.UnitMoved.new(unit, from_cell, to_cell, true))
 	_on_unit_entered(unit)
 	return true
 
@@ -286,7 +287,9 @@ func move_unit(unit: Unit, to_cell: Vector2i) -> bool:
 func place_unit(unit: Unit, to_cell: Vector2i) -> void:
 	if to_cell == unit.cell:
 		return
+	var from_cell: Vector2i = unit.cell
 	unit.cell = to_cell
+	log.add(CombatEvents.UnitMoved.new(unit, from_cell, to_cell, false))
 	_on_unit_entered(unit)
 
 
@@ -342,7 +345,7 @@ func _burn_fires() -> void:
 	var burning: Dictionary[Vector2i, bool] = world.get_burning_cells()
 	for enemy in enemies:
 		if enemy.is_active() and burning.has(enemy.cell):
-			enemy.take_damage(balance.molotov_fire_damage_per_tick)
+			damage_enemy(enemy, balance.molotov_fire_damage_per_tick)
 	if burning.has(heroine.cell):
 		body.apply_fire_to_heroine(balance.molotov_heroine_burn_mana_per_tick)
 	fires.age()
@@ -362,6 +365,7 @@ func _emit_scent_pulse() -> void:
 	for enemy in enemies:
 		if enemy.receive_mana_scent_pulse(world):
 			fog_pings.append(FogPing.new(enemy.cell, FogPing.Kind.SCENT, SCENT_PING_TTL_TICKS))
+			log.add(CombatEvents.ScentPicked.new(enemy))
 
 
 func _evaluate_enemy_vision() -> void:
@@ -392,6 +396,16 @@ func _broadcast_alert(source: Enemy, target_cell: Vector2i, target_is_heroine: b
 			other.alert_on(target_cell, target_is_heroine)
 
 
+## Logs every enemy whose `State` changed since the last call (it noticed someone, raised the alarm, lost the
+## trail). Brains change their own state while deciding, so the sim compares instead of logging at each place.
+func _log_awareness_changes() -> void:
+	for enemy in enemies:
+		var before: Enemy.State = _logged_states.get(enemy, enemy.state)
+		if before != enemy.state and enemy.is_active():
+			log.add(CombatEvents.AwarenessChanged.new(enemy, before, enemy.state))
+		_logged_states[enemy] = enemy.state
+
+
 # ==============================================================================
 # Contact, fights and pins
 # ==============================================================================
@@ -413,7 +427,7 @@ func check_contact(enemy: Enemy) -> void:
 	if enemy.select_chase_target(pins.is_heroine_pinned()) == Enemy.ChaseTarget.PROTAGONIST:
 		enemy.face_toward_cell(protagonist.cell)
 		pins.set_protagonist_restrained(true, enemy)
-		protagonist_pin_changed.emit(true)
+		log.add(CombatEvents.ProtagonistHeld.new(enemy))
 
 
 func _pin_heroine(enemy: Enemy) -> void:
@@ -421,14 +435,16 @@ func _pin_heroine(enemy: Enemy) -> void:
 	enemy.face_toward_cell(heroine.cell)
 	body.set_holding_close(false)
 	pins.start_heroine_pin(enemy)
-	heroine_pin_started.emit(enemy, &"")
+	log.add(CombatEvents.PinStarted.new(enemy))
 
 
 ## `enemy` is now in an ordinary fight with her. A fighter is always `ALERT`.
 func start_fight(enemy: Enemy) -> void:
 	enemy.state = Enemy.State.ALERT
 	enemy.face_toward_cell(heroine.cell)
-	fights.start(enemy)
+	if not fights.has(enemy):
+		fights.start(enemy)
+		log.add(CombatEvents.FightStarted.new(enemy))
 
 
 ## `unit` walks out of the fight: the heroine breaks off every fight, an enemy goes back to chasing her.
@@ -448,6 +464,18 @@ func break_off_fights() -> void:
 func _end_fight(enemy: Enemy) -> void:
 	fights.end(enemy)
 	enemy.alert_on(heroine.cell, true)
+	log.add(CombatEvents.FightEnded.new(enemy))
+
+
+## The one way an enemy loses HP. `attacker` is null for fire. Returns true when this drops it.
+func damage_enemy(enemy: Enemy, amount: float, attacker: Unit = null) -> bool:
+	if not enemy.is_active():
+		return false
+	var dropped: bool = enemy.take_damage(amount)
+	log.add(CombatEvents.Hit.new(attacker, enemy, amount))
+	if dropped:
+		log.add(CombatEvents.EnemyDown.new(enemy))
+	return dropped
 
 
 ## The fights of this tick. Fighters she has left behind chase again; she takes on the enemy holding him once
@@ -461,12 +489,21 @@ func _resolve_fights() -> void:
 		break_off_fights()
 		return
 	_engage_protagonist_holder()
-	fights.exchange_blows(world.get_fighting_enemies(), heroine, body, balance)
+	fights.exchange_blows(self)
 	if body.is_heroine_collapsed():
 		break_off_fights()
 
 
-func _on_peak_triggered(_is_muffled_hold: bool, _bloom_radius_tiles: float) -> void:
+## What her body reports into the log is acted on at once: a Peak resolves the pin in the middle of whatever
+## spent the mana, and fire on her at `TIER_0` ends the combat.
+func _on_event_logged(event: CombatEvent) -> void:
+	if event is CombatEvents.Peak:
+		_on_peak()
+	elif event is CombatEvents.GameOver:
+		is_game_over = true
+
+
+func _on_peak() -> void:
 	if pins.is_heroine_pinned():
 		_resolve_heroine_pin(PinSystem.Resolution.PEAK)
 	break_off_fights()
@@ -483,11 +520,12 @@ func _resolve_heroine_pin(resolution: PinSystem.Resolution) -> void:
 		match resolution:
 			PinSystem.Resolution.PEAK:
 				attacker.incapacitate()
+				log.add(CombatEvents.EnemyDown.new(attacker))
 			PinSystem.Resolution.SELF_UNPIN:
 				start_fight(attacker)
 			PinSystem.Resolution.FIRE:
 				attacker.alert_on(heroine.cell, true)
-	pin_resolved.emit(resolution)
+	log.add(CombatEvents.PinEnded.new(resolution, attacker))
 
 
 ## Re-checks self-unpin right away (after a crystal restored her mana). Returns true if she was eligible.
@@ -515,7 +553,7 @@ func _release_protagonist(leaves_him_down: bool = false) -> void:
 	pins.set_protagonist_restrained(false)
 	if holder != null and holder.is_active():
 		holder.alert_on(protagonist.cell, false)
-	protagonist_pin_changed.emit(false)
+	log.add(CombatEvents.ProtagonistReleased.new(holder, leaves_him_down))
 
 
 ## A pinning enemy standing in fire lets go.
@@ -536,14 +574,9 @@ func _spring_trap_under_heroine() -> void:
 			break_off_fights()
 			body.set_holding_close(false)
 			pins.start_heroine_pin(null, trap.trap_id)
-			trap_triggered.emit(trap)
-			heroine_pin_started.emit(null, trap.trap_id)
+			log.add(CombatEvents.TrapSprung.new(trap.trap_id, trap.cell))
+			log.add(CombatEvents.PinStarted.new(null, trap.trap_id))
 			return
-
-
-func _on_friendly_fire_game_over() -> void:
-	is_game_over = true
-	game_over.emit()
 
 
 # ==============================================================================
@@ -595,6 +628,7 @@ func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
 ## lets go. If she is in it, her uniform shields her (`TIER_1`+) or, at `TIER_0`, it is the Combat Game Over.
 func ignite(cells: Array[Vector2i], duration_ticks: int) -> void:
 	fires.ignite(cells, duration_ticks)
+	log.add(CombatEvents.FireStarted.new(cells, duration_ticks))
 	if world.is_burning(heroine.cell):
 		body.apply_molotov_to_heroine()
 	_release_pinners_in_fire()

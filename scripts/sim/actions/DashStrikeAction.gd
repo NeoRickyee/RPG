@@ -14,7 +14,7 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 	sim.companion.pay_for_dash(sim.world)
 	heroine.face_cell(target.cell)
 	var landing: Vector2i = target.cell
-	if not target.take_damage(sim.balance.assassination_damage):
+	if not sim.damage_enemy(target, sim.balance.assassination_damage, heroine):
 		landing = sim.landing_next_to(target.cell)
 		sim.start_fight(target)
 	sim.place_unit(heroine, landing)

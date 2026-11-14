@@ -1,7 +1,8 @@
 class_name EventDirectorBus
 extends Node
-## Picks and plays `GameEvent` resources when game signals fire (`EventDirector` autoload).
-## Listens to the bound `CombatSim` and its `HeroineBody`. For each trigger it collects the events whose
+## Picks and plays `GameEvent` resources when something happens in combat (`EventDirector` autoload).
+## Reads the bound `CombatSim`'s log: a trigger is a kind of `CombatEvent` (`_trigger_context`). For each trigger
+## it collects the events whose
 ## conditions and limits pass, rolls each one's chance, picks one by weight, presents it (pausing the clock
 ## while a cutaway is up) and then applies its effects. See `docs/design/events.md`.
 
@@ -45,21 +46,15 @@ func load_events_from_dir(dir_path: String) -> void:
 ## `campaign` gives conditions the calendar and effects the event flags (optional in tests).
 func bind_sim(p_sim: CombatSim, tm: TickManagerBus = null, gate: ContentGateBus = null, campaign: GameStateBus = null) -> void:
 	if sim != null:
-		sim.trap_triggered.disconnect(_on_trap_triggered)
-		sim.heroine_pin_started.disconnect(_on_pin_started)
+		sim.log.logged.disconnect(_on_event_logged)
 		sim.tick_completed.disconnect(_on_tick_completed)
-		sim.body.peak_triggered.disconnect(_on_peak)
-		sim.body.heroine_stood_up.disconnect(_on_stood_up)
 	sim = p_sim
 	_tick_manager = tm
 	_content_gate = gate
 	_game_state = campaign
 	if sim != null:
-		sim.trap_triggered.connect(_on_trap_triggered)
-		sim.heroine_pin_started.connect(_on_pin_started)
+		sim.log.logged.connect(_on_event_logged)
 		sim.tick_completed.connect(_on_tick_completed)
-		sim.body.peak_triggered.connect(_on_peak)
-		sim.body.heroine_stood_up.connect(_on_stood_up)
 
 
 ## Fires `trigger` and returns the event that played, or null.
@@ -134,27 +129,31 @@ func _context(trigger: GameEvent.Trigger) -> GameEvent.Context:
 	return ctx
 
 
-func _on_trap_triggered(trap: CombatSim.RoomTrap) -> void:
-	var ctx := _context(GameEvent.Trigger.TRAP_TRIGGERED)
-	ctx.trap_id = trap.trap_id
-	fire(ctx)
+## The trigger a logged event stands for, with what conditions need to know about it; null when it is none.
+## A new trigger is a new branch here and a new `GameEvent.Trigger`.
+func _trigger_context(event: CombatEvent) -> GameEvent.Context:
+	if event is CombatEvents.TrapSprung:
+		var ctx := _context(GameEvent.Trigger.TRAP_TRIGGERED)
+		ctx.trap_id = (event as CombatEvents.TrapSprung).trap_id
+		return ctx
+	if event is CombatEvents.PinStarted:
+		var ctx := _context(GameEvent.Trigger.HEROINE_PIN_STARTED)
+		ctx.trap_id = (event as CombatEvents.PinStarted).trap_id
+		return ctx
+	if event is CombatEvents.Peak:
+		var ctx := _context(GameEvent.Trigger.PEAK)
+		ctx.is_muffled_hold = (event as CombatEvents.Peak).is_muffled_hold
+		return ctx
+	if event is CombatEvents.StoodUp:
+		return _context(GameEvent.Trigger.STOOD_UP)
+	return null
 
 
-func _on_pin_started(_attacker: Enemy, trap_id: StringName) -> void:
-	var ctx := _context(GameEvent.Trigger.HEROINE_PIN_STARTED)
-	ctx.trap_id = trap_id
-	fire(ctx)
+func _on_event_logged(event: CombatEvent) -> void:
+	var ctx: GameEvent.Context = _trigger_context(event)
+	if ctx != null:
+		fire(ctx)
 
 
-func _on_peak(is_muffled_hold: bool, _bloom_radius_tiles: float) -> void:
-	var ctx := _context(GameEvent.Trigger.PEAK)
-	ctx.is_muffled_hold = is_muffled_hold
-	fire(ctx)
-
-
-func _on_stood_up() -> void:
-	fire(_context(GameEvent.Trigger.STOOD_UP))
-
-
-func _on_tick_completed(_tick_index: int) -> void:
+func _on_tick_completed(_tick_index: int, _events: Array[CombatEvent]) -> void:
 	fire(_context(GameEvent.Trigger.TICK))

@@ -18,7 +18,7 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 - **`GameState`** (`GameStateBus`): campaign state only: the SLG calendar (`DailyPhase`), progression flags, the protagonist's loadout and the rolling saves (JSON with a `version` field, written to a temp file and renamed). It keeps the heroine's `HeroineBody` across days in `GameState.heroine` and saves it, but never runs combat rules.
 - **`TickManager`** (`TickManagerBus`): the real-time clock for the bound `CombatSim`: hold `Space`, Play and Fast, and the pause during event cutaways. It holds no game state.
 - **`ContentGate`** (`ContentGateBus`): presentation ceilings per build. See [content-gating.md](content-gating.md).
-- **`EventDirector`** (`EventDirectorBus`): picks and plays `GameEvent` resources (`data/events/*.tres`) when game signals fire. See [events.md](../design/events.md).
+- **`EventDirector`** (`EventDirectorBus`): picks and plays `GameEvent` resources (`data/events/*.tres`) when something is logged in combat. See [events.md](../design/events.md).
 
 ## Combat simulation
 
@@ -28,8 +28,9 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 |---|---|
 | `CombatSim` | The units, the tick order (documented at the top of the file) and every outcome: it applies each `Action`, moves units through one path (`move_unit`), and resolves contact (fight or pin), fights, knock-aside, pin consequences, fire, room traps and fog pings. Also the presentation `TickMode` (`STEP_DRIVEN`, `OBSERVATION_LOOP`). |
 | `Action` (`scripts/sim/actions/`) | One thing a unit does: `MoveAction`, `StepAction`, `WaitAction`, `DashStrikeAction`, `UseItemAction` and so on. Each says whether it is possible (`can_apply`), what it costs him, and what it does (`apply`). Something new a unit can do is a new script here. |
+| `CombatLog`, `CombatEvent` (`scripts/sim/events/`) | Everything that happened, in order, as typed events (`CombatEvents.UnitMoved`, `PinStarted`, `Hit`, `Peak` and so on). The sim adds an event wherever it changes state. Listen to `log.logged` to react at once, take a tick's events from `tick_completed`, or read `log.history`; `print(sim.log)` is the story of the fight. |
 | `WorldView` | What a brain reads to decide: the map, the units, and shared questions such as `blockers_for(unit)` (the one occupancy rule), `is_engaged(enemy)`, burning cells, enemy vision cells and whether she is fighting. It changes nothing. |
-| `HeroineBody` | Her mana, instability, outfit tier, Peak, collapse, weakened ticks, dash cooldown and the aura. Enums: `OutfitIntegrityTier`, `GrabState`, `StatusEffect`. Reads pin state from `PinSystem` and never stores it. |
+| `HeroineBody` | Her mana, instability, outfit tier, Peak, collapse, weakened ticks, dash cooldown and the aura. Enums: `OutfitIntegrityTier`, `GrabState`, `StatusEffect`. Reads pin state from the `PinSystem` of the combat it is bound to (`bind_combat`) and reports a Peak, standing up and the Game Over into that combat's log. |
 | `PinSystem` | The only record of who is pinned, by whom (an enemy or a room trap), and for how many ticks. Reports `Resolution` (`PEAK`, `SELF_UNPIN`, `FIRE`). |
 | `FightSystem` | The only record of who is fighting her, and the exchange of blows. |
 | `FireSystem` | The only record of what is burning and for how long. |

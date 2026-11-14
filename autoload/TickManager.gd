@@ -27,13 +27,13 @@ func bind_sim(p_sim: CombatSim) -> void:
 	if sim != null:
 		sim.tick_mode_changed.disconnect(_on_tick_mode_changed)
 		sim.tick_completed.disconnect(_on_tick_completed)
-		sim.pin_resolved.disconnect(_on_pin_resolved)
+		sim.log.logged.disconnect(_on_event_logged)
 	sim = p_sim
 	reset_tick_manager()
 	if sim != null:
 		sim.tick_mode_changed.connect(_on_tick_mode_changed)
 		sim.tick_completed.connect(_on_tick_completed)
-		sim.pin_resolved.connect(_on_pin_resolved)
+		sim.log.logged.connect(_on_event_logged)
 
 
 func reset_tick_manager() -> void:
@@ -119,13 +119,14 @@ func _on_tick_mode_changed(new_mode: CombatSim.TickMode) -> void:
 		_emit_observation_state()
 
 
-func _on_tick_completed(_tick_index: int) -> void:
+func _on_tick_completed(_tick_index: int, _events: Array[CombatEvent]) -> void:
 	if sim.pins.is_heroine_pinned():
 		_emit_observation_state()
 
 
-func _on_pin_resolved(resolution: PinSystem.Resolution) -> void:
-	observation_encounter_finished.emit(resolution)
+func _on_event_logged(event: CombatEvent) -> void:
+	if event is CombatEvents.PinEnded:
+		observation_encounter_finished.emit((event as CombatEvents.PinEnded).resolution)
 
 
 ## In `OBSERVATION_LOOP`, "paused" (auto-play off) loops the current grab animation.

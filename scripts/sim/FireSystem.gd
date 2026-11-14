@@ -11,6 +11,8 @@ class Zone:
 
 
 var zones: Array[Zone] = []
+## Every burning cell, rebuilt when a zone starts or goes out.
+var _burning: Dictionary[Vector2i, bool] = {}
 
 
 ## Sets `cells` on fire for `duration_ticks`.
@@ -19,21 +21,16 @@ func ignite(cells: Array[Vector2i], duration_ticks: int) -> void:
 	zone.cells = cells
 	zone.ttl_ticks = duration_ticks
 	zones.append(zone)
+	_rebuild()
 
 
 func is_burning(cell: Vector2i) -> bool:
-	for zone in zones:
-		if zone.cells.has(cell):
-			return true
-	return false
+	return _burning.has(cell)
 
 
+## The set itself, not a copy: read it, do not change it.
 func get_burning_cells() -> Dictionary[Vector2i, bool]:
-	var cells: Dictionary[Vector2i, bool] = {}
-	for zone in zones:
-		for c in zone.cells:
-			cells[c] = true
-	return cells
+	return _burning
 
 
 ## One tick passes: every zone burns down, and spent zones go out.
@@ -42,7 +39,16 @@ func age() -> void:
 		zones[i].ttl_ticks -= 1
 		if zones[i].ttl_ticks <= 0:
 			zones.remove_at(i)
+	_rebuild()
 
 
 func clear() -> void:
 	zones.clear()
+	_rebuild()
+
+
+func _rebuild() -> void:
+	_burning = {}
+	for zone in zones:
+		for c in zone.cells:
+			_burning[c] = true

@@ -14,6 +14,10 @@ var heroine: Heroine
 ## The sim's own list (never a copy), so the view is always current.
 var enemies: Array[Enemy]
 
+## The last answer of `get_enemy_vision_cells` and what the enemies looked like when it was computed.
+var _vision_cells: Dictionary[Vector2i, bool] = {}
+var _vision_key: Array = []
+
 
 func _init(sim: CombatSim) -> void:
 	map = sim.map
@@ -37,7 +41,7 @@ func _init(sim: CombatSim) -> void:
 func blockers_for(unit: Unit, include_fire: bool = true) -> Dictionary[Vector2i, bool]:
 	var cells: Dictionary[Vector2i, bool] = {}
 	if include_fire:
-		cells = get_burning_cells()
+		cells = get_burning_cells().duplicate()
 	if unit != protagonist:
 		cells[protagonist.cell] = true
 	if unit != heroine:
@@ -87,15 +91,23 @@ func is_cell_lit(cell: Vector2i) -> bool:
 # Sight
 # ==============================================================================
 
-## Union of the vision cones of every active enemy that is not holding someone.
+## Union of the vision cones of every active enemy that is not holding someone. Kept until a watcher moves,
+## turns or stops watching, so asking again costs nothing. Read it, do not change it.
 func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
-	var cells: Dictionary[Vector2i, bool] = {}
+	var watchers: Array[Enemy] = []
+	var key: Array = []
 	for enemy in enemies:
-		if not enemy.is_active() or pins.is_pinner(enemy):
-			continue
+		if enemy.is_active() and not pins.is_pinner(enemy):
+			watchers.append(enemy)
+			key.append_array([enemy, enemy.cell, enemy.facing])
+	if key == _vision_key:
+		return _vision_cells
+	_vision_key = key
+	_vision_cells = {}
+	for enemy in watchers:
 		for c in map.compute_cone_cells(enemy.cell, enemy.facing, enemy.type.vision_tiles, balance.vision_cone_angle_deg, false):
-			cells[c] = true
-	return cells
+			_vision_cells[c] = true
+	return _vision_cells
 
 
 ## True when `cell` is inside her vision cone (with line of sight).

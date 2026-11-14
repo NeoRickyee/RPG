@@ -23,4 +23,5 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 	var user := actor as Protagonist
 	if item.consumed_on_use:
 		user.inventory.remove(item)
+	sim.log.add(CombatEvents.ItemUsed.new(item, target_cell))
 	item.use(sim, user, target_cell)

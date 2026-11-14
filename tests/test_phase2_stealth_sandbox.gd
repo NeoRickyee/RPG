@@ -737,7 +737,6 @@ func test_room_props_load_through_tile_map_loader_and_share_bounds() -> void:
 
 
 func test_protagonist_step_respects_directional_chair_rows() -> void:
-	sim.release()
 	var chairs := CombatSim.new(SimGridMap.from_rows([
 		"#######",
 		"#.....#",
@@ -1125,14 +1124,12 @@ func test_enemy_goes_for_the_protagonist_while_she_is_pinned_and_she_frees_him_b
 	assert_false(hunter.is_active(), "She wins the fight (HP to 0)")
 	assert_true(body.mana_total < mana_before_fight - gs.balance.heroine_attack_mana_cost, "It fought back: its hits cost her mana")
 
-	var revived: Array[bool] = [false]
-	sim.protagonist_revived.connect(func() -> void: revived[0] = true)
 	var mana_before_revive: float = body.mana_total
 	for _i in range(20):
 		if not sim.protagonist.is_downed:
 			break
 		sim.command_wait()
-	assert_true(revived[0] and not sim.protagonist.is_downed, "She goes to him and brings him back")
+	assert_true(sim.log.last_of_kind(CombatEvents.ProtagonistRevived) != null and not sim.protagonist.is_downed, "She goes to him and brings him back")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), 1, "She revives him from next to him")
 	_assert_approx(mana_before_revive - body.mana_total, gs.balance.protagonist_revive_mana_cost, "Reviving costs protagonist_revive_mana_cost", 0.5)
 	assert_true(sim.command_move(Vector2i.UP) or sim.command_move(Vector2i.DOWN), "He can move again")
@@ -1343,10 +1340,8 @@ func test_molotov_on_a_tier0_heroine_is_the_only_game_over() -> void:
 	sim.heroine.cell = Vector2i(4, 7)
 	body.trigger_peak()
 	inventory.add(Items.MOLOTOV)
-	var fired: Array[bool] = [false]
-	sim.game_over.connect(func() -> void: fired[0] = true)
 	assert_true(sim.command_use_item(Items.MOLOTOV, sim.heroine.cell), "Thrown")
-	assert_true(fired[0] and sim.is_game_over, "Fire on her at TIER_0 is the Combat Game Over")
+	assert_true(sim.log.last_of_kind(CombatEvents.GameOver) != null and sim.is_game_over, "Fire on her at TIER_0 is the Combat Game Over")
 	var t: int = sim.tick_count
 	sim.command_wait()
 	assert_eq(sim.tick_count, t, "Nothing advances after the Game Over")
@@ -1509,3 +1504,54 @@ func test_crystal_throw_needs_range_and_line_of_sight() -> void:
 	sim.protagonist.cell = Vector2i(3 + int(gs.balance.crystal_throw_range_tiles) + 2, 3)
 	assert_false(sim.command_use_item(Items.RESONANCE_CRYSTAL), "Out of throw range")
 	_assert_approx(inventory.crystal_charge, 50.0, "Charge kept when the throw fails")
+
+
+func test_the_log_tells_what_happened_in_order() -> void:
+	sim.enemies.clear()
+	sim.protagonist.cell = Vector2i(4, 3)
+	sim.heroine.cell = Vector2i(3, 3)
+	sim.heroine.facing = Vector2.RIGHT
+	body.add_instability(60.0) # Below TIER_3: she cannot break free herself
+	var sneak := _alerted_enemy(&"sneak", Vector2i(1, 3))
+
+	var events: Array[CombatEvent] = sim.advance_tick()
+	var moved: CombatEvents.UnitMoved = null
+	for event in events:
+		if event is CombatEvents.UnitMoved and (event as CombatEvents.UnitMoved).unit == sneak:
+			moved = event
+	assert_true(moved != null and moved.is_step, "The tick returns the enemy's step")
+	assert_eq(moved.to_cell, Vector2i(2, 3), "The step says where it went")
+	var pinned := sim.log.last_of_kind(CombatEvents.PinStarted) as CombatEvents.PinStarted
+	assert_true(pinned != null and pinned.attacker == sneak, "She was pinned by the enemy behind her")
+	assert_eq(pinned.tick, 1, "On tick 1")
+	assert_true(events.find(moved) < events.find(pinned), "Events are in the order they happened")
+	assert_true(sim.advance_tick().find(pinned) < 0, "A tick returns only what happened since the last one")
+
+	for _i in range(10):
+		if not sim.pins.is_heroine_pinned():
+			break
+		sim.advance_tick()
+	var history: Array[CombatEvent] = sim.log.history
+	var peak: CombatEvent = sim.log.last_of_kind(CombatEvents.Peak)
+	var ended := sim.log.last_of_kind(CombatEvents.PinEnded) as CombatEvents.PinEnded
+	var down := sim.log.last_of_kind(CombatEvents.EnemyDown) as CombatEvents.EnemyDown
+	assert_true(peak != null and ended != null and down != null, "The Peak, the discharge and the end of the pin are logged")
+	assert_eq(ended.resolution, PinSystem.Resolution.PEAK, "The pin ended by her Peak")
+	assert_eq(down.enemy, sneak, "The discharge dropped the pinner")
+	assert_true(history.find(peak) < history.find(down) and history.find(down) < history.find(ended), "Peak, then the discharge, then the pin ends")
+	assert_true(str(sim.log).contains("she is pinned by sneak"), "The log prints as a readable story")
+
+
+func test_her_body_reports_only_to_the_current_combat() -> void:
+	var old_log: CombatLog = sim.log
+	var next := CombatSim.new(SimGridMap.from_rows(["#####", "#...#", "#...#", "#####"]), body, gs.balance)
+	next.place_units(Vector2i(1, 1), Vector2.RIGHT, Vector2i(2, 1), Vector2.RIGHT)
+	sim.pins.start_heroine_pin(null)
+	assert_false(body.is_heroine_pinned(), "A pin in the old combat no longer holds her")
+	body.trigger_peak()
+	assert_eq(old_log.of_kind(CombatEvents.Peak).size(), 0, "The old combat hears nothing")
+	assert_eq(next.log.of_kind(CombatEvents.Peak).size(), 1, "The new one does")
+	next.pins.start_heroine_pin(null)
+	assert_true(body.is_heroine_pinned(), "She reads the new combat's pins")
+	next = null
+	assert_false(body.is_heroine_pinned(), "When the combat is dropped she is in none")

@@ -29,11 +29,7 @@ enum GrabState {
 
 signal mana_state_changed(mana_total: float, mana_current: float, instability_gauge: float)
 signal outfit_tier_changed(new_tier: OutfitIntegrityTier, fabric_opacity: float)
-signal peak_triggered(is_muffled_hold: bool, bloom_radius_tiles: float)
 signal recovery_cooldown_changed(remaining_ticks: int)
-## The collapse ended and the Peak reset applied.
-signal heroine_stood_up()
-signal combat_friendly_fire_game_over()
 
 var balance: BalanceConfig
 
@@ -70,8 +66,10 @@ var grid_distance_to_heroine: float = 1.0
 ## Peaks triggered so far (lets callers detect a Peak caused by a spend).
 var peak_count: int = 0
 
-## Pin state is owned by the combat sim's `PinSystem`; this holds a read-only reference to it.
-var _pins: PinSystem = null
+## The combat she is in (`bind_combat`): its pin state, which she only reads, and its log, where she reports a
+## Peak, standing up and the Game Over. Both are held weakly, so when the combat is dropped she is in none.
+var _pins_ref: WeakRef = null
+var _log_ref: WeakRef = null
 
 
 func _init(p_balance: BalanceConfig = null) -> void:
@@ -158,7 +156,7 @@ func spend_mana(amount: float) -> void:
 
 ## Peak: every Peak, open or `[Hold Close]`, starts the same collapse. Instability is held at 100 for
 ## `peak_recovery_cooldown_ticks`, so `mana_current` is 0 and the tier is `TIER_0_DEPLETED` by the normal formula.
-## The reset runs when she stands up (`_stand_up`). Listeners of `peak_triggered` run the discharge.
+## The reset runs when she stands up (`_stand_up`). The combat reads `CombatEvents.Peak` and runs the discharge.
 func trigger_peak(is_muffled_hold: bool = false) -> void:
 	peak_count += 1
 	weakened_ticks = 0
@@ -172,7 +170,7 @@ func trigger_peak(is_muffled_hold: bool = false) -> void:
 		else balance.peak_bloom_radius_open_tiles
 	)
 	recovery_cooldown_changed.emit(recovery_cooldown)
-	peak_triggered.emit(is_muffled_hold, bloom_radius)
+	_report(CombatEvents.Peak.new(is_muffled_hold, bloom_radius))
 	_recalculate_invariant_and_telemetry()
 
 
@@ -187,7 +185,7 @@ func _stand_up() -> void:
 	mana_current = get_mana_available_ceiling()
 	weakened_ticks = balance.peak_weakened_ticks
 	recovery_cooldown_changed.emit(recovery_cooldown)
-	heroine_stood_up.emit()
+	_report(CombatEvents.StoodUp.new())
 	_recalculate_invariant_and_telemetry()
 
 
@@ -195,19 +193,24 @@ func _stand_up() -> void:
 # Pins (the rescue window is instability alone)
 # ==============================================================================
 
-## Binds the combat sim's pin state (the only owner of "is she pinned"). Pass null to unbind.
-func bind_pin_system(pins: PinSystem) -> void:
-	_pins = pins
+## Puts her in a combat: `pins` is its pin state (the only owner of "is she pinned") and `log` is where she
+## reports what her body does. A new combat replaces the old one.
+func bind_combat(pins: PinSystem, log: CombatLog) -> void:
+	_pins_ref = weakref(pins) if pins != null else null
+	_log_ref = weakref(log) if log != null else null
 	_recalculate_invariant_and_telemetry()
 
 
-func get_pin_system() -> PinSystem:
-	return _pins
-
-
-## True while something holds her. Read from the bound `PinSystem`.
+## True while something holds her. Read from the combat's `PinSystem`.
 func is_heroine_pinned() -> bool:
-	return _pins != null and _pins.is_heroine_pinned()
+	var pins := _pins_ref.get_ref() as PinSystem if _pins_ref != null else null
+	return pins != null and pins.is_heroine_pinned()
+
+
+func _report(event: CombatEvent) -> void:
+	var log := _log_ref.get_ref() as CombatLog if _log_ref != null else null
+	if log != null:
+		log.add(event)
 
 
 ## Current grab state while pinned, derived from `outfit_integrity_tier`.
@@ -326,7 +329,7 @@ func apply_molotov_to_heroine() -> bool:
 ## Combat Game Over. Used for the impact and for every tick she stands on a burning tile. Returns false on Game Over.
 func apply_fire_to_heroine(mana_cost: float) -> bool:
 	if outfit_integrity_tier == OutfitIntegrityTier.TIER_0_DEPLETED:
-		combat_friendly_fire_game_over.emit()
+		_report(CombatEvents.GameOver.new())
 		return false
 	spend_mana(mana_cost)
 	return true

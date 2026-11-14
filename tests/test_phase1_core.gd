@@ -29,6 +29,14 @@ func _make_sim() -> CombatSim:
 	return s
 
 
+## How every pin on her ended so far, from the log.
+func _pin_resolutions() -> Array:
+	var result: Array = []
+	for event: CombatEvents.PinEnded in sim.log.of_kind(CombatEvents.PinEnded):
+		result.append(event.resolution)
+	return result
+
+
 func _assert_approx(actual: float, expected: float, message: String, eps: float = 0.01) -> void:
 	assert_true(absf(actual - expected) <= eps, "%s (expected %.4f, got %.4f)" % [message, expected, actual])
 
@@ -86,13 +94,11 @@ func test_peak_holds_instability_through_collapse_then_resets_on_stand_up() -> v
 	body.add_instability(-30.0)
 	_assert_approx(body.instability_gauge, 100.0, "Nothing moves instability while collapsed")
 
-	var stood: Array[bool] = [false]
-	body.heroine_stood_up.connect(func() -> void: stood[0] = true, CONNECT_ONE_SHOT)
 	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
 		body.process_combat_tick()
 
 	# Reset when she stands up: mana_total = 80 * 0.75 + 15 = 75, instability 40, mana_current = 45.
-	assert_true(stood[0], "heroine_stood_up fires when the collapse ends")
+	assert_eq(sim.log.of_kind(CombatEvents.StoodUp).size(), 1, "She reports standing up when the collapse ends")
 	assert_false(body.is_heroine_collapsed(), "Collapse over")
 	_assert_approx(body.mana_total, 75.0, "Peak reset: 80 * 0.75 + 15 = 75")
 	_assert_approx(body.instability_gauge, 40.0, "Instability resets to 40 on stand-up")
@@ -101,17 +107,12 @@ func test_peak_holds_instability_through_collapse_then_resets_on_stand_up() -> v
 
 
 func test_hold_close_peak_is_a_normal_peak_with_a_muffled_bloom() -> void:
-	var blooms: Array[float] = []
-	var muffled: Array[bool] = []
-	body.peak_triggered.connect(func(m: bool, r: float) -> void:
-		muffled.append(m)
-		blooms.append(r)
-	)
 	body.add_instability(99.0)
 	body.is_holding_close = true
 	body.process_combat_tick()
-	assert_eq(muffled, [true], "Hold Close Peak is reported as muffled")
-	_assert_approx(blooms[0], gs.balance.peak_bloom_radius_muffled_tiles, "Muffled bloom radius")
+	var peak := sim.log.last_of_kind(CombatEvents.Peak) as CombatEvents.Peak
+	assert_true(peak != null and peak.is_muffled_hold, "Hold Close Peak is reported as muffled")
+	_assert_approx(peak.bloom_radius_tiles, gs.balance.peak_bloom_radius_muffled_tiles, "Muffled bloom radius")
 	assert_eq(body.recovery_cooldown, gs.balance.peak_recovery_cooldown_ticks, "Same collapse length as any Peak")
 	assert_false(body.is_holding_close, "The Peak ends Hold Close")
 
@@ -146,12 +147,9 @@ func test_molotov_uniform_shield_vs_depleted_friendly_fire() -> void:
 
 	# Now put heroine into TIER_0_DEPLETED (recovery_cooldown > 0)
 	body.trigger_peak()
-	var game_over_fired: Array[bool] = [false]
-	var cb: Callable = func() -> void: game_over_fired[0] = true
-	body.combat_friendly_fire_game_over.connect(cb, CONNECT_ONE_SHOT)
 	var survived_depleted: bool = body.apply_molotov_to_heroine()
 	assert_false(survived_depleted, "Molotov on TIER_0_DEPLETED heroine must trigger Friendly-Fire Game Over")
-	assert_true(game_over_fired[0], "combat_friendly_fire_game_over signal must emit")
+	assert_true(sim.is_game_over and sim.log.last_of_kind(CombatEvents.GameOver) != null, "The Game Over is reported to the combat")
 
 
 func test_slg_daily_decay_overnight_sleep_and_rolling_saves() -> void:
@@ -259,14 +257,10 @@ func test_pin_rescue_window_is_purely_instability_driven() -> void:
 	_assert_approx(body.instability_gauge, 70.0, "Each pinned tick adds pin_instability_per_tick")
 	assert_true(sim.pins.is_heroine_pinned(), "Still pinned below 100% instability")
 
-	var resolutions: Array = []
-	var on_finish: Callable = func(res: int) -> void: resolutions.append(res)
-	sim.pin_resolved.connect(on_finish)
 	sim.command_wait() # 85
 	sim.command_wait() # 100 -> Peak
-	sim.pin_resolved.disconnect(on_finish)
 	assert_false(sim.pins.is_heroine_pinned(), "Pin ends exactly when instability reaches 100%")
-	assert_eq(resolutions, [PinSystem.Resolution.PEAK], "Resolution reported as PEAK")
+	assert_eq(_pin_resolutions(), [PinSystem.Resolution.PEAK], "Resolution reported as PEAK")
 	_assert_approx(body.instability_gauge, 100.0, "Instability is held at 100 through the collapse")
 
 
@@ -300,14 +294,10 @@ func test_self_unpin_requires_tier_3_or_better() -> void:
 	# Healthy (TIER_4): after self_unpin_delay_ticks she spends self_unpin_mana_cost and breaks free.
 	sim.pins.start_heroine_pin(null)
 	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_OVER_CLOTHES, "Healthy pin presents as over-clothes contact")
-	var resolutions: Array = []
-	var on_finish: Callable = func(res: int) -> void: resolutions.append(res)
-	sim.pin_resolved.connect(on_finish)
 	var total_before: float = body.mana_total
 	sim.command_wait()
-	sim.pin_resolved.disconnect(on_finish)
 	assert_false(sim.pins.is_heroine_pinned(), "TIER_4 heroine self-unpins after 1 pinned tick")
-	assert_eq(resolutions, [PinSystem.Resolution.SELF_UNPIN], "Resolution reported as SELF_UNPIN")
+	assert_eq(_pin_resolutions(), [PinSystem.Resolution.SELF_UNPIN], "Resolution reported as SELF_UNPIN")
 	_assert_approx(body.mana_total, total_before - gs.balance.self_unpin_mana_cost, "Self-unpin spends its mana cost")
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Back to STEP_DRIVEN")
 

@@ -84,8 +84,6 @@ func _setup_sandbox() -> void:
 		if not _load_painted_room(gs.balance):
 			grid.build_default_sandbox_room(gs.balance.wall_camera_radius_tiles)
 
-	if sim != null:
-		sim.release()
 	_pack_sandbox_loadout(gs.inventory)
 	sim = CombatSim.new(grid.map, gs.heroine, gs.balance, gs.inventory)
 	grid.bind_sim(sim)
@@ -99,9 +97,6 @@ func _setup_sandbox() -> void:
 	sim.add_enemy(PatrolEnemy.new(&"enemy_02", Vector2i(14, 5), Vector2.DOWN, [Vector2i(14, 5), Vector2i(14, 9)]))
 
 	sim.tick_completed.connect(_on_sim_tick_completed)
-	sim.pin_resolved.connect(_on_sim_pin_resolved)
-	if not sim.body.peak_triggered.is_connected(_on_peak_triggered):
-		sim.body.peak_triggered.connect(_on_peak_triggered)
 	var tm: TickManagerBus = _tm()
 	if tm != null:
 		tm.bind_sim(sim)
@@ -254,15 +249,7 @@ static func hold_close_offset(protagonist_cell: Vector2i, heroine_cell: Vector2i
 # View refresh and drawing
 # ==============================================================================
 
-func _on_sim_tick_completed(_tick_index: int) -> void:
-	refresh_tactical_overlays()
-
-
-func _on_sim_pin_resolved(_resolution: PinSystem.Resolution) -> void:
-	refresh_tactical_overlays()
-
-
-func _on_peak_triggered(_is_muffled_hold: bool, _bloom_radius_tiles: float) -> void:
+func _on_sim_tick_completed(_tick_index: int, _events: Array[CombatEvent]) -> void:
 	refresh_tactical_overlays()
 
 

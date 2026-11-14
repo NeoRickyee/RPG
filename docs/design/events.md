@@ -11,7 +11,7 @@ Two examples of what they cover:
 
 An event is a resource (`GameEvent`, one `.tres` file per event) with five parts:
 
-1. **Trigger.** The game signal it listens to, such as `peak_triggered`, a pin starting, a trap tile stepped on, a tick, entering a room, or an SLG phase starting. Any signal from `GameState` or `TickManager`, or a gameplay node, can be a trigger.
+1. **Trigger.** What it listens for, such as a Peak, a pin starting, a trap tile stepped on, a tick, entering a room, or an SLG phase starting. In combat a trigger is a kind of event in the combat log; a signal from `GameState` or `TickManager` can be one too.
 2. **Conditions.** Checks on current state, for example "is pinned", "Peak cause is Hold Close", "tier at most `TIER_2`", "Inspector present", or "day ≥ 3". Conditions only read state.
 3. **Chance and limits.** A probability, a weight against other events on the same trigger, and optionally "once per night", "once per save" or a cooldown in ticks.
 4. **Presentation.** A full-screen art cutaway (a still or a sequence), a portrait override, pixel animation or dialogue keys. It also names the `EscalationLevel` and `ConsentContext` it requests, and `ContentGate` decides what is actually shown.

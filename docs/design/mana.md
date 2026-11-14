@@ -56,7 +56,7 @@ A Peak can come from a pin, from a long fight, from spending mana to zero, or fr
 
 A Peak costs no extra calendar time. Time passes only as ticks pass.
 
-A `[Hold Close]` Peak differs only in presentation: its collapse has its own pixel animation and portrait. The cause is passed with the Peak (`peak_triggered(is_muffled_hold, ...)`), so presenters and events can tell the two apart.
+A `[Hold Close]` Peak differs only in presentation: its collapse has its own pixel animation and portrait. The cause is passed with the Peak (`CombatEvents.Peak.is_muffled_hold`), so presenters and events can tell the two apart.
 
 ## Daily persistence
 

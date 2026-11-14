@@ -6,10 +6,10 @@ extends Resource
 ## Events present what the rules already decided; they never invent outcomes.
 
 enum Trigger {
-	PEAK, ## `HeroineBody.peak_triggered`
-	STOOD_UP, ## `HeroineBody.heroine_stood_up`
-	HEROINE_PIN_STARTED, ## `CombatSim.heroine_pin_started` (an enemy or a trap)
-	TRAP_TRIGGERED, ## `CombatSim.trap_triggered`
+	PEAK, ## `CombatEvents.Peak`
+	STOOD_UP, ## `CombatEvents.StoodUp`
+	HEROINE_PIN_STARTED, ## `CombatEvents.PinStarted` (an enemy or a trap)
+	TRAP_TRIGGERED, ## `CombatEvents.TrapSprung`
 	TICK, ## `CombatSim.tick_completed`
 }
 

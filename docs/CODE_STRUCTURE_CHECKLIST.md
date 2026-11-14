@@ -6,9 +6,8 @@ What already works and should stay: the sim is headless and takes its dependenci
 
 ## Order of work
 
-1. Rewrite B: ticks return events. The tests run headless and in CI, which is the safety net.
-2. Rewrite C: the room view, which consumes what B produces.
-3. The remaining items, in any order.
+1. Rewrite C: the room view, which animates the events the sim now logs. The tests run headless and in CI, which is the safety net.
+2. The remaining items, in any order.
 
 Every rewrite deletes the code it replaces in the same change, and ports or deletes that code's tests.
 
@@ -29,21 +28,12 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 
 ## Rewrite B: ticks return events
 
-**Today.** A tick mutates state and emits `tick_completed`. Views compare nothing; they re-read everything and snap to it, which is why enemies "jump". Crouch, stance and `[Hold Close]` change state with no signal, so the controller refreshes by hand after every input. `EventDirector` is wired to five separate signals, two of them on `HeroineBody`, which outlives the sim (hence `release()`).
+**Done.** Everything that happens is written to `CombatSim.log` as a typed `CombatEvent` (`scripts/sim/events/`), in order. `advance_tick` returns the events since the last tick and `tick_completed` carries them. `EventDirector` and `TickManager` read the log, so a new trigger is a new branch in `EventDirector._trigger_context`, not a new signal. Her body reports a Peak, standing up and the Game Over into the log of the combat it is bound to (`HeroineBody.bind_combat`), which is why `release()` is gone. `FireSystem` keeps its burning set and `WorldView` keeps the enemies' vision cells until a watcher moves.
 
-**Proposed.** Applying an action appends typed events to the tick's log (`UnitMoved`, `Sighted`, `AlertRaised`, `PinStarted`, `PinEnded`, `Hit`, `Peak`, `StoodUp`, `FireStarted`, `TrapSprung`). `advance_tick` returns the log and emits it once.
-
-**What it buys.**
-- Views animate what happened in order: a step tween per `UnitMoved`, a flash per `Hit`. Phase 6 sprites need exactly this.
-- `EventDirector` triggers become "an event of this type was logged". A new trigger needs no new signal or wiring.
-- Tests assert on the log ("she was pinned by enemy_02 on tick 3") instead of probing state after the fact.
-- The log is a free debugging and replay tool.
-
-**Cost.** Small now that Rewrite A is in: `Action.apply`, `move_unit`, the three owner systems and the handful of resolution functions in `CombatSim` are the only places that change state.
-
-- [ ] Event types and the per-tick log, written by the apply path.
-- [ ] `EventDirector` and `TickManager` listen to the log; remove their connections to `sim.body` and remove `release()`.
-- [ ] Cache burning, occupied and watched cells once per tick; today they are rebuilt on every call.
+**Small follow-ups.**
+- [ ] **Views animate the events.** The sandbox still redraws everything on `tick_completed`. A step tween per `UnitMoved` and a flash per `Hit` belong with the pawn scenes (Rewrite C).
+- [ ] **Orders are not logged.** Crouch, stance and `[Hold Close]` change state without an event, so the controller still refreshes by hand after every input. Add events for them when the HUD needs to react.
+- [ ] **Tests can assert on the log.** New tests should ("she was pinned by enemy_02 on tick 3"); the old ones still probe state.
 
 ## Rewrite C: the room is a scene tree
 

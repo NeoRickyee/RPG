@@ -27,21 +27,24 @@ func clear() -> void:
 	_fighters.clear()
 
 
-## One exchange per tick between her and `fighters` (everyone in the fight, in the sim's enemy order). She strikes
-## first, at the first of them; then each of them lands a hit. Each of her attacks costs `heroine_attack_mana_cost`
-## and each hit on her costs that enemy's `EnemyType.attack_mana_cost`, so a long fight drives her to a Peak.
-func exchange_blows(fighters: Array[Enemy], heroine: Heroine, body: HeroineBody, balance: BalanceConfig) -> void:
+## One exchange per tick between her and everyone in the fight (in the sim's enemy order). She strikes first, at
+## the first of them; then each of them lands a hit. Each of her attacks costs `heroine_attack_mana_cost` and each
+## hit on her costs that enemy's `EnemyType.attack_mana_cost`, so a long fight drives her to a Peak.
+func exchange_blows(sim: CombatSim) -> void:
+	var fighters: Array[Enemy] = sim.world.get_fighting_enemies()
 	if fighters.is_empty():
 		return
+	var body: HeroineBody = sim.body
 	var target: Enemy = fighters[0]
-	heroine.face_cell(target.cell)
-	var damage: float = balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
+	sim.heroine.face_cell(target.cell)
+	var damage: float = sim.balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
 	if target.is_alerted():
-		damage *= balance.alerted_damage_multiplier
-	body.spend_mana(balance.heroine_attack_mana_cost)
-	target.take_damage(damage)
+		damage *= sim.balance.alerted_damage_multiplier
+	body.spend_mana(sim.balance.heroine_attack_mana_cost)
+	sim.damage_enemy(target, damage, sim.heroine)
 	for enemy in fighters:
 		if body.is_heroine_collapsed():
 			break
 		if has(enemy):
+			sim.log.add(CombatEvents.Hit.new(enemy, sim.heroine, enemy.type.attack_mana_cost))
 			body.spend_mana(enemy.type.attack_mana_cost)
