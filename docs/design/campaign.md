@@ -18,6 +18,12 @@ The base game has three chapters. Day counts are pacing targets, not deadlines. 
 
 **Two playthroughs (deferred).** In Playthrough 1, players who try their best should still fail to protect her completely, in a fair way. In Playthrough 2, full protection comes from understanding the systems, not from memorising levels.
 
+## Consequences (draft)
+
+What happens in the evening is never taken away as a penalty: no lost chapter, save, item or money. The game remembers it instead, as content: her portrait and dialogue the next day, morning and night events, side stories. To a protector that memory is the loss; to a watcher it is what they came for.
+
+Good nights are remembered the same way. She names what he did ("you cleared that trap before I reached it"), and nights without hard escalation build trust (`intimacy_level`, deferred). Every memory is a flag set by a game event in combat, never by a script.
+
 ## A day
 
 One SLG tick is 30 minutes.

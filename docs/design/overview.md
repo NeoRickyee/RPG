@@ -1,6 +1,21 @@
 # Game Overview
 
-A tactical stealth RPG with a light life-sim (SLG) layer. The player is a non-magical young man who escorts and supports his girlfriend, a magical girl, through monster quarantine zones at night. Both move on a grid of 1x1 tiles, and time only moves when he acts. The model is Klei's *Invisible, Inc.* and *Mark of the Ninja*: information is fun, ambiguity is frustrating.
+A tactical stealth RPG in the NTR genre, with a light life-sim (SLG) layer. NTR stories are built on the fear of losing a partner to someone else. The player is a non-magical young man who escorts and supports his girlfriend, a magical girl, through monster quarantine zones at night. Both move on a grid of 1x1 tiles, and time only moves when he acts. The combat model is Klei's *Invisible, Inc.*
+
+## Design goal
+
+Make the player care about her, then put that bond under a threat he can only partly control.
+
+- **The bond comes first.** Chapter 1 and the SLG days build the relationship before the stakes rise.
+- **She stays loyal.** The threat always comes from outside the couple. She resists and is distressed by contact; her feelings for him never drift, in the story, the dialogue or the portrait art.
+- **She is strong, he is not.** She holds her own against one or two enemies. Danger comes from places the level makes hard, such as dense rooms and traps. He cannot fight; he scouts, lures, disarms and rescues.
+- **Helplessness has a place.** He feels it when he can only hide from an enemy, when she is fighting and he cannot step in, and when he is pinned himself.
+- **Protecting her is rewarding.** Tuning and story aim to make most players want to protect her. Steering her out of a 1v3, clearing a trap before she reaches it and keeping her out of hard grabs are the wins the player should feel.
+- **Watching is never punished.** Some players come for the genre content. Letting it happen never blocks progress (see consequences in [campaign.md](campaign.md)).
+
+## Fair, not transparent
+
+The rules are clear; the state may be hidden. Mechanics behave the way players expect, and every failure shows why it happened. What the player knows at a given moment is limited on purpose: her vision cone is never drawn, and outside his sight she is hidden (see [heroine.md](heroine.md)). Not knowing where she is creates tension. Not knowing what the rules will do is a bug.
 
 ## Premise
 
@@ -14,21 +29,21 @@ A tactical stealth RPG with a light life-sim (SLG) layer. The player is a non-ma
 
 ## Design pillars
 
-1. **Mechanism over rules.** Outcomes come from game state: `instability_gauge`, outfit tier, mana, HP, action energy and line of sight. Thresholds are `BalanceConfig` values. Avoid scripted timers and one-off effects.
+1. **Mechanism over rules.** Outcomes come from game state: `instability_gauge`, outfit tier, mana, HP, action energy and line of sight. Thresholds are `BalanceConfig` values. Avoid scripted timers and one-off effects; when one seems necessary, raise it first.
 2. **No bars.** Status is shown through the heroine's portrait and the crystal (see [ui.md](ui.md)).
 3. **Fail forward.** There is no Game Over screen, with one exception: throwing a Molotov on her while she is collapsed.
-4. **Hard escalation is always avoidable.** Surface contact (L1–L2) can happen naturally and sets the stakes. Hard escalation (L3+) must always be preventable through play: cameras, traps, lures, escorts and rescues.
+4. **Hard escalation is always avoidable.** Surface contact (L1–L2) can happen naturally and sets the stakes. Hard escalation (L3+) must always be preventable through play: cameras, traps, lures, escorts and rescues. Story beats can be scripted, but a script never decides hard escalation: no cutscene takes that outcome out of the player's hands.
 5. **Player intent is free.** Protector, watcher and saboteur are all valid ways to play. Default tuning targets the protector's emotional arc.
 6. **Numbers are placeholders.** Every value is tuned in playtests toward "tough but fair". `data/BalanceConfig.gd` holds the current defaults.
 
-## Terminology
+## When the spec is silent
 
-| Term | Meaning |
-|---|---|
-| `outfit_integrity_tier` | `TIER_4_INTACT` to `TIER_0_DEPLETED`. How `mana_current` is presented. |
-| `GrabState` | What an active pin depicts: `GRAB_OVER_CLOTHES`, `GRAB_EXPOSED_CONTACT`, `GRAB_HARD_ESCALATION`. Derived live from the outfit tier. |
-| `EscalationLevel` | The content level an encounter requests from `ContentGate`, `L0_NONE` to `L5_HARD_ESCALATION_MAX`. L1–L2 is surface contact, L3+ is hard escalation. |
-| Peak | An event (`trigger_peak`), not a stage. See [mana.md](mana.md). |
-| Collapse | The `recovery_cooldown` after every Peak. |
-| Weakened | The few ticks after a collapse when she moves and hits at reduced strength. |
-| Hard Fight | Any fight against an alerted (`!`) enemy. It is the normal fight system with a damage penalty, not a separate mode. |
+The system docs are the spec. When they don't cover a case, or two rules conflict, choose in this order:
+
+1. Hard escalation stays avoidable, and no script decides it.
+2. The protector could have seen it coming and prevented it.
+3. The rules are predictable; hidden state is fine.
+4. She wins fair fights; danger comes from the level, not from her being weak.
+5. Use a mechanism that already exists before adding a new one.
+
+If none of these settles it, ask, and add the answer to the owning doc.

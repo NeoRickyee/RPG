@@ -15,6 +15,8 @@ All numbers are `BalanceConfig` placeholders. Outcomes come from HP, mana, facin
 
 Each enemy hit that lands on her calls `spend_mana(enemy_attack_mana_cost)`, set per enemy type. Her own attacks call `spend_mana(heroine_attack_mana_cost)`, which is 0 by default. Spending raises instability, so a long fight drives her to a Peak in any stance, including `PASSIVE_FOLLOW`.
 
+Tuning target: against two enemies at once she wins at a clear mana cost. Against three she does poorly and needs his help. Against four she cannot win. Dense rooms are where the danger comes from.
+
 ## Fight or pin: her facing decides
 
 When an enemy reaches her, her facing decides what happens:

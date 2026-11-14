@@ -1,6 +1,6 @@
 # Agent Guide
 
-A Godot 4 tactical stealth RPG with a light life-sim layer. The current milestone is a playable combat demo in graybox (Phase 2). Start with [docs/design/overview.md](docs/design/overview.md).
+A Godot 4 tactical stealth RPG with a light life-sim layer. The current milestone is a playable combat demo in graybox (Phase 2). To build a feature, start with [DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) and the system doc below; the docs in `docs/design/` are the spec. Read [overview.md](docs/design/overview.md) for the design goal, and when a spec is silent or two rules conflict.
 
 ## Where things are
 
@@ -8,7 +8,7 @@ Each rule is written in one place. Change it there, not in a summary.
 
 | Read this | When you work on |
 |---|---|
-| [design/overview.md](docs/design/overview.md) | Premise, design pillars, terminology |
+| [design/overview.md](docs/design/overview.md) | Design goal, premise, pillars, and how to decide when a spec is silent |
 | [design/mana.md](docs/design/mana.md) | Mana and instability formulas, outfit tiers, Peak, the crystal |
 | [design/stealth.md](docs/design/stealth.md) | Grid, ticks and energy, vision, crouch, scent, detection, noise |
 | [design/combat.md](docs/design/combat.md) | Damage, fight or pin, target priority, pins, rescue, fail-forward |
@@ -19,19 +19,18 @@ Each rule is written in one place. Change it there, not in a summary.
 | [design/events.md](docs/design/events.md) | Data-driven events and full-screen cutaways (traps, story beats) |
 | [design/campaign.md](docs/design/campaign.md) | Chapters, the SLG day, saves, story and side stories |
 | [design/ui.md](docs/design/ui.md) | Split-screen layout, portrait, crystal widget |
-| [tech/architecture.md](docs/tech/architecture.md) | Engine stack, autoloads, canonical variable names |
+| [tech/architecture.md](docs/tech/architecture.md) | Engine stack, autoloads, canonical names and game terms |
 | [tech/content-gating.md](docs/tech/content-gating.md) | Full vs. storefront builds, `ContentGate` |
 | [tech/room-authoring.md](docs/tech/room-authoring.md), [tech/wall-authoring.md](docs/tech/wall-authoring.md) | Painting rooms, props, walls, wall cameras |
 | [DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) | Phases and what is in scope now |
+| [CODE_STRUCTURE_CHECKLIST.md](docs/CODE_STRUCTURE_CHECKLIST.md) | Refactors that make the code easier to read and extend. Delete an item when it lands. |
 | [DESIGN_CHECKLIST.md](docs/DESIGN_CHECKLIST.md) | Open questions and the code to-do list. When an item lands, write the rule into its doc and delete the item. |
 
 All numbers are playtest placeholders. `data/BalanceConfig.gd` holds the defaults.
 
 ## Design rules
 
-- **Mechanism over rules.** Outcomes come from game state (instability, outfit tier, mana, HP, energy, line of sight). Put thresholds in `BalanceConfig`. Before adding a bespoke timer or special case, ask.
-- **Gate presentation, never mechanics.** Every build plays the same. Presenters ask `ContentGate` what to show.
-- **Hard escalation (L3+) must stay avoidable** through gameplay.
+The pillars in [overview.md](docs/design/overview.md) apply to every change, especially: outcomes come from game state with thresholds in `BalanceConfig`, hard escalation stays avoidable, and builds gate presentation, never mechanics ([content-gating.md](docs/tech/content-gating.md)).
 
 ## Code rules
 

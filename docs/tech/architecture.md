@@ -52,7 +52,7 @@ These are the canonical names; use them in code, scenes and docs.
 | `instability_gauge` | float, 0..100 | Share of `mana_total` locked away. Drives scent radius, blush and crystal pulse. |
 | `mana_current` | float | Always `mana_total * (1 - instability_gauge / 100)`. |
 | `spell_strain_factor` | float, 0.35 | How much spending while unstable raises instability. |
-| `outfit_integrity_tier` | enum | Presentation of `mana_current`. |
+| `outfit_integrity_tier` | enum, `TIER_4_INTACT`..`TIER_0_DEPLETED` | Presentation of `mana_current`. |
 | `recovery_cooldown` | ticks | The collapse after a Peak. |
 | `aura_scent_radius` | float, 3.5..8 tiles | Her scent ring. |
 | `crystal_charge` | float, 0..150 | Mana stored in the crystal. |
@@ -65,6 +65,17 @@ These are the canonical names; use them in code, scenes and docs.
 | `enemy_adaptation_tier` | int, 0..3 | Rises when she repeatedly sweeps the same area (to be designed). |
 | `rival_interference_level` | int, 0..5 | Inspector escalation, set by events. |
 | `event_flags` | bitmask | Story event triggers. |
+
+## Game terms
+
+| Term | Meaning |
+|---|---|
+| `GrabState` | What an active pin depicts: `GRAB_OVER_CLOTHES`, `GRAB_EXPOSED_CONTACT`, `GRAB_HARD_ESCALATION`. Derived live from the outfit tier. |
+| `EscalationLevel` | The content level an encounter requests from `ContentGate`, `L0_NONE` to `L5_HARD_ESCALATION_MAX`. L1–L2 is surface contact, L3+ is hard escalation. |
+| Peak | An event (`trigger_peak`), not a stage. See [mana.md](../design/mana.md). |
+| Collapse | The `recovery_cooldown` after every Peak. |
+| Weakened | The few ticks after a collapse when she moves and hits at reduced strength. |
+| Hard Fight | Any fight against an alerted (`!`) enemy. It is the normal fight system with a damage penalty, not a separate mode. |
 
 ## Localisation
 
