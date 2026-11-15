@@ -19,10 +19,8 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 **Done.** Every unit decides an `Action` and `CombatSim` applies it (`scripts/sim/actions/`). The protagonist pays energy like everyone else (`CombatSim.perform`). `WorldView.blockers_for` is the one occupancy rule and `CombatSim.move_unit` the one way to walk, so enemies no longer overlap. Her priority ladder and the escape dash are in her brain (`CompanionController`), which is stateless and reads a `WorldView`. `CombatSim` only knows `Enemy`, whose `State` is now only what it knows; who is pinned, who is fighting and what is burning each have one owner (`PinSystem`, `FightSystem`, `FireSystem`). An enemy's numbers are an `EnemyType` file (`data/enemies/`). What he carries is an `Inventory` of `Item` resources, used through one `UseItemAction`.
 
 **Small follow-ups.**
-- [ ] **Item numbers.** Item tuning (`molotov_*`, `crystal_*`) is still flat in `BalanceConfig`. Move it onto the item files if two items ever need the same field with different values.
 - [ ] **Targeting.** Hotkeys aim an item with `Item.default_target`. A real targeting UI replaces it.
 - [ ] **Playtest bug 2 is now a one-line decision.** `CombatSim.perform` loops ticks until he can act again, so a crouched step still passes two ticks in one key press. Dropping the loop (one tick per key press, the step lands on the second) is the fix proposed in DESIGN_CHECKLIST.md; it needs the view to show a half-finished step.
-- [ ] **Port the sim tests to `SimGridMap.from_rows`** and split them one behaviour per test (see Tests).
 
 ## Rewrite B: ticks return events
 
@@ -30,7 +28,6 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 
 **Small follow-ups.**
 - [ ] **Orders are not logged.** Crouch, stance and `[Hold Close]` change state without an event, so the controller still refreshes by hand after every input. Add events for them when the HUD needs to react.
-- [ ] **Tests can assert on the log.** New tests should ("she was pinned by enemy_02 on tick 3"); the old ones still probe state.
 
 ## Rewrite C: the room is a scene tree
 
@@ -42,32 +39,32 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 
 ## Heroine body
 
-- [ ] **Move presentation out of `HeroineBody`.** Crystal brightness, flicker, tint, ring count and `get_portrait_shader_params` (with opacity numbers written in the code) are HUD concerns. So is `get_grab_escalation_level`, which makes a sim class depend on `ContentGateBus`. Put them in a presenter that reads the body. The crystal tints and flicker rates then leave `BalanceConfig` too.
-- [ ] **Position telemetry does not belong to her mana.** `grid_distance_to_heroine` and `is_in_camera_light` are pushed in as a side effect of planning a step. The sim knows both cells; compute them where they are shown.
-- [ ] **Read balance, do not copy it.** `mana_max` and `spell_strain_factor` are copied from `BalanceConfig` in three functions, and `SimGridMap.vision_min_coverage` is copied once more.
-- [ ] **Emit on change.** `_recalculate_invariant_and_telemetry` emits `mana_state_changed` on every call, several times per tick.
-- [ ] **Use the predicates that exist.** `recovery_cooldown > 0` is written out 11 times next to `is_heroine_collapsed()`.
+**Done.** `HeroineBody` is her rules only: it reads its numbers from `BalanceConfig`, has no signals and no position telemetry. How she looks is in `HeroinePresenter`.
+
+- [ ] **One more copied number.** `SimGridMap.vision_min_coverage` is set from `BalanceConfig` by `CombatSim`, so a map without a combat uses its own default. The map knows no `BalanceConfig`; hand it one, or pass the threshold to `Sight`.
+- [ ] **`is_self_suppressing` is never set.** The body applies its rules, but nothing in her AI turns it on yet.
 
 ## Map
 
-- [ ] **Split `SimGridMap` (665 lines)** into tiles and pathfinding, sight geometry, and wall cameras. The sight code is the most valuable and best tested part; it deserves its own file.
-- [ ] **One pathfinder.** `AStarGrid2D` is used until a chair row exists, then `AStar2D`, each with its own copy of the "temporarily block these cells" code. `AStar2D` covers both cases and the rooms are small.
-- [ ] **One line-of-sight test.** `has_line_of_sight` samples four points per tile; vision uses an exact grid walk (`_cast_sight_ray`). A crystal throw and a vision cone can disagree at a corner.
-- [ ] **Nearest reachable cell in one search.** `find_exit_path` runs a full A* for every cell in a growing square (up to 81 per burning unit per tick); `choose_regroup_cell`, `step_toward_contact` and `_landing_next_to` each do their own version. One breadth-first search to a set of goal cells replaces all four.
+**Done.** `SimGridMap` is tiles, paths and the camera list; sight is in `Sight` and one camera in `WallCamera`. There is one path graph, one line-of-sight rule (the vision shape) and one breadth-first search for "the nearest of these cells".
+
+- [ ] **Sight caches live on the map.** `SimGridMap.sight_cache` is `Sight`'s, kept on the map so the map can empty it when a tile changes. Fine at this size; a sight object per map would own it if sight grows (moving blockers, doors).
 
 ## Campaign, events and data
 
-- [ ] **`once_per_save` is not saved.** `EventDirector._fired_once` is not part of the save dictionary, so a reload replays those events.
-- [ ] **Named event flags.** `event_flags` is an `int` bitmask, and `set_event_flags = 4` in a `.tres` tells the reader nothing.
-- [ ] **Event conditions will not scale as fields.** Each new condition is a new export on `GameEvent` and a new line in `conditions_pass`. Switch to a list of small condition and effect resources; with Rewrite B a condition can also match on the event that fired.
-- [ ] **Save migration.** `load_save_slot` rejects every version except the current one. Add a step-by-step upgrade before the first format change. `current_daily_phase` is saved but derived from the tick.
-- [ ] **Unused balance fields.** `camera_light_aura_reduction`, `crouch_aura_reduction`, `spinning_camera_*`, `restraint_trap_pin_ticks`, `doorbell_*`, `stone_*`, `crystal_max_charge`, `protagonist_walk_energy_cost` and `protagonist_sprint_energy_cost` appear to be read by nothing outside tests. Delete them or mark them as planned.
-- [ ] **Group `BalanceConfig`.** About a hundred flat fields. Sub-resources per system (mana, stealth, items, schedule) keep the inspector and the diffs readable once enemy types and item stats move out.
+**Done.** An event's conditions and effects are lists of small resources, story flags have names, the flags and the once-only events that played are saved, an older save is upgraded on load, and `BalanceConfig` holds only fields something reads, grouped by system.
+
+- [ ] **Two balance fields wait for their rule.** `self_unpin_damage` (on DESIGN_CHECKLIST.md) and `crystal_max_charge` (nothing charges a crystal yet) are read by nothing.
+- [ ] **Event triggers are an enum.** `EventDirector._trigger_of` maps a logged event to a `GameEvent.Trigger`. Triggers outside combat (an SLG phase starting, entering a room) need a second source; decide the shape when the first one is built.
+- [ ] **Item numbers.** `molotov_*` and `crystal_*` are their own groups in `BalanceConfig`. Move them onto the item files once a second item of a kind needs different values.
 
 ## Tests
 
-- [ ] **One behaviour per test.** Names like `test_illuminated_dash_assassination_and_zero_knockback_double_enemy_chain` cover several rules in 50 to 100 lines; a failure does not say which rule broke. Split them while porting for Rewrite A.
-- [ ] **One file per class,** mirroring `scripts/sim/`. The Phase 2 suite is 1,447 lines.
+**Done.** The two phase suites are split into one file per class with one behaviour per test (210 tests). `tests/SimTest.gd` is the shared setup, and rooms are drawn as text.
+
+- [ ] **Tests reach into private state in a few places.** `sim._broadcast_alert`, `tm._process` and `sim.fires.zones[0]` are called from tests because nothing public does the same. Add a public way in when one of them next changes.
+- [ ] **`test_small_classes.gd` and `test_items_and_fire.gd` each cover several classes.** Split them when any of those classes grows more than a handful of tests.
+- [ ] **Balance changes inside a test are not undone on failure.** One test sets `aura_pulse_interval_ticks` on the shared `default_balance.tres` and restores it at the end; give `SimTest` its own copy of the balance if more tests need to tune numbers.
 
 ## Libraries
 

@@ -3,11 +3,11 @@ extends Node2D
 ## A wall camera: the bracket on the wall face, the housing, and the pulsing lens in front of it. The node sits
 ## on the lens (`WallCamera.light_origin`), which is also its sort line.
 
-var camera: SimGridMap.WallCamera
+var camera: WallCamera
 var _anim_time: float = 0.0
 
 
-func _init(p_camera: SimGridMap.WallCamera) -> void:
+func _init(p_camera: WallCamera) -> void:
 	camera = p_camera
 	position = camera.light_origin * float(Grid.TILE_PX)
 

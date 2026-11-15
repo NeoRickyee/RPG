@@ -76,8 +76,8 @@ func refresh() -> void:
 	heroine_seen_cells.clear()
 	if show_heroine_debug:
 		var her_range: float = heroine.get_vision_range(balance)
-		heroine_vision_poly = _to_px(map.get_vision_polygon(map.cell_center(heroine.cell), heroine.facing, her_range, cone_deg, heroine.is_crouching))
-		heroine_seen_cells = map.compute_cone_cells(heroine.cell, heroine.facing, her_range, cone_deg, heroine.is_crouching)
+		heroine_vision_poly = _to_px(Sight.polygon(map, map.cell_center(heroine.cell), heroine.facing, her_range, cone_deg, heroine.is_crouching))
+		heroine_seen_cells = Sight.cone_cells(map, heroine.cell, heroine.facing, her_range, cone_deg, heroine.is_crouching)
 
 	watched_enemy_cells.clear()
 	intent_arrows.clear()
@@ -87,10 +87,10 @@ func refresh() -> void:
 			continue
 		var in_light: bool = sim.world.is_cell_lit(enemy.cell)
 		if sim.is_cell_visible_to_player(enemy.cell) and not sim.pins.is_pinner(enemy):
-			for cell in map.compute_cone_cells(enemy.cell, enemy.facing, enemy.type.vision_tiles, cone_deg, false):
+			for cell in Sight.cone_cells(map, enemy.cell, enemy.facing, enemy.type.vision_tiles, cone_deg, false):
 				watched_enemy_cells[cell] = true
 			var cone := ConeOverlay.new()
-			cone.poly = _to_px(map.get_vision_polygon(map.cell_center(enemy.cell), enemy.facing, enemy.type.vision_tiles, cone_deg, false))
+			cone.poly = _to_px(Sight.polygon(map, map.cell_center(enemy.cell), enemy.facing, enemy.type.vision_tiles, cone_deg, false))
 			cone.color = Palette.THREAT
 			if enemy.state == Enemy.State.SUSPICIOUS:
 				cone.color = Palette.SUSPICION

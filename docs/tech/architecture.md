@@ -6,19 +6,19 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 
 | Area | Target | Graybox today |
 |---|---|---|
-| Pathfinding | `AStarGrid2D`, 4 directions | Same |
+| Pathfinding | `AStar2D`, 4 directions | Same |
 | Map | `TileMapLayer` painted in the editor, `RoomProp` scenes for furniture | Same (see [room-authoring.md](room-authoring.md)) |
-| Vision and fog | Exact visibility shapes from the sim, lit through a mask shader | Same: `SimGridMap.get_vision_polygon`, `VisionMask`, `scene_lit.gdshader` |
+| Vision and fog | Exact visibility shapes from the sim, lit through a mask shader | Same: `Sight.polygon`, `VisionMask`, `scene_lit.gdshader` |
 | AI | `LimboAI` behaviour trees and state machines | Hand-written state machines (`PatrolEnemy`, `CompanionController`) |
 | UI | `CanvasLayer` + global `Theme` | Not built (Phase 3) |
-| Tests | Headless suites | GUT 9.7 (`addons/gut`): `tests/test_phase1_core.gd`, `tests/test_phase2_stealth_sandbox.gd`, run from the command line or the GUT panel |
+| Tests | Headless suites | GUT 9.7 (`addons/gut`): one file per class in `tests/` (`test_pins.gd`, `test_sight.gd`, ...), one behaviour per test, run from the command line or the GUT panel. Tests that need a combat extend `tests/SimTest.gd` |
 
 ## Autoloads
 
-- **`GameState`** (`GameStateBus`): campaign state only: the SLG calendar (`DailyPhase`), progression flags, the protagonist's loadout and the rolling saves (JSON with a `version` field, written to a temp file and renamed). It keeps the heroine's `HeroineBody` across days in `GameState.heroine` and saves it, but never runs combat rules.
+- **`GameState`** (`GameStateBus`): campaign state only: the SLG calendar (`DailyPhase`), named story flags, the once-only events that have played, the protagonist's loadout and the rolling saves (JSON with a `version` field, written to a temp file and renamed; an older version is upgraded step by step on load). It keeps the heroine's `HeroineBody` across days in `GameState.heroine` and saves it, but never runs combat rules.
 - **`TickManager`** (`TickManagerBus`): the real-time clock for the bound `CombatSim`: hold `Space`, Play and Fast, and the pause during event cutaways. It holds no game state.
 - **`ContentGate`** (`ContentGateBus`): presentation ceilings per build. See [content-gating.md](content-gating.md).
-- **`EventDirector`** (`EventDirectorBus`): picks and plays `GameEvent` resources (`data/events/*.tres`) when something is logged in combat. See [events.md](../design/events.md).
+- **`EventDirector`** (`EventDirectorBus`): picks and plays `GameEvent` resources (`data/events/*.tres`) when something is logged in combat. An event's conditions and effects are lists of small resources (`EventCondition`, `EventEffect`, in `scripts/events/`). See [events.md](../design/events.md).
 
 ## Combat simulation
 
@@ -30,14 +30,16 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 | `Action` (`scripts/sim/actions/`) | One thing a unit does: `MoveAction`, `StepAction`, `WaitAction`, `DashStrikeAction`, `UseItemAction` and so on. Each says whether it is possible (`can_apply`), what it costs him, and what it does (`apply`). Something new a unit can do is a new script here. |
 | `CombatLog`, `CombatEvent` (`scripts/sim/events/`) | Everything that happened, in order, as typed events (`CombatEvents.UnitMoved`, `PinStarted`, `Hit`, `Peak` and so on). The sim adds an event wherever it changes state. Listen to `log.logged` to react at once, take a tick's events from `tick_completed`, or read `log.history`; `print(sim.log)` is the story of the fight. |
 | `WorldView` | What a brain reads to decide: the map, the units, and shared questions such as `blockers_for(unit)` (the one occupancy rule), `is_engaged(enemy)`, burning cells, enemy vision cells and whether she is fighting. It changes nothing. |
-| `HeroineBody` | Her mana, instability, outfit tier, Peak, collapse, weakened ticks, dash cooldown and the aura. Enums: `OutfitIntegrityTier`, `GrabState`, `StatusEffect`. Reads pin state from the `PinSystem` of the combat it is bound to (`bind_combat`) and reports a Peak, standing up and the Game Over into that combat's log. |
+| `HeroineBody` | Her mana, instability, outfit tier, Peak, collapse, weakened ticks, dash cooldown and the aura. Enums: `OutfitIntegrityTier`, `GrabState`, `StatusEffect`. Reads pin state from the `PinSystem` of the combat it is bound to (`bind_combat`) and reports a Peak, standing up and the Game Over into that combat's log. Its numbers are read from `BalanceConfig` each time, never copied. It has no signals: views read it after a tick. |
 | `PinSystem` | The only record of who is pinned, by whom (an enemy or a room trap), and for how many ticks. Reports `Resolution` (`PEAK`, `SELF_UNPIN`, `FIRE`). |
 | `FightSystem` | The only record of who is fighting her, and the exchange of blows. |
 | `FireSystem` | The only record of what is burning and for how long. |
 | `Inventory` | What the protagonist carries: a count per `Item`, the heavy-slot limit, and the crystal's charge. `GameState` keeps it across days and saves it. |
 | `Item` (`scripts/sim/items/`, files in `data/items/`) | One kind of carried thing. The file says how it is carried (slot, cap, whether using it uses it up); the script says when it can be used and what it does (`MolotovItem`, `CrystalItem`). `UseItemAction` asks the item, so a new item is a new script and file, listed in `Items`. |
 | `EnemyType` (`data/EnemyType.gd`, files in `data/enemies/`) | One kind of enemy: its numbers (HP, hit cost, vision range, speed in each state) and the `Enemy` subclass that decides for it (`behaviour`). `create` builds one; `EnemyTypes` lists them by name. |
-| `SimGridMap` | Works in tile units, never pixels. `from_rows` builds one from text for tests. Exact vision and light shapes (`get_vision_polygon`) and the quarter-tile rule (`vision_tile_min_coverage`). Tiles, walkability, chair-row pass axes, pathfinding, line of sight, vision cones, wall-camera light. |
+| `SimGridMap` | Works in tile units, never pixels. `from_rows` builds one from text for tests. Tiles, walkability and chair-row pass axes. Paths: `get_grid_path` from one cell to another (one `AStar2D` graph, with cells blocked or avoided per search), and `find_path_to_nearest` and `find_path_out_of` for the nearest of several cells (one breadth-first search). `has_clear_run` is the straight line a Dash needs. Keeps the wall cameras and the cells they light. |
+| `Sight` | What can be seen from where on a map: exact vision and light shapes (`polygon`) and the quarter-tile rule (`vision_tile_min_coverage`). Vision cones, camera light and the clear line a throw needs (`has_line_of_sight`) all use the same shape, so they agree at every corner. |
+| `WallCamera` | One camera: where it hangs (`mount`) and the shape it lights. |
 | `Unit`, `Protagonist`, `Heroine`, `Enemy`, `PatrolEnemy` | Cell, facing, crouch, `ActionEnergy`, and `decide(world)`, which returns the unit's next `Action`. `CombatSim` only knows `Enemy`. A kind of enemy is an `EnemyType` file for its numbers and an `Enemy` subclass like `PatrolEnemy` for its behaviour; kinds that behave alike share the subclass. `Enemy.State` is what it knows (`PATROL`, `SCENT_DRIFT`, `SUSPICIOUS`, `ALERT`); whether it is holding someone or fighting is asked from `PinSystem` and `FightSystem`. |
 | `CompanionController` | The heroine's brain, stateless: her action priorities (leave fire, free him, revive him, regroup), the follow step and its preview, when she joins his step, and the checks behind `[Q]`, `[Hold Close]` and the Dash. |
 | `Grid` | Constants every layer shares: `TILE_PX`, `NO_CELL`, `CARDINALS`, and the range check `Grid.within`. |
@@ -59,11 +61,12 @@ The room is shown as it is painted (`scenes/combat/`). Views read the sim and de
 | `RoomCamera` | Frames the room in the tactical view and follows the protagonist without leaving the room. |
 | `Palette` | The colours of the tactical view that mean something (ally, threat, scent, intent). |
 | `VisionMask` | The player's light as a texture (below). |
+| `HeroinePresenter` | How her state looks: crystal glow, heartbeat and tint, the portrait shader parameters, and the escalation level a pin asks `ContentGate` for. Reads `HeroineBody` and `Inventory`; holds the look constants. |
 | `StealthSandboxController`, `SandboxHud` | The sandbox: creates the sim, fills it from the room's `Encounter` and maps input to the sim's `command_*` wrappers; draws the dock and the `F1` telemetry. |
 
 Fog of war is a sim rule (`CombatSim.is_cell_visible_to_player`, `is_enemy_visible_to_player`, `is_enemy_detected_by_player`); the view and the HUD ask the same questions.
 
-Lighting: `VisionMask` (a `SubViewport`) draws the player's light (his vision shape, camera light, fire, his own tile) as a white mask, using `get_vision_polygon(..., into_blockers = true)` so the near side of walls and furniture is lit. `scene_lit.gdshader` keeps lit pixels in colour and greys out the rest. The floor reads the mask where each pixel is; walls, props and pawns read it on their ground footprint, so tall things are lit by where they stand, not by where they are drawn. Every upright thing shares one material; where it stands is an instance uniform set per node (`RoomView.light_upright`). The shader also carries the wall cutaway fade. Tune the look with its `lit_*` and `shadow_*` uniforms.
+Lighting: `VisionMask` (a `SubViewport`) draws the player's light (his vision shape, camera light, fire, his own tile) as a white mask, using `Sight.polygon(..., into_blockers = true)` so the near side of walls and furniture is lit. `scene_lit.gdshader` keeps lit pixels in colour and greys out the rest. The floor reads the mask where each pixel is; walls, props and pawns read it on their ground footprint, so tall things are lit by where they stand, not by where they are drawn. Every upright thing shares one material; where it stands is an instance uniform set per node (`RoomView.light_upright`). The shader also carries the wall cutaway fade. Tune the look with its `lit_*` and `shadow_*` uniforms.
 
 ## Tuning values
 
@@ -92,7 +95,7 @@ These are the canonical names; use them in code, scenes and docs.
 | `chapter_day_index` | int | Day within the chapter, open-ended. |
 | `enemy_adaptation_tier` | int, 0..3 | Rises when she repeatedly sweeps the same area (to be designed). |
 | `rival_interference_level` | int, 0..5 | Inspector escalation, set by events. |
-| `event_flags` | bitmask | Story event triggers. |
+| `event_flags` | set of names | Story flags that are set (`set_flag`, `has_flag`). |
 
 ## Game terms
 

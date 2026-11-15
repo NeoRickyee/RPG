@@ -13,22 +13,10 @@ enum Trigger {
 	TICK, ## `CombatSim.tick_completed`
 }
 
-## Tri-state condition: ignore, must be true, must be false.
-enum Check { ANY, YES, NO }
-
 @export var event_id: StringName = &""
 @export var trigger: Trigger = Trigger.TICK
-
-@export_group("Conditions")
-@export var heroine_pinned: Check = Check.ANY
-@export var heroine_collapsed: Check = Check.ANY
-## For `PEAK`: whether it was a muffled `[Hold Close]` Peak.
-@export var peak_is_hold_close: Check = Check.ANY
-## Highest outfit tier at which the event may fire (4 = any).
-@export_range(0, 4) var max_outfit_tier: int = 4
-@export var min_chapter_day: int = 1
-## For `TRAP_TRIGGERED` / `HEROINE_PIN_STARTED`: only this trap (`&""` = any).
-@export var trap_id: StringName = &""
+## Every one must pass (`scripts/events/conditions/`).
+@export var conditions: Array[EventCondition] = []
 
 @export_group("Chance and Limits")
 @export_range(0.0, 1.0, 0.01) var chance: float = 1.0
@@ -46,54 +34,31 @@ enum Check { ANY, YES, NO }
 @export var pauses_clock: bool = true
 
 @export_group("Effects")
-@export var add_instability: float = 0.0
-@export var spend_mana: float = 0.0
-## Bits OR-ed into `GameState.event_flags`.
-@export var set_event_flags: int = 0
+## Applied in order when the presentation ends (`scripts/events/effects/`).
+@export var effects: Array[EventEffect] = []
 
 
-## What fired: the trigger plus its payload.
+## What fired, and the state conditions and effects work on.
 class Context:
 	var trigger: Trigger
+	## The logged event behind the trigger (a `CombatEvents.Peak`, say); null for `TICK`.
+	var event: CombatEvent
 	var sim: CombatSim
 	var body: HeroineBody
 	## Campaign state; null when no `GameState` is bound (tests).
-	var gs: GameStateBus
-	var is_muffled_hold: bool = false
-	var trap_id: StringName = &""
+	var campaign: GameStateBus
 
 
 func conditions_pass(ctx: Context) -> bool:
 	if ctx.trigger != trigger:
 		return false
-	if not _check(heroine_pinned, ctx.sim != null and ctx.sim.pins.is_heroine_pinned()):
-		return false
-	if not _check(heroine_collapsed, ctx.body.is_heroine_collapsed()):
-		return false
-	if trigger == Trigger.PEAK and not _check(peak_is_hold_close, ctx.is_muffled_hold):
-		return false
-	if int(ctx.body.outfit_integrity_tier) > max_outfit_tier:
-		return false
-	if ctx.gs != null and ctx.gs.chapter_day_index < min_chapter_day:
-		return false
-	if trap_id != &"" and ctx.trap_id != trap_id:
-		return false
+	for condition in conditions:
+		if condition == null or not condition.passes(ctx):
+			return false
 	return true
 
 
-static func _check(check: Check, value: bool) -> bool:
-	match check:
-		Check.YES:
-			return value
-		Check.NO:
-			return not value
-	return true
-
-
-func apply_effects(body: HeroineBody, gs: GameStateBus = null) -> void:
-	if add_instability != 0.0:
-		body.add_instability(add_instability)
-	if spend_mana > 0.0:
-		body.spend_mana(spend_mana)
-	if set_event_flags != 0 and gs != null:
-		gs.event_flags |= set_event_flags
+func apply_effects(ctx: Context) -> void:
+	for effect in effects:
+		if effect != null:
+			effect.apply(ctx)

@@ -26,7 +26,7 @@ This keeps one balance sheet, one test suite and no "Steam-only" gameplay bugs.
 ## API (`ContentGate` autoload, class `ContentGateBus`)
 
 ```gdscript
-var level: int = sim.body.get_grab_escalation_level()             # e.g. L2_EXPOSED_CONTACT
+var level: int = HeroinePresenter.grab_escalation_level(sim.body) # e.g. L2_EXPOSED_CONTACT
 var ctx := ContentGateBus.ConsentContext.NON_CONSENSUAL
 if ContentGate.is_abstracted(level, ctx):
     _play_abstracted_encounter()   # fade + crystal flatline hum telemetry only
@@ -47,7 +47,7 @@ label.text = tr(key)
   Full build floor `0`, storefront floor `2` (`TIER_2_EXPOSED`). Below the cap the portrait must still convey
   falling mana through non-revealing cues (flush, tremor, crystal), because the portrait is the mana display.
 
-Grab state to level mapping (`HeroineBody.get_grab_escalation_level()`): `GRAB_OVER_CLOTHES -> L1`,
+Grab state to level mapping (`HeroinePresenter.grab_escalation_level`): `GRAB_OVER_CLOTHES -> L1`,
 `GRAB_EXPOSED_CONTACT -> L2`, `GRAB_HARD_ESCALATION -> L3`. Inspector `RIVAL_RECOVERY_EXPLOIT` requests `L4`.
 
 ## File layout (keep gated content physically separate)
@@ -74,4 +74,4 @@ For the storefront preset:
 For the full preset:
 1. **Features → Custom**: `content_full`
 
-Tests: `test_content_gate_caps_presentation_not_mechanics` (in `tests/test_phase1_core.gd`) checks both policies.
+Tests: the `ContentGate` section of `tests/test_small_classes.gd` checks both policies.

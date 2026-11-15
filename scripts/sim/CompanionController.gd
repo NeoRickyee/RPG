@@ -20,7 +20,7 @@ func decide(world: WorldView) -> Action:
 
 	# Standing in fire: get out first, even mid-fight (the fighters follow and re-engage).
 	if world.is_burning(heroine.cell):
-		var exit: Array[Vector2i] = map.find_exit_path(heroine.cell, world.get_burning_cells(), world.blockers_for(heroine, false))
+		var exit: Array[Vector2i] = map.find_path_out_of(heroine.cell, world.get_burning_cells(), world.blockers_for(heroine, false))
 		if exit.size() >= 2:
 			return StepAction.new(exit[1], true)
 
@@ -69,42 +69,28 @@ func step_toward_contact(world: WorldView, target_cell: Vector2i) -> Vector2i:
 	if map.manhattan_distance(from_cell, target_cell) <= 1:
 		return from_cell
 	var solid: Dictionary[Vector2i, bool] = world.blockers_for(world.heroine)
-	var best_path: Array[Vector2i] = []
+	var sides: Dictionary[Vector2i, bool] = {}
 	for d: Vector2i in Grid.CARDINALS:
-		var cand: Vector2i = target_cell + d
-		if not map.is_walkable(cand) or solid.has(cand):
-			continue
-		var path: Array[Vector2i] = map.get_grid_path_avoiding(from_cell, cand, solid, {}, 1.0, false)
-		if path.size() >= 2 and (best_path.is_empty() or path.size() < best_path.size()):
-			best_path = path
-	return best_path[1] if best_path.size() >= 2 else from_cell
+		sides[target_cell + d] = true
+	var path: Array[Vector2i] = map.find_path_to_nearest(from_cell, sides, solid)
+	return path[1] if path.size() >= 2 else from_cell
 
 
 # ==============================================================================
 # Regrouping
 # ==============================================================================
 
-## Regroup goal from `from_cell`: the free cell next to the protagonist (cardinal) that is cheapest to reach.
-## Free = walkable, no unit on it, not burning. Returns `Grid.NO_CELL` when every side is taken.
+## Regroup goal from `from_cell`: the free cell next to the protagonist (cardinal) with the fewest steps to it.
+## Free = walkable, no unit on it, not burning. Returns `Grid.NO_CELL` when no side can be reached.
 func choose_regroup_cell(world: WorldView, from_cell: Vector2i) -> Vector2i:
 	var map: SimGridMap = world.map
 	var him: Vector2i = world.protagonist.cell
-	var solid: Dictionary[Vector2i, bool] = world.blockers_for(world.heroine)
-	var best: Vector2i = Grid.NO_CELL
-	var best_len: int = 1 << 30
+	var sides: Dictionary[Vector2i, bool] = {}
 	for d: Vector2i in Grid.CARDINALS:
-		var cand: Vector2i = him + d
-		if not map.can_move_between(cand, him) and not map.can_move_between(him, cand):
-			continue
-		if not map.is_walkable(cand) or solid.has(cand):
-			continue
-		if cand == from_cell:
-			return cand
-		var path: Array[Vector2i] = map.get_grid_path_avoiding(from_cell, cand, solid, {}, 1.0, false)
-		if path.size() >= 2 and path.size() < best_len:
-			best = cand
-			best_len = path.size()
-	return best
+		if map.can_move_between(him + d, him):
+			sides[him + d] = true
+	var path: Array[Vector2i] = map.find_path_to_nearest(from_cell, sides, world.blockers_for(world.heroine))
+	return path[path.size() - 1] if not path.is_empty() else Grid.NO_CELL
 
 
 ## The regroup step she would take from `from_cell` (or `from_cell` when she stays): toward a free cell next to
@@ -131,9 +117,9 @@ func plan_follow_step(world: WorldView, from_cell: Vector2i, step_index: int) ->
 			avoid[adj] = true
 			if adj != from_cell and adj != goal:
 				safe_solid[adj] = true
-	var path: Array[Vector2i] = world.map.get_grid_path_avoiding(from_cell, goal, safe_solid, danger, 25.0, false)
+	var path: Array[Vector2i] = world.map.get_grid_path(from_cell, goal, safe_solid, danger, 25.0, false)
 	if path.size() < 2:
-		path = world.map.get_grid_path_avoiding(from_cell, goal, hard_solid, avoid, 25.0, true)
+		path = world.map.get_grid_path(from_cell, goal, hard_solid, avoid, 25.0, true)
 	if path.size() < 2:
 		return from_cell
 	var next: Vector2i = path[1]
@@ -194,8 +180,8 @@ func joins_protagonist_step(world: WorldView, his_target: Vector2i) -> bool:
 ## covers enough of his tile (`vision_tile_min_coverage`).
 func can_heroine_see_protagonist(world: WorldView) -> bool:
 	var heroine: Heroine = world.heroine
-	return world.map.is_cell_in_vision_cone(
-		heroine.cell, Vector2.ZERO, world.protagonist.cell, heroine.get_vision_range(world.balance), 360.0,
+	return Sight.is_cell_in_cone(
+		world.map, heroine.cell, Vector2.ZERO, world.protagonist.cell, heroine.get_vision_range(world.balance), 360.0,
 		heroine.is_crouching, heroine.is_crouching
 	)
 
@@ -224,12 +210,21 @@ func can_dash_now(world: WorldView) -> bool:
 	return body.heroine_dash_cd <= 0 and not body.is_heroine_collapsed() and body.mana_current >= world.balance.heroine_dash_mana_cost
 
 
-## `[F]` Dash-Strike needs an unalerted, lit target (camera or fire light) within `heroine_dash_range_tiles`,
-## enough usable mana, no cooldown, and a free, standing heroine.
+## A Dash can take her from where she stands to `to_cell`: within `heroine_dash_range_tiles`, in a straight run
+## that no wall or prop blocks.
+func can_dash_to(world: WorldView, to_cell: Vector2i) -> bool:
+	return (
+		Grid.within(world.heroine.cell, to_cell, world.balance.heroine_dash_range_tiles)
+		and world.map.has_clear_run(world.heroine.cell, to_cell)
+	)
+
+
+## `[F]` Dash-Strike needs an unalerted, lit target (camera or fire light) she can Dash to, enough usable mana,
+## no cooldown, and a free, standing heroine.
 func can_dash_strike(world: WorldView, enemy: Enemy) -> bool:
 	if not enemy.is_active() or enemy.is_alerted() or world.pins.is_heroine_pinned() or not world.is_cell_lit(enemy.cell):
 		return false
-	return can_dash_now(world) and Grid.within(world.heroine.cell, enemy.cell, world.balance.heroine_dash_range_tiles)
+	return can_dash_now(world) and can_dash_to(world, enemy.cell)
 
 
 ## Pays for a Dash (mana and cooldown). Moving her and hitting a target is done by the action.
@@ -239,7 +234,7 @@ func pay_for_dash(world: WorldView) -> void:
 
 
 ## Escape dash, right after a self-unpin: if an engaged enemy is outside her front cone, she turns, or fires a
-## normal Dash (mana, cooldown, range) to the nearest free tile from which every engaged enemy is in front of
+## normal Dash (mana, cooldown, range, a clear run) to the nearest free tile from which every engaged enemy is in front of
 ## her. Engaged = fighting her, or alerted and next to her. Null when there is nothing to do.
 func plan_escape_dash(world: WorldView) -> Action:
 	var heroine: Heroine = world.heroine
@@ -257,18 +252,15 @@ func plan_escape_dash(world: WorldView) -> Action:
 		return EscapeDashAction.new(heroine.cell, facing_here)
 
 	var occupied: Dictionary[Vector2i, bool] = world.blockers_for(heroine)
-	var dash_range: float = world.balance.heroine_dash_range_tiles
 	var best: Vector2i = Grid.NO_CELL
 	var best_facing := Vector2.ZERO
 	var best_dist: float = INF
-	var r: int = int(ceilf(dash_range))
+	var r: int = int(ceilf(world.balance.heroine_dash_range_tiles))
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			var cand: Vector2i = heroine.cell + Vector2i(dx, dy)
 			var dist: float = map.grid_distance(cand, heroine.cell)
-			if cand == heroine.cell or not Grid.within(cand, heroine.cell, dash_range) or dist >= best_dist:
-				continue
-			if not map.is_walkable(cand) or occupied.has(cand):
+			if cand == heroine.cell or dist >= best_dist or occupied.has(cand) or not can_dash_to(world, cand):
 				continue
 			var facing: Vector2 = _facing_with_all_in_front(world, cand, engaged)
 			if facing != Vector2.ZERO:
@@ -290,6 +282,6 @@ func _facing_with_all_in_front(world: WorldView, from_cell: Vector2i, targets: A
 	var facing: Vector2 = dir.normalized()
 	var vision_range: float = world.heroine.get_vision_range(world.balance)
 	for t in targets:
-		if not world.map.is_cell_in_vision_cone(from_cell, facing, t, vision_range, world.balance.vision_cone_angle_deg, false, false):
+		if not Sight.is_cell_in_cone(world.map, from_cell, facing, t, vision_range, world.balance.vision_cone_angle_deg, false, false):
 			return Vector2.ZERO
 	return facing

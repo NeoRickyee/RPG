@@ -10,7 +10,7 @@
 
 The playable combat demo.
 
-- Painted rooms on a 32 px `TileMapLayer` grid with `AStarGrid2D`, walls, low cover and tall props.
+- Painted rooms on a 32 px `TileMapLayer` grid with cardinal pathfinding, walls, low cover and tall props.
 - Vision: cones, red tile borders, camera light with patrol arrows, the Hidden shield, prop fading.
 - Protagonist and heroine: synchronized crouch, the follow leash, `[Hold Close]`, `[F]` Dash-Strike.
 - Patrol enemies: patrol, scent drift, `?`, `!`, pins and fights, incapacitation at Peak.

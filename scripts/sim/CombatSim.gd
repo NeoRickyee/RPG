@@ -168,7 +168,6 @@ func is_protagonist_spotted() -> bool:
 
 
 func _on_pins_changed() -> void:
-	body.refresh_telemetry()
 	_update_tick_mode()
 
 
@@ -303,10 +302,6 @@ func _on_unit_entered(unit: Unit) -> void:
 		_spring_trap_under_heroine()
 	elif unit == protagonist and map.get_tile_type(protagonist.cell) == SimGridMap.TileType.CONTAMINATED_WATER:
 		protagonist.inventory.contaminate_crystal()
-	if unit == heroine or unit == protagonist:
-		body.set_heroine_position_telemetry(
-			maxf(1.0, map.grid_distance(protagonist.cell, heroine.cell)), map.is_cell_camera_lit(heroine.cell)
-		)
 
 
 ## She reached the enemy holding him: it lets him go (he stays down) and fights her.
@@ -385,7 +380,7 @@ func _evaluate_enemy_vision() -> void:
 func _check_release_protagonist_for_heroine(enemy: Enemy) -> void:
 	if pins.is_heroine_pinned() or body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
 		return
-	if not map.is_cell_in_vision_cone(enemy.cell, enemy.facing, heroine.cell, enemy.type.vision_tiles, balance.vision_cone_angle_deg, false, heroine.is_crouching):
+	if not Sight.is_cell_in_cone(map, enemy.cell, enemy.facing, heroine.cell, enemy.type.vision_tiles, balance.vision_cone_angle_deg, false, heroine.is_crouching):
 		return
 	_release_protagonist()
 	enemy.alert_on(heroine.cell, true)
@@ -637,14 +632,14 @@ func ignite(cells: Array[Vector2i], duration_ticks: int) -> void:
 	_release_pinners_in_fire()
 
 
-## The free cell next to `target_cell` closest to her (her own cell if none is free).
+## The free cell next to `target_cell` closest to her that a Dash can reach (her own cell if there is none).
 func landing_next_to(target_cell: Vector2i) -> Vector2i:
 	var solid: Dictionary[Vector2i, bool] = world.blockers_for(heroine)
 	var best: Vector2i = heroine.cell
 	var best_dist: float = INF
 	for d in Grid.CARDINALS:
 		var cand: Vector2i = target_cell + d
-		if cand != heroine.cell and (not map.is_walkable(cand) or solid.has(cand)):
+		if cand != heroine.cell and (solid.has(cand) or not map.has_clear_run(heroine.cell, cand)):
 			continue
 		var dist: float = map.grid_distance(cand, heroine.cell)
 		if dist < best_dist:
@@ -661,13 +656,13 @@ func landing_next_to(target_cell: Vector2i) -> Vector2i:
 func get_player_cone_polygon(into_blockers: bool = false) -> PackedVector2Array:
 	var p: Protagonist = protagonist
 	var range_tiles: float = balance.player_vision_crouching_tiles if p.is_crouching else balance.player_vision_standing_tiles
-	return map.get_vision_polygon(map.cell_center(p.cell), p.facing, range_tiles, balance.vision_cone_angle_deg, p.is_crouching, into_blockers)
+	return Sight.polygon(map, map.cell_center(p.cell), p.facing, range_tiles, balance.vision_cone_angle_deg, p.is_crouching, into_blockers)
 
 
 ## His sense halo all around him (tile units, a full circle of `player_sense_halo_tiles`; walls still block).
 func get_player_halo_polygon(into_blockers: bool = false) -> PackedVector2Array:
 	var p: Protagonist = protagonist
-	return map.get_vision_polygon(map.cell_center(p.cell), Vector2.ZERO, balance.player_sense_halo_tiles, 360.0, p.is_crouching, into_blockers)
+	return Sight.polygon(map, map.cell_center(p.cell), Vector2.ZERO, balance.player_sense_halo_tiles, 360.0, p.is_crouching, into_blockers)
 
 
 ## Walkable tiles he sees with his own eyes: his cone, his halo and his own tile (camera and fire light not
@@ -678,9 +673,9 @@ func get_player_seen_cells() -> Dictionary[Vector2i, bool]:
 		return _seen_cells
 	_seen_key = key
 	_seen_cells = {protagonist.cell: true}
-	for c in map.compute_covered_cells(get_player_cone_polygon()):
+	for c in Sight.covered_cells(map, get_player_cone_polygon()):
 		_seen_cells[c] = true
-	for c in map.compute_covered_cells(get_player_halo_polygon()):
+	for c in Sight.covered_cells(map, get_player_halo_polygon()):
 		_seen_cells[c] = true
 	return _seen_cells
 

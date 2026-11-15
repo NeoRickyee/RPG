@@ -4,5 +4,3 @@
 
 [resource]
 script = ExtResource("1_balance")
-crystal_clean_tint = Color(0, 0.898039, 1, 1)
-crystal_contaminated_tint = Color(0.835294, 0, 0.976471, 1)

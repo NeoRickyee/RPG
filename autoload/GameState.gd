@@ -18,8 +18,11 @@ const DEFAULT_BALANCE_PATH: String = "res://data/default_balance.tres"
 const SAVE_DIR: String = "user://saves/"
 const SAVE_PRE_COMBAT: String = "autosave_pre_combat.sav"
 const SAVE_DAY_START: String = "autosave_day_start.sav"
-## Bump when the save layout changes.
-const SAVE_VERSION: int = 2
+## The save layout written today. When it changes, add 1 and write `_upgrade_save_from_v<old>`, which turns a
+## save of the old layout into the next one; a load runs every step from the file's version up to this one.
+const SAVE_VERSION: int = 3
+## Saves older than this are refused (no upgrade step was ever written for them).
+const OLDEST_LOADABLE_SAVE_VERSION: int = 2
 
 var balance: BalanceConfig = preload(DEFAULT_BALANCE_PATH)
 ## The heroine's mana, Peak and aura. Handed to `CombatSim` for each encounter.
@@ -36,15 +39,19 @@ var player_stamina: int = 4
 var chapter_day_index: int = 1
 ## Current 30-minute SLG tick within the day.
 var current_slg_tick_in_day: int = 0
-## Daily phase derived from `current_slg_tick_in_day`.
-var current_daily_phase: DailyPhase = DailyPhase.PHASE_MORNING_COMMUTE
+## The part of the day `current_slg_tick_in_day` falls in.
+var current_daily_phase: DailyPhase:
+	get:
+		return _resolve_phase_for_tick(current_slg_tick_in_day)
 
 ## Rises when she repeatedly sweeps the same area (to be designed).
 var enemy_adaptation_tier: int = 0
 ## Inspector escalation (0 to 5), set by events.
 var rival_interference_level: int = 0
-## Story event triggers.
-var event_flags: int = 0
+## Story flags that are set, by name (`set_flag`, `has_flag`). Events set and check them.
+var event_flags: Dictionary[StringName, bool] = {}
+## `once_per_save` events that have played, by `event_id` (kept for `EventDirector`).
+var fired_events: Dictionary[StringName, bool] = {}
 
 
 func _ready() -> void:
@@ -59,7 +66,7 @@ func apply_balance_config(cfg: BalanceConfig) -> void:
 	balance = cfg
 	inventory.heavy_slots_max = balance.heavy_slots_max
 	player_stamina = mini(player_stamina, balance.player_stamina_max)
-	heroine.apply_balance_config(cfg)
+	heroine.balance = cfg
 
 
 ## Clean Day 1.
@@ -72,10 +79,18 @@ func reset_to_new_game() -> void:
 	player_stamina = balance.player_stamina_max
 	chapter_day_index = 1
 	current_slg_tick_in_day = 0
-	current_daily_phase = DailyPhase.PHASE_MORNING_COMMUTE
 	enemy_adaptation_tier = 0
 	rival_interference_level = 0
-	event_flags = 0
+	event_flags.clear()
+	fired_events.clear()
+
+
+func set_flag(flag: StringName) -> void:
+	event_flags[flag] = true
+
+
+func has_flag(flag: StringName) -> bool:
+	return event_flags.has(flag)
 
 
 # ==============================================================================
@@ -104,12 +119,9 @@ func _advance_single_slg_tick() -> void:
 		_process_overnight_sleep()
 		chapter_day_index += 1
 		current_slg_tick_in_day = 0
-		current_daily_phase = DailyPhase.PHASE_MORNING_COMMUTE
 		save_day_start_and_history()
 		slg_tick_advanced.emit(chapter_day_index, current_daily_phase, current_slg_tick_in_day)
 		return
-
-	current_daily_phase = _resolve_phase_for_tick(current_slg_tick_in_day)
 
 	if current_daily_phase == DailyPhase.PHASE_DAYTIME:
 		heroine.decay_instability(balance.daytime_instability_decay_per_tick)
@@ -152,10 +164,10 @@ func to_save_dictionary() -> Dictionary:
 		"player_stamina": player_stamina,
 		"chapter_day_index": chapter_day_index,
 		"current_slg_tick_in_day": current_slg_tick_in_day,
-		"current_daily_phase": int(current_daily_phase),
 		"enemy_adaptation_tier": enemy_adaptation_tier,
 		"rival_interference_level": rival_interference_level,
-		"event_flags": event_flags,
+		"event_flags": _names_to_save(event_flags),
+		"fired_events": _names_to_save(fired_events),
 	}
 
 
@@ -166,10 +178,47 @@ func from_save_dictionary(data: Dictionary) -> void:
 	player_stamina = int(data.get("player_stamina", balance.player_stamina_max))
 	chapter_day_index = int(data.get("chapter_day_index", 1))
 	current_slg_tick_in_day = int(data.get("current_slg_tick_in_day", 0))
-	current_daily_phase = int(data.get("current_daily_phase", 0)) as DailyPhase
 	enemy_adaptation_tier = int(data.get("enemy_adaptation_tier", 0))
 	rival_interference_level = int(data.get("rival_interference_level", 0))
-	event_flags = int(data.get("event_flags", 0))
+	event_flags = _names_from_save(data.get("event_flags", []))
+	fired_events = _names_from_save(data.get("fired_events", []))
+
+
+static func _names_to_save(names: Dictionary[StringName, bool]) -> Array[String]:
+	var result: Array[String] = []
+	for flag: StringName in names:
+		result.append(String(flag))
+	return result
+
+
+static func _names_from_save(saved: Variant) -> Dictionary[StringName, bool]:
+	var result: Dictionary[StringName, bool] = {}
+	if saved is Array:
+		for flag: Variant in saved as Array:
+			result[StringName(str(flag))] = true
+	return result
+
+
+## Brings a save of any loadable version up to `SAVE_VERSION`, one step per version. Returns `{}` when the
+## save is too old, or newer than this build.
+func upgrade_save(data: Dictionary) -> Dictionary:
+	var version: int = int(data.get("version", 0))
+	if version < OLDEST_LOADABLE_SAVE_VERSION or version > SAVE_VERSION:
+		return {}
+	while version < SAVE_VERSION:
+		data = call("_upgrade_save_from_v%d" % version, data) as Dictionary
+		version += 1
+		data["version"] = version
+	return data
+
+
+## Version 2 kept story flags as a bitmask (no flag had a name yet, so none carries over), did not record
+## which once-only events had played, and stored the daily phase next to the tick it is derived from.
+func _upgrade_save_from_v2(data: Dictionary) -> Dictionary:
+	data["event_flags"] = []
+	data["fired_events"] = []
+	data.erase("current_daily_phase")
+	return data
 
 
 func save_pre_combat() -> Error:
@@ -191,8 +240,8 @@ func load_save_slot(filename: String) -> Error:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(full_path))
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return ERR_PARSE_ERROR
-	var data: Dictionary = parsed as Dictionary
-	if int(data.get("version", 0)) != SAVE_VERSION:
+	var data: Dictionary = upgrade_save(parsed as Dictionary)
+	if data.is_empty():
 		return ERR_FILE_UNRECOGNIZED
 	from_save_dictionary(data)
 	return OK

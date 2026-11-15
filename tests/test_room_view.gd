@@ -136,7 +136,7 @@ func test_low_props_never_fade_and_chair_rows_pass_one_way() -> void:
 	assert_false(map.can_move_between(Vector2i(6, 7), Vector2i(6, 8)), "Horizontal chair row blocks vertical entry")
 	assert_true(map.can_move_between(Vector2i(10, 9), Vector2i(10, 8)), "Vertical chair row allows up/down entry")
 	assert_false(map.can_move_between(Vector2i(9, 8), Vector2i(10, 8)), "Vertical chair row blocks sideways entry")
-	var path: Array[Vector2i] = map.get_grid_path(Vector2i(9, 8), Vector2i(11, 8), false)
+	var path: Array[Vector2i] = map.get_grid_path(Vector2i(9, 8), Vector2i(11, 8), {}, {}, 1.0, false)
 	for i in range(path.size() - 1):
 		assert_true(map.can_move_between(path[i], path[i + 1]), "Every path step respects chair row edges")
 
@@ -221,14 +221,14 @@ func test_pillars_corners_junctions_and_the_perimeter() -> void:
 func test_wall_camera_mounts_on_the_wall_and_lights_the_cell_in_front() -> void:
 	var map: SimGridMap = _empty_map()
 	_set_walls(map, [Vector2i(7, 6), Vector2i(8, 6), Vector2i(9, 6)])
-	var mount: SimGridMap.WallCamera = map.add_wall_camera(Vector2i(10, 0), 6.0)
+	var mount: WallCamera = map.add_wall_camera(Vector2i(10, 0), 6.0)
 	assert_eq(mount.wall_cell, Vector2i(10, 0), "Camera mounts onto the wall cell (10,0)")
 	assert_eq(mount.playable_cell, Vector2i(10, 1), "Camera projects into playable cell (10,1)")
 	assert_eq(mount.facing, Vector2i.DOWN, "Camera on the north wall faces down into the room")
 	assert_almost_eq(mount.mount_edge.y * Grid.TILE_PX, 32.0, 0.01, "The bracket is on the wall's edge")
 	assert_almost_eq(mount.light_origin.y * Grid.TILE_PX, 38.0, 0.01, "The lens sits 6px in front of the wall")
 	assert_true(map.is_cell_camera_lit(Vector2i(10, 1)), "The cell in front of the camera is lit")
-	var back: SimGridMap.WallCamera = map.add_wall_camera(Vector2i(8, 6), 6.0, Vector2i.UP)
+	var back: WallCamera = map.add_wall_camera(Vector2i(8, 6), 6.0, Vector2i.UP)
 	assert_eq(back.playable_cell, Vector2i(8, 5), "A camera on the back of a wall looks into the cell behind it")
 
 

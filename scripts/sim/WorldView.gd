@@ -105,15 +105,15 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 	_vision_key = key
 	_vision_cells = {}
 	for enemy in watchers:
-		for c in map.compute_cone_cells(enemy.cell, enemy.facing, enemy.type.vision_tiles, balance.vision_cone_angle_deg, false):
+		for c in Sight.cone_cells(map, enemy.cell, enemy.facing, enemy.type.vision_tiles, balance.vision_cone_angle_deg, false):
 			_vision_cells[c] = true
 	return _vision_cells
 
 
 ## True when `cell` is inside her vision cone (with line of sight).
 func heroine_sees(cell: Vector2i) -> bool:
-	return map.is_cell_in_vision_cone(
-		heroine.cell, heroine.facing, cell, heroine.get_vision_range(balance), balance.vision_cone_angle_deg, heroine.is_crouching, false
+	return Sight.is_cell_in_cone(
+		map, heroine.cell, heroine.facing, cell, heroine.get_vision_range(balance), balance.vision_cone_angle_deg, heroine.is_crouching, false
 	)
 
 

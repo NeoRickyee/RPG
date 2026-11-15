@@ -14,7 +14,7 @@ Her vision cone is never drawn and her sight is not shared with the player, but 
 
 ## Dash and attack
 
-Dash and attack are two separate actions. A Dash moves her up to `heroine_dash_range_tiles` (6) for `heroine_dash_mana_cost` (5) and starts the `heroine_dash_cooldown_ticks` (8) cooldown. An attack is one strike on an adjacent enemy. She can do one of each on the same tick, in either order:
+Dash and attack are two separate actions. A Dash moves her up to `heroine_dash_range_tiles` (6) for `heroine_dash_mana_cost` (5) and starts the `heroine_dash_cooldown_ticks` (8) cooldown. It is a straight run: no wall or prop, tall or low, may stand on the line between where she is and where she lands. Other units do not stop it. An attack is one strike on an adjacent enemy. She can do one of each on the same tick, in either order:
 
 - **Dash, then attack** is the Dash-Strike. The player presses `[F]` on a marked enemy that is unalerted, illuminated and within range. She leaps next to it and strikes for `assassination_damage`. Most enemies drop at once; strong ones survive and the fight continues.
 - **Attack, then Dash** is hit-and-run: she strikes and leaps clear on the same tick. This is the shape of a boss fight (see [bosses.md](bosses.md)).
@@ -23,7 +23,7 @@ Dash and attack are two separate actions. A Dash moves her up to `heroine_dash_r
 
 When she breaks free from a pin (by herself or through the crystal), her AI may Dash on the same tick. The aim is a tile from which every enemy engaged with her is inside her front cone, so she is no longer fighting one way while exposed the other, or simply out of reach so she is not pinned again at once.
 
-This is a normal Dash. It costs the normal Dash mana, needs the cooldown to be ready, starts the cooldown, and is limited to the normal Dash range. The only special part is that it happens on the same tick as the unpin. The AI decides whether a Dash is needed and how far to go, and the scoring is tuned in playtests. See [combat.md](combat.md).
+This is a normal Dash. It costs the normal Dash mana, needs the cooldown to be ready, starts the cooldown, and is limited to the normal Dash range and a clear run. The only special part is that it happens on the same tick as the unpin. The AI decides whether a Dash is needed and how far to go, and the scoring is tuned in playtests. See [combat.md](combat.md).
 
 ## Hold Close
 

@@ -44,7 +44,7 @@ func update_from(map: SimGridMap, sim: CombatSim) -> void:
 			_squares.append(c)
 	for cam in map.get_cameras():
 		var full: bool = cam.cone_angle_deg >= 359.9
-		_add_shape(cam.light_origin, map.get_vision_polygon(cam.light_origin, Vector2(cam.facing), cam.radius_tiles, cam.cone_angle_deg, false, true), full)
+		_add_shape(cam.light_origin, cam.get_light_polygon(map, true), full)
 	_drawer.queue_redraw()
 
 

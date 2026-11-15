@@ -98,7 +98,7 @@ func _goal_without_side_effects(heroine_is_pinned: bool) -> Vector2i:
 ## read each other's posts.
 func _decide_fire_escape(world: WorldView) -> Action:
 	_goal = Grid.NO_CELL
-	var path: Array[Vector2i] = world.map.find_exit_path(cell, world.get_burning_cells(), world.blockers_for(self, false))
+	var path: Array[Vector2i] = world.map.find_path_out_of(cell, world.get_burning_cells(), world.blockers_for(self, false))
 	if path.is_empty():
 		return StepAction.new(cell, true)
 	if blackboard != null:
@@ -108,7 +108,7 @@ func _decide_fire_escape(world: WorldView) -> Action:
 
 ## Next cell along a cardinal path to `goal` that avoids `solid_cells` (`cell` when there is none).
 func next_step_toward(map: SimGridMap, goal: Vector2i, solid_cells: Dictionary[Vector2i, bool]) -> Vector2i:
-	var path: Array[Vector2i] = map.get_grid_path_avoiding(cell, goal, solid_cells, {}, 1.0, true)
+	var path: Array[Vector2i] = map.get_grid_path(cell, goal, solid_cells, {}, 1.0, true)
 	return path[1] if path.size() >= 2 else cell
 
 
@@ -136,7 +136,7 @@ func get_intent_preview_cells(world: WorldView, steps: int) -> Array[Vector2i]:
 	var goal: Vector2i = _goal_without_side_effects(world.pins.is_heroine_pinned())
 	if goal == Grid.NO_CELL:
 		return preview
-	var path: Array[Vector2i] = world.map.get_grid_path(cell, goal, true)
+	var path: Array[Vector2i] = world.map.get_grid_path(cell, goal)
 	for i in range(1, mini(path.size(), steps + 1)):
 		preview.append(path[i])
 	return preview
@@ -208,8 +208,8 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 
 
 func _sees(world: WorldView, target_cell: Vector2i, target_is_crouching: bool) -> bool:
-	return world.map.is_cell_in_vision_cone(
-		cell, facing, target_cell, type.vision_tiles, world.balance.vision_cone_angle_deg, false, target_is_crouching
+	return Sight.is_cell_in_cone(
+		world.map, cell, facing, target_cell, type.vision_tiles, world.balance.vision_cone_angle_deg, false, target_is_crouching
 	)
 
 

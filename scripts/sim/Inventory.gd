@@ -106,10 +106,6 @@ func empty_crystal() -> void:
 	changed.emit()
 
 
-func get_crystal_tint(balance: BalanceConfig) -> Color:
-	return balance.crystal_contaminated_tint if crystal_is_contaminated else balance.crystal_clean_tint
-
-
 # ==============================================================================
 # Saves
 # ==============================================================================

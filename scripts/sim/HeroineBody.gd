@@ -1,8 +1,9 @@
 class_name HeroineBody
 extends RefCounted
-## The heroine's body: mana and instability, outfit tier, Peak and collapse, dash cooldown and her aura,
-## plus the status the crystal widget shows. Headless, like the rest of `scripts/sim/`. `GameState` keeps one across days and saves it;
-## `CombatSim` is handed it and drives it tick by tick. The rules are in `docs/design/mana.md`.
+## The heroine's body: mana and instability, outfit tier, Peak and collapse, dash cooldown and her aura.
+## Headless, like the rest of `scripts/sim/`. `GameState` keeps one across days and saves it; `CombatSim` is
+## handed it and drives it tick by tick. How it looks on screen is `HeroinePresenter`'s business.
+## The rules are in `docs/design/mana.md`.
 
 enum OutfitIntegrityTier {
 	TIER_0_DEPLETED = 0,
@@ -27,24 +28,24 @@ enum GrabState {
 	GRAB_HARD_ESCALATION = 3, ## TIER_0: re-pinned during recovery_cooldown
 }
 
-signal mana_state_changed(mana_total: float, mana_current: float, instability_gauge: float)
-signal outfit_tier_changed(new_tier: OutfitIntegrityTier, fabric_opacity: float)
-signal recovery_cooldown_changed(remaining_ticks: int)
+## Where every number comes from. Swapping it (tests, the Inspector) takes effect at once.
+var balance: BalanceConfig:
+	set(value):
+		balance = value if value != null else BalanceConfig.new()
+		_derive_state()
 
-var balance: BalanceConfig
-
-## Ceiling of her mana pool. Never changes.
-var mana_max: float = 100.0
+## Ceiling of her mana pool (`BalanceConfig.mana_max`).
+var mana_max: float:
+	get:
+		return balance.mana_max
 ## Share of `mana_total` locked away (0 to 100).
 var instability_gauge: float = 0.0
 ## Today's reserve (0 to `mana_max`).
 var mana_total: float = 100.0
 ## Always `mana_total * (1 - instability_gauge / 100)`.
 var mana_current: float = 100.0
-## How much spending while unstable raises instability.
-var spell_strain_factor: float = 0.35
 
-## Presentation of `mana_current`.
+## `mana_current` as a share of `mana_max`, in five steps.
 var outfit_integrity_tier: OutfitIntegrityTier = OutfitIntegrityTier.TIER_4_INTACT
 ## Her scent ring in tiles (0 while `[Hold Close]` is active).
 var aura_scent_radius: float = 3.5
@@ -60,9 +61,6 @@ var heroine_dash_cd: int = 0
 
 var is_holding_close: bool = false
 var is_self_suppressing: bool = false
-## Telemetry: whether she stands in camera light, and her distance to the crystal carrier.
-var is_in_camera_light: bool = false
-var grid_distance_to_heroine: float = 1.0
 ## Peaks triggered so far (lets callers detect a Peak caused by a spend).
 var peak_count: int = 0
 
@@ -73,24 +71,12 @@ var _log_ref: WeakRef = null
 
 
 func _init(p_balance: BalanceConfig = null) -> void:
-	balance = p_balance if p_balance != null else BalanceConfig.new()
+	balance = p_balance
 	reset()
-
-
-## Applies a `BalanceConfig` (can be hot-swapped in tests or the Inspector).
-func apply_balance_config(cfg: BalanceConfig) -> void:
-	if cfg == null:
-		return
-	balance = cfg
-	mana_max = balance.mana_max
-	spell_strain_factor = balance.spell_strain_factor
-	_recalculate_invariant_and_telemetry()
 
 
 ## Fresh Day 1 body.
 func reset() -> void:
-	mana_max = balance.mana_max
-	spell_strain_factor = balance.spell_strain_factor
 	mana_total = mana_max
 	instability_gauge = 0.0
 	mana_current = mana_max
@@ -100,9 +86,7 @@ func reset() -> void:
 	heroine_dash_cd = 0
 	is_holding_close = false
 	is_self_suppressing = false
-	is_in_camera_light = false
-	grid_distance_to_heroine = 1.0
-	_recalculate_invariant_and_telemetry()
+	_derive_state()
 
 
 # ==============================================================================
@@ -125,7 +109,7 @@ func add_instability(delta: float, is_muffled_hold: bool = false) -> void:
 	if instability_gauge >= 100.0 or mana_current <= 0.0:
 		trigger_peak(is_muffled_hold)
 	else:
-		_recalculate_invariant_and_telemetry()
+		_derive_state()
 
 
 ## `spend_mana(M)` with `k = spell_strain_factor`:
@@ -139,9 +123,9 @@ func spend_mana(amount: float) -> void:
 		return
 	if is_heroine_collapsed():
 		mana_total = maxf(0.0, mana_total - amount)
-		_recalculate_invariant_and_telemetry()
+		_derive_state()
 		return
-	var k: float = spell_strain_factor
+	var k: float = balance.spell_strain_factor
 	var instab_ratio: float = instability_gauge / 100.0
 	mana_total = maxf(0.0, mana_total - amount)
 	var delta_current: float = amount * ((1.0 - k) * (1.0 - instab_ratio) + k)
@@ -151,7 +135,7 @@ func spend_mana(amount: float) -> void:
 		trigger_peak(false)
 	else:
 		instability_gauge = clampf(100.0 * (1.0 - (mana_current / mana_total)), 0.0, 100.0)
-		_recalculate_invariant_and_telemetry()
+		_derive_state()
 
 
 ## Peak: every Peak, open or `[Hold Close]`, starts the same collapse. Instability is held at 100 for
@@ -169,9 +153,8 @@ func trigger_peak(is_muffled_hold: bool = false) -> void:
 		if is_muffled_hold
 		else balance.peak_bloom_radius_open_tiles
 	)
-	recovery_cooldown_changed.emit(recovery_cooldown)
+	_derive_state()
 	_report(CombatEvents.Peak.new(is_muffled_hold, bloom_radius))
-	_recalculate_invariant_and_telemetry()
 
 
 ## End of the collapse: the Peak reset (`mana_total = clamp(total * (1 - x) + y * mana_max)`, instability to
@@ -184,9 +167,8 @@ func _stand_up() -> void:
 	instability_gauge = balance.peak_instability_reset
 	mana_current = get_mana_available_ceiling()
 	weakened_ticks = balance.peak_weakened_ticks
-	recovery_cooldown_changed.emit(recovery_cooldown)
+	_derive_state()
 	_report(CombatEvents.StoodUp.new())
-	_recalculate_invariant_and_telemetry()
 
 
 # ==============================================================================
@@ -198,7 +180,6 @@ func _stand_up() -> void:
 func bind_combat(pins: PinSystem, log: CombatLog) -> void:
 	_pins_ref = weakref(pins) if pins != null else null
 	_log_ref = weakref(log) if log != null else null
-	_recalculate_invariant_and_telemetry()
 
 
 ## True while something holds her. Read from the combat's `PinSystem`.
@@ -226,19 +207,6 @@ func get_grab_state() -> GrabState:
 			return GrabState.GRAB_EXPOSED_CONTACT
 
 
-## Maps the current grab state to the escalation level presenters must request from `ContentGate`.
-func get_grab_escalation_level() -> int:
-	match get_grab_state():
-		GrabState.GRAB_OVER_CLOTHES:
-			return ContentGateBus.EscalationLevel.L1_SURFACE_CONTACT
-		GrabState.GRAB_EXPOSED_CONTACT:
-			return ContentGateBus.EscalationLevel.L2_EXPOSED_CONTACT
-		GrabState.GRAB_HARD_ESCALATION:
-			return ContentGateBus.EscalationLevel.L3_HARD_ESCALATION
-		_:
-			return ContentGateBus.EscalationLevel.L0_NONE
-
-
 ## Ticks left before an active pin reaches Peak at the current instability rate (the rescue window).
 ## -1 while collapsed (instability is held) or when pins add no instability.
 func get_pin_ticks_to_peak() -> int:
@@ -253,7 +221,7 @@ func is_heroine_collapsed() -> bool:
 
 
 func is_heroine_weakened() -> bool:
-	return recovery_cooldown <= 0 and weakened_ticks > 0
+	return not is_heroine_collapsed() and weakened_ticks > 0
 
 
 ## Movement energy cost multiplier (1.0 normally, higher while weakened).
@@ -274,7 +242,7 @@ func perform_crystal_call() -> void:
 ## Self-unpin: after `self_unpin_delay_ticks` pinned, she breaks free on her own while her outfit is still
 ## `TIER_3_COMPROMISED` or better and she is not collapsed.
 func can_heroine_self_unpin(pin_ticks: int) -> bool:
-	if pin_ticks < balance.self_unpin_delay_ticks or recovery_cooldown > 0:
+	if pin_ticks < balance.self_unpin_delay_ticks or is_heroine_collapsed():
 		return false
 	return get_effective_mana_ratio() >= balance.tier_3_compromised_min
 
@@ -293,14 +261,11 @@ func process_combat_tick() -> void:
 	if heroine_dash_cd > 0:
 		heroine_dash_cd -= 1
 
-	if recovery_cooldown > 0:
+	if is_heroine_collapsed():
 		recovery_cooldown -= 1
-		if recovery_cooldown == 0:
-			_stand_up()
-		else:
-			recovery_cooldown_changed.emit(recovery_cooldown)
-			_recalculate_invariant_and_telemetry()
-			return # Collapsed: instability is held at 100
+		if is_heroine_collapsed():
+			return # Still down: instability is held at 100
+		_stand_up()
 	elif weakened_ticks > 0:
 		weakened_ticks -= 1
 
@@ -310,13 +275,11 @@ func process_combat_tick() -> void:
 		add_instability(balance.hold_close_instability_per_tick, true)
 	elif is_self_suppressing and instability_gauge >= balance.self_suppress_safe_threshold:
 		add_instability(balance.forced_self_suppress_instability_per_tick, false)
-	else:
-		_recalculate_invariant_and_telemetry()
 
 
 ## Her AI never self-suppresses at or above `self_suppress_safe_threshold`.
 func can_ai_self_suppress() -> bool:
-	return instability_gauge < balance.self_suppress_safe_threshold and recovery_cooldown <= 0
+	return instability_gauge < balance.self_suppress_safe_threshold and not is_heroine_collapsed()
 
 
 ## Molotov impact: her uniform shields her for `molotov_heroine_shield_mana_cost`, or at `TIER_0` it is
@@ -352,7 +315,7 @@ func absorb_crystal(charge: float, is_contaminated: bool) -> void:
 	else:
 		status_effect = StatusEffect.STATUS_AGITATED
 		add_instability(balance.crystal_contamination_instability_spike, false)
-	_recalculate_invariant_and_telemetry()
+	_derive_state()
 
 
 # ==============================================================================
@@ -362,7 +325,7 @@ func absorb_crystal(charge: float, is_contaminated: bool) -> void:
 ## Daytime passive decay.
 func decay_instability(amount: float) -> void:
 	instability_gauge = maxf(0.0, instability_gauge - amount)
-	_recalculate_invariant_and_telemetry()
+	_derive_state()
 
 
 ## Overnight sleep: `mana_total` back to `mana_max`, instability scaled by `overnight_instability_retention`.
@@ -373,100 +336,23 @@ func rest_overnight() -> void:
 	weakened_ticks = 0
 	status_effect = StatusEffect.STATUS_NONE
 	heroine_dash_cd = 0
-	_recalculate_invariant_and_telemetry()
+	_derive_state()
 
 
 # ==============================================================================
-# Telemetry for the diegetic HUD
+# Derived state
 # ==============================================================================
 
+## `mana_current` as a share of `mana_max` (0..1): what the outfit tier is read from.
 func get_effective_mana_ratio() -> float:
 	if mana_max <= 0.0:
 		return 0.0
 	return clampf(mana_current / mana_max, 0.0, 1.0)
 
 
-func get_crystal_brightness() -> float:
-	var dist: float = maxf(grid_distance_to_heroine, 1.0)
-	return clampf((mana_total / mana_max) * (1.0 / dist), 0.05, 1.0)
-
-
-## Crystal facet ring count (0 to 4) representing `mana_total`.
-func get_crystal_active_ring_count() -> int:
-	var ratio: float = mana_total / maxf(mana_max, 1.0)
-	if ratio >= 0.75:
-		return 4
-	elif ratio >= 0.50:
-		return 3
-	elif ratio >= 0.25:
-		return 2
-	elif ratio > 0.0:
-		return 1
-	return 0
-
-
-## Crystal heartbeat in Hz, or 0.0 for the flatline hum while she is pinned.
-func get_crystal_flicker_hz() -> float:
-	if is_heroine_pinned():
-		return 0.0
-	return lerpf(
-		balance.crystal_flicker_min_hz,
-		balance.crystal_flicker_max_hz,
-		clampf(instability_gauge / 100.0, 0.0, 1.0)
-	)
-
-
-## Shader parameters for `portrait_status.gdshader`.
-func get_portrait_shader_params() -> Dictionary:
-	var fabric_opacity: float = 1.0
-	var tremor_px: float = 0.0
-	match outfit_integrity_tier:
-		OutfitIntegrityTier.TIER_4_INTACT:
-			fabric_opacity = 1.0
-			tremor_px = 0.0
-		OutfitIntegrityTier.TIER_3_COMPROMISED:
-			fabric_opacity = 0.75
-			tremor_px = 0.0
-		OutfitIntegrityTier.TIER_2_EXPOSED:
-			fabric_opacity = 0.35
-			tremor_px = 1.0
-		OutfitIntegrityTier.TIER_1_CRITICAL:
-			fabric_opacity = 0.50
-			tremor_px = 3.0
-		OutfitIntegrityTier.TIER_0_DEPLETED:
-			fabric_opacity = 0.0
-			tremor_px = 4.0
-
-	if is_heroine_pinned():
-		tremor_px = maxf(tremor_px, 3.0)
-
-	return {
-		"outfit_integrity_tier": outfit_integrity_tier,
-		"fabric_opacity": fabric_opacity,
-		"flush_intensity": clampf(instability_gauge / 100.0, 0.0, 1.0),
-		"tremor_px": tremor_px,
-	}
-
-
-# ==============================================================================
-# Setters (each re-derives the invariant and telemetry)
-# ==============================================================================
-
-## Re-derives `mana_current`, aura radius and outfit tier from the stored state and emits telemetry.
-func refresh_telemetry() -> void:
-	_recalculate_invariant_and_telemetry()
-
-
 func set_holding_close(enabled: bool) -> void:
 	is_holding_close = enabled
-	_recalculate_invariant_and_telemetry()
-
-
-## Position telemetry: crystal distance and whether she stands in camera light.
-func set_heroine_position_telemetry(distance_tiles: float, in_camera_light: bool) -> void:
-	grid_distance_to_heroine = distance_tiles
-	is_in_camera_light = in_camera_light
-	_recalculate_invariant_and_telemetry()
+	_derive_state()
 
 
 ## Starts the Dash-Strike cooldown.
@@ -474,25 +360,21 @@ func start_dash_cooldown() -> void:
 	heroine_dash_cd = balance.heroine_dash_cooldown_ticks
 
 
-func _recalculate_invariant_and_telemetry() -> void:
+## Everything that follows from `mana_total`, `instability_gauge` and what she is doing: `mana_current`, her
+## scent radius and her outfit tier. Called after each change to those.
+func _derive_state() -> void:
 	instability_gauge = clampf(instability_gauge, 0.0, 100.0)
 	mana_total = clampf(mana_total, 0.0, mana_max)
-	mana_current = mana_total * (1.0 - instability_gauge / 100.0)
+	mana_current = get_mana_available_ceiling()
 
-	# Scent radius (standing, crouching and camera-lit use the same radius).
 	if is_holding_close:
 		aura_scent_radius = 0.0
 	else:
-		var radius: float = lerpf(
-			balance.aura_scent_radius_min,
-			balance.aura_scent_radius_max,
-			instability_gauge / 100.0
-		)
+		var radius: float = lerpf(balance.aura_scent_radius_min, balance.aura_scent_radius_max, instability_gauge / 100.0)
 		if is_self_suppressing:
 			radius *= (1.0 - balance.self_suppress_aura_reduction)
 		aura_scent_radius = maxf(0.0, radius)
 
-	var prev_tier: OutfitIntegrityTier = outfit_integrity_tier
 	var ratio: float = get_effective_mana_ratio()
 	if ratio < balance.tier_1_critical_min:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_0_DEPLETED
@@ -505,15 +387,9 @@ func _recalculate_invariant_and_telemetry() -> void:
 	else:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_1_CRITICAL
 
-	mana_state_changed.emit(mana_total, mana_current, instability_gauge)
-	if prev_tier != outfit_integrity_tier:
-		var params: Dictionary = get_portrait_shader_params()
-		outfit_tier_changed.emit(outfit_integrity_tier, float(params["fabric_opacity"]))
-
 
 # ==============================================================================
-# Saves (`mana_max`, `spell_strain_factor` and `mana_current` are not saved: the first two come from
-# `BalanceConfig`, the last is derived)
+# Saves (`mana_current` is not saved: it is derived)
 # ==============================================================================
 
 func to_save_dictionary() -> Dictionary:
@@ -528,12 +404,10 @@ func to_save_dictionary() -> Dictionary:
 
 
 func from_save_dictionary(data: Dictionary) -> void:
-	mana_max = balance.mana_max
-	spell_strain_factor = balance.spell_strain_factor
 	instability_gauge = float(data.get("instability_gauge", 0.0))
 	mana_total = float(data.get("mana_total", mana_max))
 	status_effect = int(data.get("status_effect", 0)) as StatusEffect
 	recovery_cooldown = int(data.get("recovery_cooldown", 0))
 	weakened_ticks = int(data.get("weakened_ticks", 0))
 	heroine_dash_cd = int(data.get("heroine_dash_cd", 0))
-	_recalculate_invariant_and_telemetry()
+	_derive_state()

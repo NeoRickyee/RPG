@@ -12,10 +12,14 @@ Two examples of what they cover:
 An event is a resource (`GameEvent`, one `.tres` file per event) with five parts:
 
 1. **Trigger.** What it listens for, such as a Peak, a pin starting, a trap tile stepped on, a tick, entering a room, or an SLG phase starting. In combat a trigger is a kind of event in the combat log; a signal from `GameState` or `TickManager` can be one too.
-2. **Conditions.** Checks on current state, for example "is pinned", "Peak cause is Hold Close", "tier at most `TIER_2`", "Inspector present", or "day ≥ 3". Conditions only read state.
+2. **Conditions.** A list of checks, all of which must pass, for example "is pinned", "Peak cause is Hold Close", "tier at most `TIER_2`", "a story flag is set", or "day ≥ 3". Conditions only read state, including the logged event that fired the trigger (which trap, which kind of Peak).
 3. **Chance and limits.** A probability, a weight against other events on the same trigger, and optionally "once per night", "once per save" or a cooldown in ticks.
 4. **Presentation.** A full-screen art cutaway (a still or a sequence), a portrait override, pixel animation or dialogue keys. It also names the `EscalationLevel` and `ConsentContext` it requests, and `ContentGate` decides what is actually shown.
-5. **Effects (optional).** Changes made only through the existing state API (`add_instability`, `spend_mana`, set a flag, start a pin), with their values stored in the event file.
+5. **Effects (optional).** A list of changes made only through the existing state API (`add_instability`, `spend_mana`, set a story flag), with their values stored in the event file.
+
+Each condition and each effect is a small resource added to the event's list in the Inspector. A new kind of check or change is one new script in `scripts/events/conditions/` or `scripts/events/effects/`; `GameEvent` and `EventDirector` do not change.
+
+Story flags have names (`saw_first_peak`), kept in `GameState.event_flags`. The flags that are set and the once-per-save events that have played are part of the save.
 
 An `EventDirector` autoload listens to the triggers. When one fires, it collects the events whose conditions pass and picks one by chance and weight. It plays that event's presentation, pausing the tick clock while a cutaway is on screen, and then applies the effects.
 

@@ -1,0 +1,293 @@
+extends "res://tests/SimTest.gd"
+## Pins (`PinSystem` and the pin rules in `CombatSim`): fight or pin on contact, the climb to a Peak, self-unpin,
+## the crystal rescue, room traps, and what happens when he is the one held (`docs/design/combat.md`).
+
+
+## Her instability at which she is TIER_2: too compromised to break free on her own.
+const TIER_2_INSTABILITY: float = 55.0
+
+
+## She is held by nothing in particular (as by a trap) at TIER_2, in the open room.
+func _pin_her_at_tier_2() -> void:
+	use_open_room()
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.pins.start_heroine_pin(null)
+
+
+## A hunter pins him while she is held elsewhere at TIER_2.
+func _hunter_pins_him() -> PatrolEnemy:
+	place(Vector2i(10, 7), Vector2i(3, 7))
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.pins.start_heroine_pin(null)
+	var hunter: PatrolEnemy = guard(&"hunter", Vector2i(11, 7))
+	hunter.alert_on(sim.protagonist.cell, false)
+	hunter.remember_sighting(sim.heroine.cell, true)
+	sim.command_wait()
+	return hunter
+
+
+## She is let go, calm again, and goes for the enemy holding him until it lets go of him.
+func _she_comes_for_him() -> void:
+	sim.pins.end_heroine_pin()
+	body.add_instability(-body.instability_gauge)
+	tick_until(func() -> bool: return not sim.pins.is_protagonist_restrained())
+
+
+# ==============================================================================
+# Fight or pin
+# ==============================================================================
+
+func test_contact_inside_her_cone_starts_a_fight() -> void:
+	place(Vector2i(5, 9), Vector2i(5, 7))
+	var front: PatrolEnemy = alerted_enemy(&"front", Vector2i(6, 7))
+	sim.check_contact(front)
+	assert_true(sim.fights.has(front), "She sees it coming: a fight")
+	assert_false(sim.pins.is_heroine_pinned(), "No pin")
+
+
+func test_contact_from_her_blind_spot_pins_her() -> void:
+	place(Vector2i(5, 9), Vector2i(5, 7))
+	var back: PatrolEnemy = alerted_enemy(&"back", Vector2i(4, 7))
+	sim.check_contact(back)
+	assert_eq(sim.pins.heroine_pinner, back, "From behind: a pin")
+
+
+func test_collapsed_she_is_pinned_even_from_the_front() -> void:
+	place(Vector2i(5, 9), Vector2i(5, 7))
+	body.trigger_peak()
+	var front: PatrolEnemy = alerted_enemy(&"front", Vector2i(6, 7))
+	sim.check_contact(front)
+	assert_eq(sim.pins.heroine_pinner, front, "She cannot fight, so contact pins her")
+
+
+func test_a_second_enemy_behind_her_pins_her_mid_fight() -> void:
+	place(Vector2i(6, 3), Vector2i(3, 3), Vector2.UP)
+	var first: PatrolEnemy = alerted_enemy(&"first", Vector2i(3, 2))
+	sim.check_contact(first)
+	assert_true(sim.fights.has(first), "The one in front fights her")
+	var second: PatrolEnemy = alerted_enemy(&"second", Vector2i(3, 4))
+	sim.check_contact(second)
+	assert_true(sim.pins.is_heroine_pinned(), "The one behind pins her")
+	assert_eq(first.state, PatrolEnemy.State.ALERT, "The interrupted fighter is back to ALERT")
+	assert_false(sim.world.is_heroine_fighting(), "The fight is over")
+
+
+# ==============================================================================
+# The pin itself
+# ==============================================================================
+
+func test_each_pinned_tick_adds_instability_until_the_peak_ends_the_pin() -> void:
+	_pin_her_at_tier_2()
+	sim.command_wait()
+	assert_approx(body.instability_gauge, TIER_2_INSTABILITY + gs.balance.pin_instability_per_tick, "One tick of pin_instability_per_tick")
+	assert_true(sim.pins.is_heroine_pinned(), "Still pinned below 100")
+	sim.command_wait() # 85
+	sim.command_wait() # 100: Peak
+	assert_false(sim.pins.is_heroine_pinned(), "The pin ends when instability reaches 100")
+	assert_eq(pin_resolutions(), [PinSystem.Resolution.PEAK], "It ended by her Peak")
+	assert_approx(body.instability_gauge, 100.0, "Instability is held at 100 through the collapse")
+
+
+func test_a_healthy_heroine_breaks_free_after_the_unpin_delay() -> void:
+	use_open_room()
+	sim.pins.start_heroine_pin(null)
+	var total_before: float = body.mana_total
+	sim.command_wait()
+	assert_false(sim.pins.is_heroine_pinned(), "At TIER_4 she breaks free after one pinned tick")
+	assert_eq(pin_resolutions(), [PinSystem.Resolution.SELF_UNPIN], "It ended by a self-unpin")
+	assert_approx(body.mana_total, total_before - gs.balance.self_unpin_mana_cost, "Which costs self_unpin_mana_cost")
+	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Play is step-driven again")
+
+
+func test_below_tier_3_she_cannot_break_free() -> void:
+	use_open_room()
+	body.add_instability(45.0) # TIER_3 now, but the first pinned tick adds 15 and drops her to TIER_2
+	sim.pins.start_heroine_pin(null)
+	sim.command_wait()
+	assert_true(sim.pins.is_heroine_pinned(), "She needs a rescue")
+	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_EXPOSED_CONTACT, "The grab state follows her tier")
+
+
+func test_a_first_pin_never_reaches_hard_escalation() -> void:
+	_pin_her_at_tier_2()
+	var highest: int = 0
+	while sim.pins.is_heroine_pinned():
+		highest = maxi(highest, int(body.get_grab_state()))
+		sim.command_wait()
+	assert_true(highest < HeroineBody.GrabState.GRAB_HARD_ESCALATION, "It resolves at the Peak first")
+
+
+func test_a_pin_during_the_collapse_is_hard_escalation() -> void:
+	use_open_room()
+	body.trigger_peak()
+	sim.pins.start_heroine_pin(null)
+	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_HARD_ESCALATION, "Pinned again at TIER_0")
+
+
+func test_a_pin_holds_through_the_collapse_without_a_second_peak() -> void:
+	use_open_room()
+	body.add_instability(100.0)
+	sim.pins.start_heroine_pin(null)
+	for _i in range(gs.balance.peak_recovery_cooldown_ticks - 1):
+		sim.command_wait()
+		assert_true(sim.pins.is_heroine_pinned(), "The pin holds")
+		assert_approx(body.instability_gauge, 100.0, "The pin cannot push her past 100 while she is collapsed")
+	assert_eq(body.peak_count, 1, "No second Peak")
+
+
+func test_a_pin_carries_on_under_the_normal_rules_once_she_stands_up() -> void:
+	use_open_room()
+	body.add_instability(100.0)
+	sim.pins.start_heroine_pin(null)
+	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+		sim.command_wait()
+	assert_false(body.is_heroine_collapsed(), "She stood up")
+	assert_approx(body.mana_total, 90.0, "The Peak reset applied: 100 * 0.75 + 15")
+	assert_approx(body.instability_gauge, gs.balance.peak_instability_reset + gs.balance.pin_instability_per_tick, "The pin adds its tick on the same tick")
+	assert_true(sim.pins.is_heroine_pinned(), "Below TIER_3 she cannot break free")
+	tick_until(func() -> bool: return not sim.pins.is_heroine_pinned())
+	assert_eq(body.peak_count, 2, "The pin climbs to the next Peak")
+
+
+func test_pinned_she_stays_where_she_is_when_he_walks_away() -> void:
+	place(Vector2i(3, 4), Vector2i(2, 6), Vector2.DOWN)
+	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(2, 5))
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.check_contact(pinner)
+	sim.command_move(Vector2i.RIGHT)
+	assert_eq(sim.heroine.cell, Vector2i(2, 6), "She does not follow")
+	assert_true(sim.pins.is_heroine_pinned(), "Walking away does not end the pin")
+
+
+func test_her_peak_drops_the_pinner_and_a_second_enemy_pins_her_at_once() -> void:
+	place(Vector2i(9, 5), Vector2i(14, 5))
+	var first: PatrolEnemy = alerted_enemy(&"first", Vector2i(14, 4))
+	var second: PatrolEnemy = alerted_enemy(&"second", Vector2i(14, 6))
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.check_contact(first)
+	assert_eq(sim.pins.heroine_pinner, first, "The first pins her from her blind spot")
+	for _i in range(3):
+		sim.command_wait()
+	assert_false(first.is_active(), "Her Peak drops the enemy holding her")
+	assert_true(second.is_active(), "The other is neither dropped nor pushed back")
+	assert_eq(sim.pins.heroine_pinner, second, "It pins her during the collapse")
+	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.OBSERVATION_LOOP, "The observation loop goes on")
+
+
+func test_an_enemy_going_for_her_never_restrains_him() -> void:
+	place(Vector2i(4, 3), Vector2i(3, 3), Vector2.LEFT)
+	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(5, 3))
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.command_wait()
+	assert_true(sim.pins.is_heroine_pinned(), "It reaches her and pins her from behind")
+	assert_false(sim.pins.is_protagonist_restrained(), "He was in the way, not the target")
+	tick_until(func() -> bool: return not sim.pins.is_heroine_pinned(), 5)
+	assert_false(pinner.is_active(), "Her Peak drops it")
+	assert_false(sim.pins.is_protagonist_restrained(), "He is still free")
+	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Play is step-driven once the pin is over")
+
+
+# ==============================================================================
+# Rescue
+# ==============================================================================
+
+func test_stepping_onto_her_does_not_shove_the_attacker_off() -> void:
+	place(Vector2i(4, 3), Vector2i(3, 3))
+	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(3, 2))
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.check_contact(pinner)
+	sim.command_move(Vector2i.LEFT)
+	assert_true(sim.pins.is_heroine_pinned(), "She is still pinned")
+	assert_true(pinner.is_active(), "The attacker is untouched")
+
+
+func test_the_crystal_restores_her_and_she_breaks_free_herself() -> void:
+	place(Vector2i(4, 3), Vector2i(3, 3))
+	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(3, 2))
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.check_contact(pinner)
+	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
+	assert_false(sim.pins.is_heroine_pinned(), "Back at TIER_3 she breaks free")
+	assert_true(sim.fights.has(pinner), "The attacker is now fighting her")
+	assert_approx(inventory.crystal_charge, 0.0, "The charge is spent")
+
+
+func test_a_room_trap_pins_her_once_under_the_normal_rules() -> void:
+	place(Vector2i(3, 7), Vector2i(2, 7))
+	var trap := sim.add_room_trap(&"plate_01", Vector2i(3, 7))
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.command_move(Vector2i.RIGHT) # She steps into the cell he left: the trap
+	assert_true(sim.pins.is_heroine_pinned(), "The trap pins her")
+	assert_eq(sim.pins.heroine_trap_id, &"plate_01", "PinSystem records the trap as the holder")
+	assert_true(sim.pins.heroine_pinner == null, "No enemy holds her")
+	assert_false(trap.armed, "A trap works once")
+
+
+func test_freed_from_a_trap_she_has_nobody_to_fight() -> void:
+	place(Vector2i(3, 7), Vector2i(2, 7))
+	sim.add_room_trap(&"plate_01", Vector2i(3, 7))
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.command_move(Vector2i.RIGHT)
+	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
+	assert_false(sim.pins.is_heroine_pinned(), "She breaks free of the trap")
+	assert_false(sim.world.is_heroine_fighting(), "A trap leaves no fight behind")
+
+
+# ==============================================================================
+# He is the one held
+# ==============================================================================
+
+func test_while_she_is_pinned_an_enemy_goes_for_him_and_holds_him() -> void:
+	var hunter: PatrolEnemy = _hunter_pins_him()
+	assert_eq(hunter.select_chase_target(true), Enemy.ChaseTarget.PROTAGONIST, "She is pinned: he is the target")
+	assert_true(sim.pins.is_protagonist_restrained(), "Contact pins him")
+	assert_eq(sim.pins.protagonist_pinner, hunter, "PinSystem records who holds him")
+	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "He is spotted: no observation loop")
+
+
+func test_she_frees_him_by_reaching_his_attacker() -> void:
+	var hunter: PatrolEnemy = _hunter_pins_him()
+	_she_comes_for_him()
+	assert_false(sim.pins.is_protagonist_restrained(), "When she reaches it, it lets him go")
+	assert_true(sim.fights.has(hunter), "And fights her")
+	assert_true(sim.protagonist.is_downed, "He stays down")
+
+
+func test_downed_he_cannot_move_or_use_items_but_time_passes() -> void:
+	_hunter_pins_him()
+	_she_comes_for_him()
+	var cell: Vector2i = sim.protagonist.cell
+	var tick: int = sim.tick_count
+	assert_false(sim.command_move(Vector2i.LEFT), "He cannot move")
+	assert_eq(sim.protagonist.cell, cell, "He stays put")
+	assert_eq(sim.tick_count, tick + 1, "The key still advanced one tick")
+	assert_false(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He cannot use items")
+
+
+func test_she_wins_the_fight_and_brings_him_back_for_mana() -> void:
+	var hunter: PatrolEnemy = _hunter_pins_him()
+	_she_comes_for_him()
+	var mana_before_fight: float = body.mana_total
+	tick_until(func() -> bool: return not hunter.is_active())
+	assert_false(hunter.is_active(), "She wins the fight")
+	assert_true(body.mana_total < mana_before_fight, "Its hits cost her mana")
+	var mana_before_revive: float = body.mana_total
+	tick_until(func() -> bool: return not sim.protagonist.is_downed, 20)
+	assert_true(sim.log.last_of_kind(CombatEvents.ProtagonistRevived) != null and not sim.protagonist.is_downed, "She goes to him and brings him back")
+	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), 1, "From next to him")
+	assert_approx(mana_before_revive - body.mana_total, gs.balance.protagonist_revive_mana_cost, "For protagonist_revive_mana_cost", 0.5)
+	assert_true(sim.command_move(Vector2i.UP) or sim.command_move(Vector2i.DOWN), "He can move again")
+
+
+func test_his_holder_lets_him_go_for_a_tier_0_heroine() -> void:
+	place(Vector2i(10, 7), Vector2i(7, 6))
+	var holder: PatrolEnemy = guard(&"holder", Vector2i(11, 7))
+	holder.state = PatrolEnemy.State.ALERT
+	sim.pins.set_protagonist_restrained(true, holder)
+	body.trigger_peak() # Collapsed at TIER_0, inside its cone
+	sim.command_wait()
+	assert_false(sim.pins.is_protagonist_restrained(), "It lets him go when it sees her at TIER_0")
+	assert_eq(holder.select_chase_target(false), Enemy.ChaseTarget.HEROINE, "And goes for her")
+	tick_until(func() -> bool: return sim.pins.is_heroine_pinned(), 10)
+	assert_eq(sim.pins.heroine_pinner, holder, "It pins her during the collapse")
+	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_HARD_ESCALATION, "Which is the TIER_0 grab")

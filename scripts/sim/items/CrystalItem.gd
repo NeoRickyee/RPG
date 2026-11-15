@@ -14,7 +14,7 @@ func can_use(sim: CombatSim, actor: Protagonist, _target_cell: Vector2i) -> bool
 		return true
 	return (
 		Grid.within(actor.cell, her_cell, sim.balance.crystal_throw_range_tiles)
-		and sim.map.has_line_of_sight(actor.cell, her_cell, actor.is_crouching, sim.heroine.is_crouching)
+		and Sight.has_line_of_sight(sim.map, actor.cell, her_cell, actor.is_crouching, sim.heroine.is_crouching)
 	)
 
 

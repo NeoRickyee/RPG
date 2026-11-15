@@ -2,7 +2,7 @@
 
 ## Grid
 
-- One tile is 32x32 px. Movement is 4-directional (`AStarGrid2D`, no diagonals).
+- One tile is 32x32 px. Movement is 4-directional (no diagonals).
 - Every human-sized character occupies one tile: a 32x32 collider, a 32x48 walk sprite and a 64x64 encounter sprite. Only the Shortcut Brute and the large bosses differ (see [bosses.md](bosses.md)).
 - Rooms are 18x12 to 24x16 tiles, so a whole room fits on screen at 2x zoom.
 - Close-contact moves such as a lunge or `[Hold Close]` play a 0.15–0.25 s sprite tween of 10–14 px across the tile edge. Logical positions never leave the grid.
@@ -40,7 +40,7 @@ Full-screen event cutaways pause the clock (see [events.md](events.md)).
 
 ## Vision
 
-- Every cone is 145°. Walls and tall props block it. A cone is an exact shape cut off by whatever blocks it, and a tile counts as seen once that shape covers at least a quarter of it (`vision_tile_min_coverage`). The same rule holds for every viewer (him, her, enemies) and for camera light.
+- Every cone is 145°. Walls and tall props block it. A cone is an exact shape cut off by whatever blocks it, and a tile counts as seen once that shape covers at least a quarter of it (`vision_tile_min_coverage`). The same rule holds for every viewer (him, her, enemies), for camera light, and for the clear line of sight a throw needs: he can throw at a tile he could see from where he stands, looking any way, at any distance.
 - Enemy cones reach 5 tiles. The player's cone reaches 6 tiles standing and 3.5 crouching. He also senses a 1-tile halo around himself (`player_sense_halo_tiles` 1.5: the 8 tiles around him, walls still block), so an enemy or the heroine right behind him is never invisible. The halo lights the scene like his cone.
 - **The player's light.** His cone and camera light are not drawn as tiles. They light the scene: everything they reach keeps its colour, and the rest of the map is grey, dark and cool. A wall, prop or character half inside the light is lit only on that half. A character's overlays (its cone, red borders, badges, her path) show only while it stands on a tile he sees.
 - Enemy vision is drawn as a soft cone plus a crisp red border on every tile the enemy actually watches, so the edge of a cone is never ambiguous.
