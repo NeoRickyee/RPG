@@ -9,6 +9,8 @@ extends Node2D
 
 const SORT_BIAS_PX: float = 7.0
 const STEP_SEC: float = 0.12
+const HIT_FLASH_SEC: float = 0.25
+const START_SEC: float = 0.20
 ## The figures are drawn in screen pixels at the room's 2x zoom.
 const DRAW_SCALE: float = 0.5
 
@@ -48,6 +50,24 @@ func show_move(to_cell: Vector2i, is_step: bool) -> void:
 	_place(to_cell, _pose_offset(), is_step)
 
 
+## It was hit: a bright flash that fades.
+func show_hit() -> void:
+	if _can_animate():
+		modulate = Color(2.2, 2.2, 2.2)
+		create_tween().tween_property(self, "modulate", Color.WHITE, HIT_FLASH_SEC)
+
+
+## It noticed something: it starts, growing for a moment.
+func show_start() -> void:
+	if _can_animate():
+		scale = Vector2(1.3, 1.3)
+		create_tween().tween_property(self, "scale", Vector2.ONE, START_SEC).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _can_animate() -> bool:
+	return is_inside_tree() and visible
+
+
 ## Whether the player sees this pawn (fog of war).
 func _is_shown() -> bool:
 	return true
@@ -74,7 +94,7 @@ func _place(cell: Vector2i, offset: Vector2, animated: bool) -> void:
 	var target: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * float(Grid.TILE_PX) + offset + Vector2(0.0, SORT_BIAS_PX)
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
-	if animated and is_inside_tree() and visible:
+	if animated and _can_animate():
 		_tween = create_tween()
 		_tween.tween_property(self, "position", target, STEP_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:

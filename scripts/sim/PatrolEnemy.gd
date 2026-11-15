@@ -3,7 +3,9 @@ extends Enemy
 ## Standard patrol enemy: `PATROL` -> `SCENT_DRIFT (~)` -> `SUSPICIOUS (?, 1-tick grace)` -> `ALERT (!)`.
 ## It decides where to step; `CombatSim` moves it (knock-aside, contact, fights and pins live there).
 
-const DEFAULT_TYPE: EnemyType = preload("res://data/enemies/patrol.tres")
+## The kind an enemy built without a type is (`EnemyTypes.PATROL`). Loaded when needed: the type file names this
+## script as its behaviour, so the script cannot preload the file.
+const DEFAULT_TYPE_PATH: String = "res://data/enemies/patrol.tres"
 
 var patrol_waypoints: Array[Vector2i] = []
 var current_waypoint_index: int = 0
@@ -17,10 +19,10 @@ func _init(
 	p_start_cell: Vector2i = Vector2i(10, 7),
 	p_facing: Vector2 = Vector2.LEFT,
 	p_waypoints: Array[Vector2i] = [],
-	p_type: EnemyType = DEFAULT_TYPE
+	p_type: EnemyType = null
 ) -> void:
 	enemy_id = p_id
-	type = p_type
+	type = p_type if p_type != null else load(DEFAULT_TYPE_PATH) as EnemyType
 	cell = p_start_cell
 	facing = p_facing.normalized() if p_facing.length_squared() > 0.01 else Vector2.LEFT
 	patrol_waypoints = p_waypoints.duplicate()

@@ -6,6 +6,11 @@
 [ext_resource type="PackedScene" path="res://scenes/combat/props/LowLocker1x2.tscn" id="4_low1x2"]
 [ext_resource type="Script" path="res://scenes/combat/room/RoomView.gd" id="5_room"]
 [ext_resource type="Script" path="res://scenes/combat/SandboxHud.gd" id="6_hud"]
+[ext_resource type="Script" path="res://scenes/combat/encounter/Encounter.gd" id="7_enc"]
+[ext_resource type="Script" path="res://scenes/combat/encounter/UnitStart.gd" id="8_start"]
+[ext_resource type="Script" path="res://scenes/combat/encounter/EnemySpawn.gd" id="9_enemy"]
+[ext_resource type="Script" path="res://scenes/combat/encounter/RoomTrapMarker.gd" id="10_trap"]
+[ext_resource type="Script" path="res://scenes/combat/RoomCamera.gd" id="11_cam"]
 
 [node name="StealthSandbox" type="Node2D" unique_id=501208081]
 script = ExtResource("1_sandbox")
@@ -68,7 +73,45 @@ position = Vector2(384, 192)
 [node name="LowLocker1x2_4" parent="Room/Props" unique_id=861991546 instance=ExtResource("4_low1x2")]
 position = Vector2(384, 256)
 
+[node name="Encounter" type="Node2D" parent="Room"]
+script = ExtResource("7_enc")
+
+[node name="ProtagonistStart" type="Node2D" parent="Room/Encounter"]
+position = Vector2(96, 224)
+script = ExtResource("8_start")
+
+[node name="HeroineStart" type="Node2D" parent="Room/Encounter"]
+position = Vector2(64, 224)
+script = ExtResource("8_start")
+who = 1
+
+[node name="enemy_01" type="Node2D" parent="Room/Encounter"]
+position = Vector2(288, 160)
+script = ExtResource("9_enemy")
+
+[node name="W1" type="Marker2D" parent="Room/Encounter/enemy_01"]
+position = Vector2(-64, 0)
+
+[node name="W2" type="Marker2D" parent="Room/Encounter/enemy_01"]
+position = Vector2(-64, 128)
+
+[node name="W3" type="Marker2D" parent="Room/Encounter/enemy_01"]
+position = Vector2(0, 128)
+
+[node name="enemy_02" type="Node2D" parent="Room/Encounter"]
+position = Vector2(448, 160)
+script = ExtResource("9_enemy")
+facing = 1
+
+[node name="W1" type="Marker2D" parent="Room/Encounter/enemy_02"]
+position = Vector2(0, 128)
+
+[node name="room_trap_01" type="Node2D" parent="Room/Encounter"]
+position = Vector2(192, 384)
+script = ExtResource("10_trap")
+
 [node name="Camera" type="Camera2D" parent="."]
+script = ExtResource("11_cam")
 position = Vector2(0, -42)
 anchor_mode = 0
 zoom = Vector2(2, 2)

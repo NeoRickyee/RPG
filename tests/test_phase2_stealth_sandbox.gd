@@ -52,7 +52,7 @@ func _alerted_enemy(id: StringName, cell: Vector2i) -> PatrolEnemy:
 
 ## The patrol type with different HP.
 func _type_with_hp(max_hp: float) -> EnemyType:
-	var type := PatrolEnemy.DEFAULT_TYPE.duplicate() as EnemyType
+	var type := EnemyTypes.PATROL.duplicate() as EnemyType
 	type.max_hp = max_hp
 	return type
 

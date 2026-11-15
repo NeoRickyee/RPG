@@ -24,11 +24,11 @@ func _pose_offset() -> Vector2:
 func _draw_figure(font: Font) -> void:
 	_draw_ellipse(Vector2(0, 10), Vector2(20, 8), Color(0, 0, 0, 0.55))
 
-	var color := Color("#FF2A3C") if enemy.is_active() else Color(0.42, 0.44, 0.50, 0.55)
+	var color := Palette.THREAT if enemy.is_active() else Color(0.42, 0.44, 0.50, 0.55)
 	if enemy.state == Enemy.State.SCENT_DRIFT:
-		color = Color("#D500F9")
+		color = Palette.SCENT
 	elif enemy.state == Enemy.State.SUSPICIOUS:
-		color = Color("#FFD166")
+		color = Palette.SUSPICION
 
 	var height_px: float = 52.0 if enemy.is_active() else 22.0
 	var body_rect := Rect2(-15.0, 10.0 - height_px, 30.0, height_px - 12.0)

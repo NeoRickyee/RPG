@@ -29,20 +29,16 @@ Every rewrite deletes the code it replaces in the same change, and ports or dele
 **Done.** Everything that happens is written to `CombatSim.log` as a typed `CombatEvent` (`scripts/sim/events/`), in order. `advance_tick` returns the events since the last tick and `tick_completed` carries them. `EventDirector` and `TickManager` read the log, so a new trigger is a new branch in `EventDirector._trigger_context`, not a new signal. Her body reports a Peak, standing up and the Game Over into the log of the combat it is bound to (`HeroineBody.bind_combat`), which is why `release()` is gone. `FireSystem` keeps its burning set and `WorldView` keeps the enemies' vision cells until a watcher moves.
 
 **Small follow-ups.**
-- [ ] **Views animate the events.** The sandbox still redraws everything on `tick_completed`. A step tween per `UnitMoved` and a flash per `Hit` belong with the pawn scenes (Rewrite C).
 - [ ] **Orders are not logged.** Crouch, stance and `[Hold Close]` change state without an event, so the controller still refreshes by hand after every input. Add events for them when the HUD needs to react.
 - [ ] **Tests can assert on the log.** New tests should ("she was pinned by enemy_02 on tick 3"); the old ones still probe state.
 
 ## Rewrite C: the room is a scene tree
 
-**Done.** The game shows what is painted. `RoomView` keeps the floor `TileMapLayer`s visible under the lit material, shows every `RoomProp` and one `WallPiece` scene per wall cell under a Y-sorted node, and has one `PawnView` per unit that slides on each `UnitMoved` event. The room is in room pixels under a `Camera2D`; the dock is a `CanvasLayer`. `RoomLoader` turns painted nodes into the `SimGridMap`, `WallAutotile` picks wall pieces once with a typed result, `RoomOverlay` draws the floor overlays, and the fog-of-war rules are in `CombatSim`. Per-node light values are instance uniforms on one shared material. `TacticalGrid`, `SandboxRenderer`, `WallRenderer`, `LitSceneLayer` and the code-built copy of the room are deleted; sim tests use `tests/SandboxRoomFixture.gd`.
+**Done.** The game shows what is painted. `RoomView` keeps the floor `TileMapLayer`s visible under the lit material, shows every `RoomProp` and one `WallPiece` scene per wall cell under a Y-sorted node, and has one `PawnView` per unit that slides on each `UnitMoved` event. The room is in room pixels under a `Camera2D`; the dock is a `CanvasLayer`. `RoomLoader` turns painted nodes into the `SimGridMap`, `WallAutotile` picks wall pieces once with a typed result, `RoomOverlay` draws the floor overlays, and the fog-of-war rules are in `CombatSim`. Per-node light values are instance uniforms on one shared material. Who is in the room is an `Encounter` of marker nodes, the camera follows him inside the room, the view plays hits, alerts and Peaks from the event log, and the meaningful colours are in `Palette`. `TacticalGrid`, `SandboxRenderer`, `WallRenderer`, `LitSceneLayer` and the code-built copy of the room are deleted; sim tests use `tests/SandboxRoomFixture.gd`.
 
 **Small follow-ups.**
-- [ ] **Encounters as data.** Start cells, enemies, waypoints, traps and items are still code in `StealthSandboxController._setup_sandbox`. Make them marker nodes in the room scene or an `EncounterDef` resource; an enemy marker carries its `EnemyType`.
+- [ ] **A real camera rig.** `RoomCamera` is a clamp-and-follow in 30 lines. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - [ ] **Pawns as scenes.** `EnemyPawn`, `HeroinePawn` and `ProtagonistPawn` draw graybox figures in code. When art arrives each becomes a `.tscn` with sprites and animations; `PawnView` stays.
-- [ ] **Animate more than steps.** A flash per `Hit`, a mark per `AwarenessChanged`, a bloom per `Peak`: the events are logged, nothing plays them yet.
-- [ ] **Follow the player.** The `Camera2D` is fixed on the sandbox room. Rooms larger than the screen need it to follow him (Phantom Camera).
-- [ ] **Palette and strings.** `#00E5FF`, `#D500F9` and `#FF2A3C` are repeated across the overlay and the pawns; `[F] DASH`, `PINNED`, `[HOLD]`, `[HIDDEN]` and `[NEXT: ...]` are player-facing and skip `tr()`.
 
 ## Heroine body
 

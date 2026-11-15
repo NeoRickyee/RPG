@@ -1,18 +1,13 @@
 class_name StealthSandboxController
 extends Node2D
-## Graybox stealth sandbox: sets up the encounter in its `Room`, creates the `CombatSim` and maps input to sim
+## Graybox stealth sandbox: creates the `CombatSim`, fills it from the room's `Encounter` and maps input to sim
 ## commands. All rules live in the sim (`scripts/sim/`); the `Room` child (`RoomView`) shows it, the `Camera`
 ## frames it and `Hud` draws the dock.
-
-const PROTAGONIST_START := Vector2i(3, 7)
-const HEROINE_START := Vector2i(2, 7)
 
 ## Charge of the Resonance Crystal he carries into the sandbox (`[1]` hands or throws it to the heroine).
 @export var start_crystal_charge: float = 100.0
 ## Molotovs he carries in (`[2]` throws one on whoever holds one of them).
 @export var start_molotovs: int = 1
-## Game-placed room traps (cells); each pins the heroine once.
-@export var room_trap_cells: Array[Vector2i] = [Vector2i(6, 12)]
 ## Test mode for tuning her AI: draw her vision cone and show her through the fog (toggle with `F2`).
 @export var heroine_debug_view: bool = false
 
@@ -20,6 +15,8 @@ var sim: CombatSim = null
 var show_debug_telemetry: bool = false
 
 @onready var room: RoomView = $Room
+@onready var encounter: Encounter = $Room/Encounter
+@onready var camera: RoomCamera = $Camera
 @onready var hud: SandboxHud = $Hud/Dock
 
 
@@ -49,14 +46,7 @@ func _ready() -> void:
 func _setup_sandbox(gs: GameStateBus) -> void:
 	_pack_sandbox_loadout(gs.inventory)
 	sim = CombatSim.new(room.map, gs.heroine, gs.balance, gs.inventory)
-	sim.place_units(PROTAGONIST_START, Vector2.RIGHT, HEROINE_START, Vector2.RIGHT)
-	for i in range(room_trap_cells.size()):
-		sim.add_room_trap(StringName("room_trap_%02d" % (i + 1)), room_trap_cells[i])
-
-	# Enemy 1 patrols near the centre pillar and low cover.
-	sim.add_enemy(PatrolEnemy.new(&"enemy_01", Vector2i(9, 5), Vector2.LEFT, [Vector2i(9, 5), Vector2i(7, 5), Vector2i(7, 9), Vector2i(9, 9)]))
-	# Enemy 2 patrols inside the East wall camera light (a Dash-Strike target).
-	sim.add_enemy(PatrolEnemy.new(&"enemy_02", Vector2i(14, 5), Vector2.DOWN, [Vector2i(14, 5), Vector2i(14, 9)]))
+	encounter.populate(sim)
 
 	var tm: TickManagerBus = _tm()
 	if tm != null:
@@ -66,6 +56,7 @@ func _setup_sandbox(gs: GameStateBus) -> void:
 		director.bind_sim(sim, tm, _autoload("ContentGate") as ContentGateBus, gs)
 	room.overlay.show_heroine_debug = heroine_debug_view
 	room.bind_sim(sim)
+	camera.room = room
 	hud.sim = sim
 
 

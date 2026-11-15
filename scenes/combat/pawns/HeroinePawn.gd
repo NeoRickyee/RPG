@@ -24,7 +24,7 @@ func _draw_figure(font: Font) -> void:
 	var is_low: bool = unit.is_crouching or is_pinned or body.is_heroine_collapsed()
 	_draw_ellipse(Vector2(0, 10), Vector2(18, 7), Color(0, 0, 0, 0.50))
 
-	var color := Color("#F72585") if (is_pinned or body.is_heroine_collapsed()) else Color("#00E5FF")
+	var color := Palette.HELD if (is_pinned or body.is_heroine_collapsed()) else Palette.ALLY
 	var torso_h: float = 24.0 if is_low else 36.0
 	var torso := Rect2(-12.0, 6.0 - torso_h, 24.0, torso_h - 6.0)
 	var head := Vector2(0.0, torso.position.y - 7.0)
@@ -41,11 +41,11 @@ func _draw_figure(font: Font) -> void:
 
 	var steps_queued: int = overlay.heroine_intent_cells.size() - 1
 	if is_pinned:
-		var text := "PINNED [G%d | %dT]" % [int(body.get_grab_state()), body.get_pin_ticks_to_peak()]
+		var text := "%s [G%d | %dT]" % [tr("UI_TAG_PINNED"), int(body.get_grab_state()), body.get_pin_ticks_to_peak()]
 		_draw_tag(text, head + Vector2(-42, -22), Vector2(96, 17), font, 11, Color(0.28, 0.02, 0.12, 0.92), Color("#FF8FA3"))
 	elif (unit as Heroine).stance == Heroine.Stance.HOLD_COVER:
-		_draw_tag("[HOLD]", head + Vector2(-24, -20), Vector2(54, 16), font, 10, Color(0.08, 0.12, 0.20, 0.88), Color("#A8DADC"))
+		_draw_tag(tr("UI_TAG_HOLD"), head + Vector2(-24, -20), Vector2(54, 16), font, 10, Color(0.08, 0.12, 0.20, 0.88), Color("#A8DADC"))
 	elif steps_queued >= 1:
-		var text := "[NEXT: %d %s]" % [steps_queued, "TILE" if steps_queued == 1 else "TILES >>"]
-		var tag_color := Color("#00E5FF") if steps_queued == 1 else Color("#72EFDD")
+		var text := tr("UI_TAG_NEXT_ONE" if steps_queued == 1 else "UI_TAG_NEXT_MANY") % steps_queued
+		var tag_color := Palette.ALLY if steps_queued == 1 else Palette.ALLY_FAST
 		_draw_tag(text, head + Vector2(-42, -20), Vector2(96, 16), font, 10, Color(0.05, 0.14, 0.20, 0.90), tag_color)

@@ -38,4 +38,4 @@ func _draw_figure(font: Font) -> void:
 	draw_line(head, head + protagonist.facing * 17.0, Color.WHITE, 2.2)
 
 	if is_low and font != null and sim.map.is_adjacent_to_low_cover(protagonist.cell):
-		_draw_tag("[HIDDEN]", head + Vector2(-28, -16), Vector2(58, 15), font, 11, Color(0.04, 0.12, 0.18, 0.90), Color("#00E5FF"))
+		_draw_tag(tr("UI_TAG_HIDDEN"), head + Vector2(-28, -16), Vector2(58, 15), font, 11, Color(0.04, 0.12, 0.18, 0.90), Palette.ALLY)

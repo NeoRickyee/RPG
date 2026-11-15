@@ -26,7 +26,7 @@ Each rule is written in one place. Change it there, not in a summary.
 | [CODE_STRUCTURE_CHECKLIST.md](docs/CODE_STRUCTURE_CHECKLIST.md) | Refactors that make the code easier to read and extend. Delete an item when it lands. |
 | [DESIGN_CHECKLIST.md](docs/DESIGN_CHECKLIST.md) | Open questions and the code to-do list. When an item lands, write the rule into its doc and delete the item. |
 
-All numbers are playtest placeholders. `data/BalanceConfig.gd` holds the defaults; what differs per kind of enemy is in `data/enemies/`.
+All numbers are playtest placeholders. `data/BalanceConfig.gd` holds the defaults; what differs per kind of enemy is in its file in `data/enemies/`.
 
 ## Design rules
 

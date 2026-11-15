@@ -311,3 +311,58 @@ func test_props_fade_and_walls_open_for_whoever_the_player_knows_about() -> void
 	assert_false(room.get_known_cells().has(hidden.cell), "An enemy the player has not detected opens nothing")
 	sim.fog_pings.append(CombatSim.FogPing.new(hidden.cell, CombatSim.FogPing.Kind.SCENT, 2))
 	assert_true(room.get_known_cells().has(hidden.cell), "A fog ping on its cell does")
+
+
+# ==============================================================================
+# Encounter and camera
+# ==============================================================================
+
+func test_encounter_markers_fill_the_combat() -> void:
+	var room: RoomView = _sandbox_room()
+	room.build(gs.balance)
+	var sim := CombatSim.new(room.map, gs.heroine, gs.balance)
+	(room.get_node("Encounter") as Encounter).populate(sim)
+	assert_eq([sim.protagonist.cell, sim.heroine.cell], [Vector2i(3, 7), Vector2i(2, 7)], "The two of them start on their markers")
+	assert_eq(sim.protagonist.facing, Vector2.RIGHT, "Facing the way the marker says")
+	assert_eq(sim.enemies.size(), 2, "One enemy per spawn marker")
+	var first := sim.enemies[0] as PatrolEnemy
+	assert_eq(first.enemy_id, &"enemy_01", "The marker's name is the enemy's id")
+	assert_eq(first.cell, Vector2i(9, 5), "It starts on its marker")
+	assert_eq(first.patrol_waypoints, [Vector2i(9, 5), Vector2i(7, 5), Vector2i(7, 9), Vector2i(9, 9)] as Array[Vector2i], "Its route is its cell, then its child markers")
+	assert_eq(first.type, EnemyTypes.PATROL, "Its kind is the marker's EnemyType")
+	assert_eq(sim.enemies[1].facing, Vector2.DOWN, "The second enemy faces down")
+	assert_eq(sim.room_traps.size(), 1, "One trap per trap marker")
+	assert_eq([sim.room_traps[0].trap_id, sim.room_traps[0].cell], [&"room_trap_01", Vector2i(6, 12)], "Named and placed by its marker")
+
+
+func test_enemy_type_builds_its_behaviour() -> void:
+	var enemy: Enemy = EnemyTypes.PATROL.create(&"made", Vector2i(4, 4), Vector2.UP, [Vector2i(4, 4), Vector2i(4, 6)] as Array[Vector2i])
+	assert_true(enemy is PatrolEnemy, "The patrol type builds a PatrolEnemy")
+	assert_eq(enemy.type, EnemyTypes.PATROL, "With that type's numbers")
+	assert_eq((enemy as PatrolEnemy).patrol_waypoints.size(), 2, "And the route it was given")
+
+
+func test_camera_follows_him_without_leaving_the_room() -> void:
+	var view := Vector2(672, 540)
+	var top := Vector2(0.0, -RoomCamera.TOP_MARGIN_PX)
+	assert_eq(RoomCamera.get_view_origin(Vector2(300, 200), Vector2(672, 480), view), top, "A room that fits the view stays put")
+	var big := Vector2(2000, 1500)
+	assert_eq(RoomCamera.get_view_origin(Vector2(1000, 700), big, view), Vector2(1000, 700) - view * 0.5, "In a large room he is centred")
+	assert_eq(RoomCamera.get_view_origin(Vector2(10, 10), big, view), top, "The view stops at the room's top-left")
+	assert_eq(RoomCamera.get_view_origin(Vector2(1990, 1490), big, view), big - view, "And at its bottom-right")
+
+
+func test_events_play_without_changing_the_sim() -> void:
+	var room: RoomView = _sandbox_with_sim()
+	var sim: CombatSim = room.sim
+	var guard := PatrolEnemy.new(&"guard", Vector2i(5, 7), Vector2.LEFT, [Vector2i(5, 7)])
+	sim.add_enemy(guard)
+	sim.command_wait() # He notices them
+	sim.command_wait() # And raises the alarm
+	assert_eq(guard.state, Enemy.State.ALERT, "The guard in front of them is alerted")
+	assert_true(room.pawns[guard].visible, "And shown")
+	gs.heroine.trigger_peak()
+	sim.command_wait()
+	assert_eq(room.overlay._blooms.size(), 1, "Her Peak shows as a bloom")
+	room.overlay._process(RoomOverlay.BLOOM_SEC + 0.1)
+	assert_eq(room.overlay._blooms.size(), 0, "Which fades out")

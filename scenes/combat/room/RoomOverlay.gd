@@ -4,11 +4,6 @@ extends Node2D
 ## traps, intent paths, fog pings and the dash reticle. It reads the sim (`refresh`) and decides nothing.
 ## Drawn in room pixels, unlit, under the walls, props and pawns.
 
-const ENEMY_CONE_COLOR := Color("#FF2A3C")
-const SUSPICIOUS_CONE_COLOR := Color("#FFD166")
-const SCENT_COLOR := Color("#D500F9")
-const INTENT_ARROW_COLOR := Color("#FF9E00")
-const FIRE_COLOR := Color("#FF6D00")
 const TILE: float = Grid.TILE_PX
 ## Patrol intent arrow length shown for lit enemies (`docs/design/stealth.md`).
 const ENEMY_INTENT_PREVIEW_STEPS: int = 3
@@ -19,6 +14,15 @@ class ConeOverlay:
 	var poly: PackedVector2Array
 	var color: Color
 
+
+## The ring of a Peak, spreading from her to its bloom radius.
+class Bloom:
+	var center_px: Vector2
+	var radius_px: float
+	var age_sec: float = 0.0
+
+
+const BLOOM_SEC: float = 0.6
 
 var map: SimGridMap
 var sim: CombatSim = null
@@ -39,10 +43,15 @@ var dash_target_cell: Vector2i = Grid.NO_CELL
 var show_heroine_debug: bool = false
 
 var _anim_time: float = 0.0
+var _blooms: Array[Bloom] = []
 
 
 func _process(delta: float) -> void:
 	_anim_time += delta
+	for i in range(_blooms.size() - 1, -1, -1):
+		_blooms[i].age_sec += delta
+		if _blooms[i].age_sec >= BLOOM_SEC:
+			_blooms.remove_at(i)
 	queue_redraw() # Pings and fire are animated
 
 
@@ -82,11 +91,11 @@ func refresh() -> void:
 				watched_enemy_cells[cell] = true
 			var cone := ConeOverlay.new()
 			cone.poly = _to_px(map.get_vision_polygon(map.cell_center(enemy.cell), enemy.facing, enemy.type.vision_tiles, cone_deg, false))
-			cone.color = ENEMY_CONE_COLOR
+			cone.color = Palette.THREAT
 			if enemy.state == Enemy.State.SUSPICIOUS:
-				cone.color = SUSPICIOUS_CONE_COLOR
+				cone.color = Palette.SUSPICION
 			elif enemy.state == Enemy.State.SCENT_DRIFT:
-				cone.color = SCENT_COLOR
+				cone.color = Palette.SCENT
 			active_enemy_cones.append(cone)
 		if in_light:
 			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(sim.world, ENEMY_INTENT_PREVIEW_STEPS)
@@ -97,6 +106,14 @@ func refresh() -> void:
 	dash_target_cell = dash_enemy.cell if dash_enemy != null else Grid.NO_CELL
 	heroine_intent_cells = sim.companion.get_preview_cells(sim.world)
 	queue_redraw()
+
+
+## She Peaked on `cell`: a ring spreads out to `radius_tiles`.
+func show_bloom(cell: Vector2i, radius_tiles: float) -> void:
+	var bloom := Bloom.new()
+	bloom.center_px = _cell_center(cell)
+	bloom.radius_px = radius_tiles * TILE
+	_blooms.append(bloom)
 
 
 ## She hides in the fog by the same rule as an enemy (`show_heroine_debug` always shows her).
@@ -131,6 +148,9 @@ func _draw() -> void:
 	_draw_fire_and_traps()
 	_draw_intent_paths(font)
 	_draw_fog_pings_and_dash_reticle(font)
+	for bloom in _blooms:
+		var t: float = bloom.age_sec / BLOOM_SEC
+		draw_arc(bloom.center_px, bloom.radius_px * ease(t, 0.4), 0.0, TAU, 48, Color(Palette.HELD.r, Palette.HELD.g, Palette.HELD.b, 1.0 - t), 3.0)
 
 
 func _draw_vision_fans() -> void:
@@ -151,7 +171,7 @@ func _draw_watched_cells() -> void:
 		var inner := _cell_rect(cell).grow(-2.0)
 		draw_rect(inner, Color(1.0, 0.12, 0.20, 0.20), true)
 		_draw_hazard_hatching(inner, Color(1.0, 0.22, 0.30, 0.34))
-		draw_rect(inner, ENEMY_CONE_COLOR, false, 1.5)
+		draw_rect(inner, Palette.THREAT, false, 1.5)
 		_draw_corner_brackets(inner.grow(-1.5), 4.0, Color(1.0, 0.60, 0.65, 0.90), 1.2)
 
 
@@ -176,7 +196,7 @@ func _draw_fire_and_traps() -> void:
 		var rect := _cell_rect(cell).grow(-1.0)
 		var flicker: float = 0.30 + 0.10 * sin(_anim_time * 9.0 + float(cell.x * 3 + cell.y))
 		draw_rect(rect, Color(1.0, 0.45, 0.05, flicker), true)
-		draw_rect(rect, FIRE_COLOR, false, 1.2)
+		draw_rect(rect, Palette.FIRE, false, 1.2)
 	for trap in sim.room_traps:
 		if trap.armed:
 			draw_rect(_cell_rect(trap.cell).grow(-9.0), Color(0.85, 0.75, 0.30, 0.22), false, 1.0)
@@ -186,7 +206,7 @@ func _draw_fire_and_traps() -> void:
 func _draw_intent_paths(font: Font) -> void:
 	if heroine_intent_cells.size() >= 2 and is_heroine_shown():
 		var step_count: int = heroine_intent_cells.size() - 1
-		var color := Color("#00E5FF") if step_count == 1 else Color("#72EFDD")
+		var color := Palette.ALLY if step_count == 1 else Palette.ALLY_FAST
 		for i in range(1, heroine_intent_cells.size()):
 			var step_rect := _cell_rect(heroine_intent_cells[i]).grow(-3.0)
 			draw_rect(step_rect, Color(color.r, color.g, color.b, 0.14), true)
@@ -203,12 +223,12 @@ func _draw_intent_paths(font: Font) -> void:
 		for i in range(path.size() - 1):
 			var p0: Vector2 = _cell_center(path[i])
 			var p1: Vector2 = _cell_center(path[i + 1])
-			draw_dashed_line(p0, p1, INTENT_ARROW_COLOR, 2.0, 4.0)
-			draw_circle(p1, 3.0, INTENT_ARROW_COLOR)
+			draw_dashed_line(p0, p1, Palette.INTENT, 2.0, 4.0)
+			draw_circle(p1, 3.0, Palette.INTENT)
 			if i == path.size() - 2:
 				var dir: Vector2 = (p1 - p0).normalized()
 				var perp := Vector2(-dir.y, dir.x)
-				draw_colored_polygon(PackedVector2Array([p1 + dir * 3.0, p1 - dir * 6.0 + perp * 4.5, p1 - dir * 6.0 - perp * 4.5]), INTENT_ARROW_COLOR)
+				draw_colored_polygon(PackedVector2Array([p1 + dir * 3.0, p1 - dir * 6.0 + perp * 4.5, p1 - dir * 6.0 - perp * 4.5]), Palette.INTENT)
 
 
 func _draw_fog_pings_and_dash_reticle(font: Font) -> void:
@@ -216,16 +236,16 @@ func _draw_fog_pings_and_dash_reticle(font: Font) -> void:
 		for ping in sim.fog_pings:
 			var center: Vector2 = _cell_center(ping.cell)
 			var ring: float = 9.0 + 4.0 * (0.5 + 0.5 * sin(_anim_time * 8.0))
-			draw_arc(center, ring, 0.0, TAU, 28, SCENT_COLOR, 2.0)
-			draw_arc(center, ring + 4.5, 0.0, TAU, 28, Color(SCENT_COLOR.r, SCENT_COLOR.g, SCENT_COLOR.b, 0.45), 1.2)
+			draw_arc(center, ring, 0.0, TAU, 28, Palette.SCENT, 2.0)
+			draw_arc(center, ring + 4.5, 0.0, TAU, 28, Color(Palette.SCENT.r, Palette.SCENT.g, Palette.SCENT.b, 0.45), 1.2)
 			if font != null:
-				draw_string(font, center + Vector2(-4, 4), "~", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, SCENT_COLOR)
+				draw_string(font, center + Vector2(-4, 4), "~", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, Palette.SCENT)
 
 	if map.is_in_bounds(dash_target_cell):
 		var rect := _cell_rect(dash_target_cell).grow(-1.0)
-		_draw_corner_brackets(rect, 7.0, Color("#00E5FF"), 2.0)
+		_draw_corner_brackets(rect, 7.0, Palette.ALLY, 2.0)
 		if font != null:
-			draw_string(font, rect.position + Vector2(3, 11), "[F] DASH", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#00E5FF"))
+			draw_string(font, rect.position + Vector2(3, 11), tr("UI_PROMPT_DASH"), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Palette.ALLY)
 
 
 func _draw_hazard_hatching(rect: Rect2, color: Color) -> void:

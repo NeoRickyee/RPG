@@ -198,7 +198,7 @@ func test_action_energy_accumulator_cadence() -> void:
 		&"protagonist_sprint": gs.balance.protagonist_sprint_energy_cost, # 50
 		&"protagonist_crouch": gs.balance.protagonist_crouch_energy_cost, # 200
 		&"heroine": gs.balance.heroine_move_energy_cost, # 80
-		&"enemy_scent": PatrolEnemy.DEFAULT_TYPE.scent_drift_energy_cost, # 200
+		&"enemy_scent": EnemyTypes.PATROL.scent_drift_energy_cost, # 200
 	}
 	var meters: Dictionary = {}
 	for actor_id in costs.keys():
@@ -468,7 +468,7 @@ func test_inventory_heavy_slots_item_caps_and_crystal_contamination() -> void:
 
 
 func test_enemy_numbers_come_from_its_type() -> void:
-	var type := PatrolEnemy.DEFAULT_TYPE.duplicate() as EnemyType
+	var type := EnemyTypes.PATROL.duplicate() as EnemyType
 	type.max_hp = 77.0
 	type.alert_chase_energy_cost = 40
 	var enemy := PatrolEnemy.new(&"fast", Vector2i(3, 3), Vector2.LEFT, [], type)
@@ -476,4 +476,4 @@ func test_enemy_numbers_come_from_its_type() -> void:
 	enemy.state = Enemy.State.ALERT
 	assert_eq(enemy.get_action_energy_cost(gs.balance), 40, "So does its speed")
 	var standard := PatrolEnemy.new(&"standard")
-	_assert_approx(standard.hp, PatrolEnemy.DEFAULT_TYPE.max_hp, "Without a type it is the standard patrol")
+	_assert_approx(standard.hp, EnemyTypes.PATROL.max_hp, "Without a type it is the standard patrol")

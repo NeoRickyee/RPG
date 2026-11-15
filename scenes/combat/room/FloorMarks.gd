@@ -4,7 +4,6 @@ extends Node2D
 ## the floor south of it, and the glow on contaminated water.
 
 const TILE: float = Grid.TILE_PX
-const WATER_COLOR := Color("#D500F9")
 
 var map: SimGridMap
 var _anim_time: float = 0.0
@@ -29,6 +28,6 @@ func _draw() -> void:
 		if tile_type == SimGridMap.TileType.CONTAMINATED_WATER:
 			var water_rect := rect.grow(-1.0)
 			draw_rect(water_rect, Color(0.68, 0.0, 0.86, 0.30), true)
-			draw_rect(water_rect, WATER_COLOR, false, 1.0)
+			draw_rect(water_rect, Palette.SCENT, false, 1.0)
 			var ripple: float = 4.0 + 5.0 * (0.5 + 0.5 * sin(_anim_time * 3.0 + float(cell.x + cell.y)))
 			draw_arc(rect.get_center(), ripple, 0.0, TAU, 16, Color(1.0, 0.45, 1.0, 0.60), 1.0)

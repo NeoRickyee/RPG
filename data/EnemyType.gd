@@ -5,6 +5,8 @@ extends Resource
 ## subclass (`PatrolEnemy`); several kinds can share a behaviour and differ only here.
 
 @export var type_id: StringName = &"enemy"
+## The `Enemy` subclass that decides for this kind (`PatrolEnemy.gd`).
+@export var behaviour: Script
 
 @export_group("Fights")
 @export var max_hp: float = 30.0
@@ -18,3 +20,8 @@ extends Resource
 @export var patrol_energy_cost: int = 100
 @export var scent_drift_energy_cost: int = 200 ## 0.5 tiles/tick
 @export var alert_chase_energy_cost: int = 80 ## 1.25 tiles/tick
+
+
+## A new enemy of this kind. Every `Enemy` subclass takes `(id, cell, facing, waypoints, type)`.
+func create(enemy_id: StringName, cell: Vector2i, facing: Vector2, waypoints: Array[Vector2i]) -> Enemy:
+	return (behaviour as GDScript).new(enemy_id, cell, facing, waypoints, self) as Enemy

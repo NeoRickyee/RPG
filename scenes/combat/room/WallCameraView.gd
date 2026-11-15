@@ -24,5 +24,5 @@ func _draw() -> void:
 	draw_line(edge - perp * 4.0, edge + perp * 4.0, Color("#2B3040"), 2.0)
 	draw_line(edge, Vector2.ZERO, Color("#1A1E2B"), 2.5)
 	draw_circle(Vector2.ZERO, 4.25, Color("#0A0C12"))
-	draw_circle(Vector2.ZERO, 3.0, Color("#00E5FF"))
+	draw_circle(Vector2.ZERO, 3.0, Palette.ALLY)
 	draw_arc(Vector2.ZERO, 5.5 + 2.0 * sin(_anim_time * 4.0), 0.0, TAU, 24, Color(0.0, 0.90, 1.0, 0.50), 0.8)

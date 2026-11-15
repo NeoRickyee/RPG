@@ -36,7 +36,7 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 | `FireSystem` | The only record of what is burning and for how long. |
 | `Inventory` | What the protagonist carries: a count per `Item`, the heavy-slot limit, and the crystal's charge. `GameState` keeps it across days and saves it. |
 | `Item` (`scripts/sim/items/`, files in `data/items/`) | One kind of carried thing. The file says how it is carried (slot, cap, whether using it uses it up); the script says when it can be used and what it does (`MolotovItem`, `CrystalItem`). `UseItemAction` asks the item, so a new item is a new script and file, listed in `Items`. |
-| `EnemyType` (`data/EnemyType.gd`, files in `data/enemies/`) | The numbers of one kind of enemy: HP, hit cost, vision range, speed in each state. |
+| `EnemyType` (`data/EnemyType.gd`, files in `data/enemies/`) | One kind of enemy: its numbers (HP, hit cost, vision range, speed in each state) and the `Enemy` subclass that decides for it (`behaviour`). `create` builds one; `EnemyTypes` lists them by name. |
 | `SimGridMap` | Works in tile units, never pixels. `from_rows` builds one from text for tests. Exact vision and light shapes (`get_vision_polygon`) and the quarter-tile rule (`vision_tile_min_coverage`). Tiles, walkability, chair-row pass axes, pathfinding, line of sight, vision cones, wall-camera light. |
 | `Unit`, `Protagonist`, `Heroine`, `Enemy`, `PatrolEnemy` | Cell, facing, crouch, `ActionEnergy`, and `decide(world)`, which returns the unit's next `Action`. `CombatSim` only knows `Enemy`. A kind of enemy is an `EnemyType` file for its numbers and an `Enemy` subclass like `PatrolEnemy` for its behaviour; kinds that behave alike share the subclass. `Enemy.State` is what it knows (`PATROL`, `SCENT_DRIFT`, `SUSPICIOUS`, `ALERT`); whether it is holding someone or fighting is asked from `PinSystem` and `FightSystem`. |
 | `CompanionController` | The heroine's brain, stateless: her action priorities (leave fire, free him, revive him, regroup), the follow step and its preview, when she joins his step, and the checks behind `[Q]`, `[Hold Close]` and the Dash. |
@@ -50,13 +50,16 @@ The room is shown as it is painted (`scenes/combat/`). Views read the sim and de
 
 | Class | Does |
 |---|---|
-| `RoomView` (`room/`) | The room node. `build` reads its painted children into a `SimGridMap` and sets the room up once: floor layers with the lit material, each `RoomProp` and one `WallPiece` scene per wall cell under a Y-sorted node, wall cameras. `bind_sim` gives it a combat: one pawn per unit, moved by the `UnitMoved` events of each tick. It also fades tall props and opens walls in front of whoever the player knows about. |
+| `RoomView` (`room/`) | The room node. `build` reads its painted children into a `SimGridMap` and sets the room up once: floor layers with the lit material, each `RoomProp` and one `WallPiece` scene per wall cell under a Y-sorted node, wall cameras. `bind_sim` gives it a combat: one pawn per unit. Each tick it plays the tick's events (`_play_event`): a slide per `UnitMoved`, a flash per `Hit`, a start per `AwarenessChanged`, a bloom per `Peak`. It also fades tall props and opens walls in front of whoever the player knows about. |
 | `RoomLoader` | Painted `TileMapLayer`s and `RoomProp`s in, a `SimGridMap` out. The only place authoring nodes become game data. |
 | `WallAutotile` | Picks the wall piece scene for a wall cell from its neighbours. |
 | `RoomOverlay` | The drawing on the floor: enemy vision fans and watched tiles, scent ring, fire, traps, intent paths, fog pings, dash reticle. |
 | `PawnView` (`pawns/`) | One unit on the floor: slides on a step, snaps otherwise, hides in the fog. `EnemyPawn`, `HeroinePawn` and `ProtagonistPawn` draw the graybox figures; final art replaces their drawing. |
+| `Encounter` (`encounter/`) | Who and what is in the room, as marker nodes placed in the room scene: `UnitStart`, `EnemySpawn` (its `EnemyType` and patrol route), `RoomTrapMarker`. `populate` puts them into a `CombatSim`. |
+| `RoomCamera` | Frames the room in the tactical view and follows the protagonist without leaving the room. |
+| `Palette` | The colours of the tactical view that mean something (ally, threat, scent, intent). |
 | `VisionMask` | The player's light as a texture (below). |
-| `StealthSandboxController`, `SandboxHud` | The sandbox: sets up the encounter and maps input to the sim's `command_*` wrappers; draws the dock and the `F1` telemetry. |
+| `StealthSandboxController`, `SandboxHud` | The sandbox: creates the sim, fills it from the room's `Encounter` and maps input to the sim's `command_*` wrappers; draws the dock and the `F1` telemetry. |
 
 Fog of war is a sim rule (`CombatSim.is_cell_visible_to_player`, `is_enemy_visible_to_player`, `is_enemy_detected_by_player`); the view and the HUD ask the same questions.
 

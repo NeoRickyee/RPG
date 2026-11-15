@@ -90,8 +90,10 @@ func build(balance: BalanceConfig) -> bool:
 
 	# The painted room moves so that map cell (0, 0) is at the origin.
 	var shift: Vector2 = -Vector2(room.origin_cell) * TILE
+	for child in get_children():
+		if child is Node2D and child != props_node:
+			(child as Node2D).position += shift # Layers, and whatever else is placed in the room (an `Encounter`)
 	for layer in layers:
-		layer.position += shift
 		layer.material = _floor_material
 		layer.modulate = FLOOR_TINT
 		for painted_cell in layer.get_used_cells():
@@ -232,14 +234,31 @@ func set_footprints_shown(shown: bool) -> void:
 		prop.show_footprint = shown
 
 
-## A tick ended: pawns animate what moved, then everything else catches up.
+## A tick ended: the view plays what happened, then everything else catches up.
 func _on_tick_completed(_tick_index: int, events: Array[CombatEvent]) -> void:
 	_ensure_pawns()
 	for event in events:
-		var moved := event as CombatEvents.UnitMoved
-		if moved != null and pawns.has(moved.unit):
-			pawns[moved.unit].show_move(moved.to_cell, moved.is_step)
+		_play_event(event)
 	refresh()
+
+
+## How each kind of event looks. An event with no branch here changes only what `refresh` shows.
+func _play_event(event: CombatEvent) -> void:
+	if event is CombatEvents.UnitMoved:
+		var moved := event as CombatEvents.UnitMoved
+		if pawns.has(moved.unit):
+			pawns[moved.unit].show_move(moved.to_cell, moved.is_step)
+	elif event is CombatEvents.Hit:
+		var hit := event as CombatEvents.Hit
+		if pawns.has(hit.target):
+			pawns[hit.target].show_hit()
+	elif event is CombatEvents.AwarenessChanged:
+		var change := event as CombatEvents.AwarenessChanged
+		if pawns.has(change.enemy) and change.to_state in [Enemy.State.SUSPICIOUS, Enemy.State.ALERT]:
+			pawns[change.enemy].show_start()
+	elif event is CombatEvents.Peak:
+		if overlay.is_heroine_shown():
+			overlay.show_bloom(sim.heroine.cell, (event as CombatEvents.Peak).bloom_radius_tiles)
 
 
 func _ensure_pawns() -> void:

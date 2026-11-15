@@ -91,6 +91,19 @@ Godot_v4.7.2-stable_win64.exe --headless --path . --script res://tools/build_roo
 
 You can also edit the `.tres` in Godot's TileSet editor (set the custom data on the tile), but regenerating keeps the palette reproducible.
 
+## Placing an encounter
+
+Who is in the room is a set of marker nodes under the room's `Encounter` node. Snap each to the 32px grid; the cell
+it stands on is where the thing goes. Markers show only in the editor.
+
+- **`UnitStart`**: where the protagonist or the heroine starts (`who`, `facing`). An encounter needs one of each.
+- **`EnemySpawn`**: one enemy. The node's name is the enemy's id, `type` is its `EnemyType` file, and its `Marker2D`
+  children are the patrol route in order, after its own cell. No children means it stands guard.
+- **`RoomTrapMarker`**: a trap that pins the heroine once. The node's name is the trap id events match on.
+
+What he carries in is not part of the encounter: it comes from the campaign (`GameState.inventory`). The sandbox
+packs a loadout itself.
+
 ## The room in tests
 
 Sim tests use the same layout as text (`tests/SandboxRoomFixture.gd`, built with `SimGridMap.from_rows`).
