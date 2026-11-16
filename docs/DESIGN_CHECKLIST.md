@@ -8,13 +8,9 @@ Diagnosed from the code, not yet fixed.
 
 1. **Pinned "from two tiles away" while following.** He is at (0,0), she is at (0,1), an enemy is at (0,3). He steps left; she steps into (0,0) and the enemy pins her. Two things combine:
    - *She turns her back.* A step turns her to face it (`Unit.step_to`), so following him away from a chaser points her blind spot straight at it. Any chaser that reaches her while she retreats pins her instead of fighting her.
-   - *The chaser's burst step.* A chase costs 80 energy, so it moves 1, 1, 1, 2 tiles over four ticks (`ActionEnergy`). On the 2-tile tick it closes 3 tiles to 1 in one key press. If he was crouched, one key press is 2 ticks, which gives the chaser 2–3 steps (bug 2). The intent arrows show the next 3 path tiles, not how many it takes this tick, and only in camera light.
-   - Proposed fix: she keeps facing an alerted enemy she has seen while she follows (her own last-seen memory, like the enemies'), and a chaser's preview marks the tiles it reaches on the next tick. Decide before coding.
-2. **Crouching makes enemies jump.** A crouched step costs 200 energy, and `CombatSim.perform` runs ticks until he can act again, so both ticks pass inside one key press. Enemies take 2 patrol steps or 2–3 chase steps between two frames the player sees, and the player gets no decision in between. In `HOLD_COVER` or `AUTONOMOUS_PURGE` she also gets only one reaction window per two ticks. Options:
-   - One key press is always one tick. A crouched step takes two presses: the first starts the step (a half-tile tween), the second lands it. Any other input in between cancels it. This is the energy model applied to him.
-   - Keep two ticks per press, but play each tick out on screen (about 0.15 s apart) so the player sees every enemy step.
-   - Recommendation: the first, which also makes sprint (50 energy, 2 steps per tick) consistent.
-3. **Seen from behind after a self-unpin.** After a self-unpin her facing is not turned toward the attacker until the fight resolves at the end of the tick, so an enemy arriving in that tick sees her back. Fix: she faces her attacker the moment she breaks free. (Enemies no longer overlap: every unit paths around every other standing unit, and `CombatSim.move_unit` refuses an occupied tile.)
+   - *The chaser's burst step.* A chase costs 80 energy, so it moves 1, 1, 1, 2 tiles over four ticks (`ActionEnergy`). On the 2-tile tick it closes 3 tiles to 1 in one key press. The intent arrows show the next 3 path tiles, not how many it takes this tick, and only in camera light. Decided in stealth.md: three chase speeds on a 120-energy tick, and a chaser he sees marks the tiles it reaches next tick (code to-do below).
+   - Still to decide: she keeps facing an alerted enemy she has seen while she follows (her own last-seen memory, like the enemies').
+2. **Seen from behind after a self-unpin.** After a self-unpin her facing is not turned toward the attacker until the fight resolves at the end of the tick, so an enemy arriving in that tick sees her back. Fix: her AI can rotate her direction and dash on the same tick that she becomes unpinned from any source. So that she could choose to fight the enemy or dash away on the same tick to improve her situation.
 
 ## Open questions
 
@@ -35,13 +31,19 @@ In priority order. Answer each before the matching code is written.
 6. **Self-suppression.** Goal: drop the hard cap at 40 instability, and have her AI use it only when it judges that fighting would not win and escaping would be hard. To decide: its cost above 40 (today +4 instability per tick), since the cap existed so she could not ruin the player's `[Hold Close]` plan, and what "would not win" reads from (enemy HP, her mana, enemies engaged, escape paths).
 7. **Fire escape coordination.** Several enemies in one fire may all run for the same tile and burn. Their AIs share a `SquadBlackboard` and post their escape tiles on it; the rule for using those posts is still to be designed.
 8. **Crystal brightness readability.** Brightness is `mana_total / mana_max` divided by distance (minimum 1). At 6 tiles full mana looks like 17%, the same as low mana next to him. Decide a gentler falloff, or let the rim spark carry distance so brightness can carry mana.
-9. **Evening clock tuning.** One combat tick is one minute (in campaign.md). Crouched steps cost two minutes, so careful play burns the curfew faster; check that this pressure feels right. The 19:30 late arrival is tick 150.
+9. **Evening clock tuning.** One combat tick is one minute (in campaign.md). Check that the curfew pressure feels right now that every step is one tick. The 19:30 late arrival is tick 150.
 10. **Inspector (Phase 4).** Open: the grab level at `TIER_1`, what triggers each 1-tick harassment freeze, and what his "2.5x drain" is measured against. Idea from review: while he hard-pins her at `TIER_1`/`TIER_0`, normal patrols (not bosses) turn back before they would see them. That is a special case on every monster. A mechanism version: he uses his existing route cheat to pick a spot no patrol will see, and anything the player lures still walks in. Also check that his hard pin stays avoidable (pillar 4).
 
 ## Code to-do for the combat demo
 
 **Next:**
-- Bugs 1–3 above.
+- Bugs 1–2 above.
+- Low cover (stealth.md): remove the crouch key, `is_crouching`, the synchronised crouch, `protagonist_crouch_energy_cost` and `player_vision_crouching_tiles`. `Sight` hides a unit only behind low cover that shares an edge with its tile. Striped cone tiles, the side shields and the crouch pose.
+- Speeds (stealth.md): `base_tick_energy_threshold` to 120 and every cost rescaled; a chase speed on `EnemyType` limited to the three values; a chaser's preview of its next tick, read from its `ActionEnergy`.
+- `Alt` + a direction turns him in place for one tick (a new action through `CombatSim.perform`).
+- Tick order (stealth.md): enemies act before her in `CombatSim.advance_tick`, and an alerted enemy makes contact when it arrives, not in the end-of-tick resolution.
+- Her rules (heroine.md): run at 80 energy only when not next to him or coming to free him; no step into a cone she sees; a fight holds her; `heroine_dash_range_tiles` to 4 with a free facing on landing; turning in place costs her a tick.
+- Awareness (combat.md, heroine.md): each enemy tracks him and her separately; surprise damage reads "unaware of her", not `PATROL`; alerted allies inherit the caller's target; the target pip on `?` and `!`; the Dash-Strike mark on every enemy she could surprise; her protective Dash-Strike when a chaser's next move reaches him; all-round sight for an enemy holding him, with the cone opening into a circle.
 - Crystal: hand-off only on an adjacent tile (`crystal_contact_max_distance_tiles` to 1); a clean charge ends a collapse without the reset, clears the weakened ticks, frees her through the self-unpin at any tier, and allows the escape dash on that tick (`HeroineBody.try_absorb_crystal`, `CombatSim.command_use_crystal`).
 - Self-unpin deals `self_unpin_damage` to the attacker (`CombatSim._resolve_heroine_pin`).
 - He cannot use items while held or down (`UseItemAction.can_apply` does not check `is_protagonist_restrained`).
@@ -49,6 +51,6 @@ In priority order. Answer each before the matching code is written.
 - On-screen Play and Fast buttons (keys `P` and `O` for now).
 - Molotov targeting (key `2` throws on whoever holds one of them; see open question 2).
 
-**Still to build:** split Dash and attack (heroine.md); chase ripples, the snarl pause; the noise system and `STATE_INVESTIGATE_NOISE`; the Peak bloom as a scent pulse and a noise (low priority); a smooth scent ring animation; sprint and stamina; self-suppression AI; `AUTONOMOUS_PURGE`; pocket items; the evening clock (one minute per combat tick); the Phase 3 HUD; moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor.
+**Still to build:** split Dash and attack (heroine.md); the scripted tutorial beat where she holds a losing fight and he uses the crystal (heroine.md); chase ripples, the snarl pause; the noise system and `STATE_INVESTIGATE_NOISE`; the Peak bloom as a scent pulse and a noise (low priority); a smooth scent ring animation; sprint and stamina; self-suppression AI; `AUTONOMOUS_PURGE`; pocket items; the evening clock (one minute per combat tick); the Phase 3 HUD; moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor.
 
 **Deferred:** Playthrough 2, `intimacy_level`, save-system changes, character ages, the SLG loop, the Inspector, bosses.

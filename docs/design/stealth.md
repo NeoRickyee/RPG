@@ -11,24 +11,33 @@
 
 Each tick adds energy to every entity's accumulator, and an action runs once the entity has enough energy for it. Ticks advance in three ways:
 
-1. **Acting.** Moving or using an item advances time by the energy that action costs.
+1. **Acting.** Moving or using an item advances time by the energy that action costs. `Alt` + a direction turns him in place to look that way, and takes one tick.
 2. **Waiting.** Pressing `Space` advances one tick with no action.
 3. **Auto-play.** Holding `Space` advances 1 tick per second. Two on-screen buttons do the same hands-free: **Play** runs at 1 tick per second and **Fast** at 3 ticks per second. Pressing the active button again, or moving or using an item, stops auto-play.
 
 The rates are `auto_tick_interval_sec` (1.0) and `auto_tick_fast_interval_sec` (0.33).
 
+A tick adds 120 energy (`base_tick_energy_threshold`). The number is 120 so that every speed below repeats in a short, exact pattern.
+
 | Mover | Energy per tile | Tiles per tick |
 |---|---|---|
-| Protagonist walk | 100 | 1 |
-| Protagonist crouch | 200 (tuning) | 0.5, silent |
-| Protagonist sprint | 50 | 2, costs 1 `player_stamina` |
-| Heroine regroup (`PASSIVE_FOLLOW`) | 80 | 1.25 |
-| Heroine alone (`HOLD_COVER`, `AUTONOMOUS_PURGE`) | 100 | 1 |
-| Enemy patrol | 100 | 1 |
-| Enemy scent drift | 200 | 0.5 |
-| Enemy chase | 80 | 1.25 |
+| Protagonist walk | 120 | 1 |
+| Protagonist sprint | 60 | 2, costs 1 `player_stamina` |
+| Heroine walk | 120 | 1 |
+| Heroine run (catching up with him, or coming to free him) | 80 | 1.5 |
+| Enemy patrol | 120 | 1 |
+| Enemy scent drift | 240 | 0.5 |
+| Enemy chase | 120, 80 or 60 | 1, 1.5 or 2 |
 
-Enemies draw dotted arrows on the tiles they will step onto next.
+Every key press of his is exactly one tick. A mover at 1.5 steps 1, 2, 1, 2 tiles on successive ticks.
+
+**Order inside a tick.** He acts, then every enemy, then she does, and enemy sight is checked once at the end. She chooses her step knowing where the enemies ended up, so she never walks into a cone she can see, and she can step out of one that has just moved onto her. Contact is different: an alerted enemy that ends its move next to its target makes contact at once (see [combat.md](combat.md)), so nobody escapes a chaser by moving after it. On screen everyone still slides at the same time.
+
+**Turning.** A step turns the mover to face it. Turning in place takes one tick for everyone; only the Dash lets her choose her facing as she lands.
+
+Each kind of enemy chases at one of the three speeds, set in its file in `data/enemies/`. No other chase speed is allowed.
+
+Enemies draw dotted arrows on the tiles they will step onto next. A chasing enemy he can see marks the tiles it will reach on the next tick, so a 2-tile tick is shown before it happens.
 
 `TickManager` has three modes:
 
@@ -41,19 +50,23 @@ Full-screen event cutaways pause the clock (see [events.md](events.md)).
 ## Vision
 
 - Every cone is 145°. Walls and tall props block it. A cone is an exact shape cut off by whatever blocks it, and a tile counts as seen once that shape covers at least a quarter of it (`vision_tile_min_coverage`). The same rule holds for every viewer (him, her, enemies), for camera light, and for the clear line of sight a throw needs: he can throw at a tile he could see from where he stands, looking any way, at any distance.
-- Enemy cones reach 5 tiles. The player's cone reaches 6 tiles standing and 3.5 crouching. He also senses a 1-tile halo around himself (`player_sense_halo_tiles` 1.5: the 8 tiles around him, walls still block), so an enemy or the heroine right behind him is never invisible. The halo lights the scene like his cone.
+- Enemy cones reach 5 tiles. The player's cone reaches 6 tiles. He also senses a 1-tile halo around himself (`player_sense_halo_tiles` 1.5: the 8 tiles around him, walls still block), so an enemy or the heroine right behind him is never invisible. The halo lights the scene like his cone.
 - **The player's light.** His cone and camera light are not drawn as tiles. They light the scene: everything they reach keeps its colour, and the rest of the map is grey, dark and cool. A wall, prop or character half inside the light is lit only on that half. A character's overlays (its cone, red borders, badges, her path) show only while it stands on a tile he sees.
 - Enemy vision is drawn as a soft cone plus a crisp red border on every tile the enemy actually watches, so the edge of a cone is never ambiguous.
+- **Holding him.** An enemy that holds the protagonist sees all around itself at its normal range. Its cone opens into a full circle when the grab starts and closes again when it lets go; the circle is drawn like a cone and does not sweep.
 - **Fog.** Without camera light, an enemy and its cone stay hidden until it enters the player's own cone. There is no free peeking around corners. The heroine follows the same rule: outside his cone and any light she is hidden, and her own sight never reveals anything to the player.
 - **Camera light.** Inside a Wall Camera or Spinning Camera area, enemies show their red borders and 3-tick patrol arrows. Light does not change the scent ring.
 
-## Crouch and low cover
+## Low cover
 
-`[Ctrl / C]` crouches the protagonist, and the heroine too while she is in `PASSIVE_FOLLOW`.
+Low cover is a desk, a crate or a half-wall. It blocks movement, and everyone sees over it, with one exception:
 
-- On open floor, enemies see standing and crouching characters equally, so enemy cones need only one colour.
-- Standing, you see over low cover (desks, crates, half-walls) and your steps make a 1.5-tile noise.
-- Crouching, low cover blocks sight both ways and shows a blue Hidden shield on your tile. Your steps are silent and movement is slower.
+- **Hiding.** An enemy does not see him or her on a tile that shares an edge with low cover, when that cover lies between the enemy and the tile. Seen from the side or from behind, they are in plain view.
+- **No crouch key.** There is no crouch state, speed or vision range. They crouch as a pose whenever they stand next to low cover, whether or not anyone is looking, so the pose never gives away a hidden enemy.
+- **Their own sight** is not blocked by the cover they hide behind.
+- **Reading it.** Inside an enemy's cone, the tiles hidden from it this way are striped instead of filled. His tile shows a small shield on each side that is covered, which also helps against enemies he cannot see.
+
+A chaser heads for the last tile where it saw its target, so it arrives beside the cover and sees behind it. Cover hides a body from one side only; one crate hides one of them, and a hiding spot for both needs cover two tiles long.
 
 **3/4 view readability.** South walls are drawn as thin cutaways. Tall props fade to 45% when a detected character stands behind them. The camera looks ahead 2.5 tiles when you move north or south.
 
@@ -73,10 +86,10 @@ The ring is drawn as a static pink circle with pink highlights on the affected f
 
 Enemy states are `PATROL`, `SCENT_DRIFT` (`~`), `SUSPICIOUS` (`?`) and `ALERT` (`!`).
 
-- When a target enters an enemy's cone, the enemy freezes on `?` for one tick. Breaking line of sight within that tick drops the enemy back to a quiet check of a single cell. Staying in sight raises `!`, which alerts allies within 8 tiles.
-- Chasing enemies move at 1.25x, pause one tick to snarl after every 6 ticks of chasing, and head for the last tile where they saw the target. They leave red footstep ripples only while chasing, so blind corners stay tense.
+- When a target enters an enemy's cone, the enemy freezes on `?` for one tick. Breaking line of sight within that tick drops the enemy back to a quiet check of a single cell. Staying in sight raises `!`, which alerts allies within 8 tiles; they go after the same target and learn nothing about the other one. A small pip beside the `?` or `!` shows who the enemy is after, with one shape and colour for him and another for her.
+- Chasing enemies move at their chase speed (see Time), pause one tick to snarl after every 6 ticks of chasing, and head for the last tile where they saw the target. They leave red footstep ripples only while chasing, so blind corners stay tense.
 - **Tracking.** Enemies go to the last place they saw the heroine (who takes priority), the protagonist or the Inspector. The AI may read exact positions internally, as long as its visible behaviour only reacts to what it could see, smell or hear. An enemy forgets a last-seen tile only once it can see that tile and the target is gone; if it is facing away, it turns toward the tile first.
 
 ## Noise
 
-Noise sources: a walking step (1.5 tiles), a sprinting step (4), a stone (4 tiles for 2 ticks), a Motion Doorbell (6) and her Peak bloom (6, or 4 for a `[Hold Close]` Peak). Noise draws enemies: one that hears it goes to `STATE_INVESTIGATE_NOISE` and heads for the source. The noise system is not built yet.
+Noise sources: a walking step (1 tile: the 8 tiles around the walker, so nobody slips past right behind an enemy), a sprinting step (4), a stone (4 tiles for 2 ticks), a Motion Doorbell (6) and her Peak bloom (6, or 4 for a `[Hold Close]` Peak). Noise draws enemies: one that hears it goes to `STATE_INVESTIGATE_NOISE` and heads for the source. The noise system is not built yet.

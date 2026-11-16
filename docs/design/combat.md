@@ -5,8 +5,9 @@ All numbers are `BalanceConfig` placeholders. Outcomes come from HP, mana, facin
 ## Damage
 
 - Every enemy type has `enemy_hp`.
-- Each heroine attack deals `heroine_attack_damage`, multiplied by `alerted_damage_multiplier` (below 1) against an alerted (`!`) target and by `weakened_damage_multiplier` while she is weakened.
-- Any attack on an unalerted target deals `assassination_damage` instead. That covers the attack half of a Dash-Strike and her ambushes from cover. Strong enemy types have more HP than that and survive.
+- Each heroine attack deals `heroine_attack_damage`, multiplied by `alerted_damage_multiplier` (below 1) against a target that is aware of her and by `weakened_damage_multiplier` while she is weakened.
+- Any attack on a target that is unaware of her deals `assassination_damage` instead. That covers the attack half of a Dash-Strike and her ambushes from cover. Strong enemy types have more HP than that and survive.
+- **Aware of her** means the enemy is on `?` or `!` because of her. An enemy that is patrolling, drifting, or chasing him is unaware of her until it sees her, so he can lead a chaser past her and she can surprise it.
 - Breaking free from a pin deals `self_unpin_damage` to the enemy holding her.
 - A fight lasts as long as it takes to bring `enemy_hp` to 0. An easy fight and a Hard Fight are the same system with different multipliers.
 - A fight is one exchange per tick: she strikes first, then each enemy fighting her lands a hit.
@@ -19,7 +20,7 @@ Tuning target: against two enemies at once she wins at a clear mana cost. Agains
 
 ## Fight or pin: her facing decides
 
-When an enemy reaches her, her facing decides what happens:
+An alerted enemy that ends its move next to her makes contact at once, before she acts in that tick (see the tick order in [stealth.md](stealth.md)). Her facing decides what happens:
 
 - If the enemy arrives inside her 145° cone, she sees it coming and a fight starts.
 - If it arrives from her 215° blind spot, it pins her.
@@ -33,7 +34,7 @@ Monsters use this priority. The Bureau Inspector never goes for the protagonist 
 
 1. If the heroine is in sight and not already pinned, the enemy goes for her, and contact follows the facing rule above.
 2. If the protagonist stands on the enemy's path to her, he is knocked aside `protagonist_knockaside_tiles` (1–2, tuning) to a random side, perpendicular to the enemy's path. If both side cells are blocked, he and the enemy swap places. Either way the enemy carries on. The player state becomes Tripped, and the player automatically spends 1 tick to stand up, before being able to move again.
-3. If the heroine is already pinned or out of sight, the enemy goes for the protagonist and pins him on contact. She drops everything to come and free him: when she reaches his attacker, it lets go of him and fights her. He stays down until she has won and spent `protagonist_revive_mana_cost` next to him to bring him back. While he is held or down he cannot move or use items, but time keeps working as usual: a direction key advances a tick without moving him (see [stealth.md](stealth.md)).
+3. If the heroine is already pinned or out of sight, the enemy goes for the protagonist and pins him on contact. While it holds him it watches all around (see Vision in [stealth.md](stealth.md)), so she can rarely surprise it. She drops everything to come and free him: when she reaches his attacker, it lets go of him and fights her. He stays down until she has won and spent `protagonist_revive_mana_cost` next to him to bring him back. While he is held or down he cannot move or use items, but time keeps working as usual: a direction key advances a tick without moving him (see [stealth.md](stealth.md)).
 4. An enemy holding the protagonist lets go of him as soon as it sees the heroine at `TIER_0_DEPLETED`, and goes for her.
 
 ## While she is pinned

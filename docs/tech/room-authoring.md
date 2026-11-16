@@ -9,7 +9,7 @@ rules use, and `RoomView` puts a wall piece on every wall cell.
 
 1. Open `res://scenes/combat/StealthSandbox.tscn` and select a layer node:
    - **`GroundLayer`** — floors, cracked floors, contaminated water, walls.
-   - **`PropsLayer`** — tall cabinets (block movement + all sight), waist-high lockers (block sight only when crouching), floor clutter (decals).
+   - **`PropsLayer`** — tall cabinets (block movement + all sight), waist-high lockers (low cover: block movement, hide whoever stands right behind them), floor clutter (decals).
 2. Pick tiles from the **TileMap** bottom panel (palette: `res://assets/tilesets/stealth_room_tileset.tres`) and paint.
 3. Tall props are 2 cells tall in the palette: **paint the bottom cell** — that is the cell that blocks movement.
 4. Save (`Ctrl+S`) and press **F5**. No code changes needed.
@@ -42,7 +42,7 @@ A prop is a small scene whose root is a `RoomProp` node. Ready-made props live i
 4. **Select the root node and fill in the Inspector:**
    - `Region` — the `Rect2` in 32px grid cells from step 1 (`Position = col, row`; `Size = w, h`). The art appears in the 2D view.
    - `Tile Type` — **Tall** (blocks movement and all sight, fades when a detected character is behind it) or
-     **Low Cover** (blocks movement; blocks sight only when crouching; never fades).
+     **Low Cover** (blocks movement; hides whoever stands right behind it, see [stealth.md](../design/stealth.md); never fades).
    - `Pass Axis` — **Solid** for normal furniture; **Horizontal Row** / **Vertical Row** for chair rows
      (walkable only along that direction).
    - `Footprint` — which cells actually block (or squeeze, for chair rows). Each entry is a `Vector2i(x, y)` offset from the

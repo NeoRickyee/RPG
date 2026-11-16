@@ -10,7 +10,7 @@ Each rule is written in one place. Change it there, not in a summary.
 |---|---|
 | [design/overview.md](docs/design/overview.md) | Design goal, premise, pillars, and how to decide when a spec is silent |
 | [design/mana.md](docs/design/mana.md) | Mana and instability formulas, outfit tiers, Peak, the crystal |
-| [design/stealth.md](docs/design/stealth.md) | Grid, ticks and energy, vision, crouch, scent, detection, noise |
+| [design/stealth.md](docs/design/stealth.md) | Grid, ticks and energy, vision, low cover, scent, detection, noise |
 | [design/combat.md](docs/design/combat.md) | Damage, fight or pin, target priority, pins, rescue, fail-forward |
 | [design/heroine.md](docs/design/heroine.md) | Heroine stances, follow leash, Dash-Strike, `[Hold Close]` |
 | [design/items.md](docs/design/items.md) | Carry slots and every item |
