@@ -13,11 +13,6 @@ enum OutfitIntegrityTier {
 	TIER_4_INTACT = 4,
 }
 
-enum StatusEffect {
-	STATUS_NONE = 0,
-	STATUS_AGITATED = 1,
-}
-
 ## Content of an active pin, derived live from `outfit_integrity_tier` (never from a timer).
 ## Hard escalation is only reachable at `TIER_0_DEPLETED`, i.e. when she is pinned again during
 ## `recovery_cooldown` after a Peak, so it is always avoidable through gameplay.
@@ -49,8 +44,6 @@ var mana_current: float = 100.0
 var outfit_integrity_tier: OutfitIntegrityTier = OutfitIntegrityTier.TIER_4_INTACT
 ## Her scent ring in tiles (0 while `[Hold Close]` is active).
 var aura_scent_radius: float = 3.5
-## Set after contact with a contaminated crystal.
-var status_effect: StatusEffect = StatusEffect.STATUS_NONE
 
 ## Collapse after a Peak (combat ticks): on her knees, `TIER_0_DEPLETED`, unable to move or act.
 var recovery_cooldown: int = 0
@@ -60,7 +53,6 @@ var weakened_ticks: int = 0
 var heroine_dash_cd: int = 0
 
 var is_holding_close: bool = false
-var is_self_suppressing: bool = false
 ## Peaks triggered so far (lets callers detect a Peak caused by a spend).
 var peak_count: int = 0
 
@@ -80,12 +72,10 @@ func reset() -> void:
 	mana_total = mana_max
 	instability_gauge = 0.0
 	mana_current = mana_max
-	status_effect = StatusEffect.STATUS_NONE
 	recovery_cooldown = 0
 	weakened_ticks = 0
 	heroine_dash_cd = 0
 	is_holding_close = false
-	is_self_suppressing = false
 	_derive_state()
 
 
@@ -234,11 +224,6 @@ func get_heroine_damage_multiplier() -> float:
 	return balance.weakened_damage_multiplier if is_heroine_weakened() else 1.0
 
 
-## Sensory Resonance Call: spends `crystal_call_mana_ratio * mana_total` through `spend_mana`.
-func perform_crystal_call() -> void:
-	spend_mana(balance.crystal_call_mana_ratio * mana_total)
-
-
 ## Self-unpin: after `self_unpin_delay_ticks` pinned, she breaks free on her own while her outfit is still
 ## `TIER_3_COMPROMISED` or better and she is not collapsed.
 func can_heroine_self_unpin(pin_ticks: int) -> bool:
@@ -273,13 +258,6 @@ func process_combat_tick() -> void:
 		add_instability(balance.pin_instability_per_tick, false)
 	elif is_holding_close:
 		add_instability(balance.hold_close_instability_per_tick, true)
-	elif is_self_suppressing and instability_gauge >= balance.self_suppress_safe_threshold:
-		add_instability(balance.forced_self_suppress_instability_per_tick, false)
-
-
-## Her AI never self-suppresses at or above `self_suppress_safe_threshold`.
-func can_ai_self_suppress() -> bool:
-	return instability_gauge < balance.self_suppress_safe_threshold and not is_heroine_collapsed()
 
 
 ## Molotov impact: her uniform shields her for `molotov_heroine_shield_mana_cost`, or at `TIER_0` it is
@@ -313,7 +291,6 @@ func absorb_crystal(charge: float, is_contaminated: bool) -> void:
 		if mana_total > 0.0:
 			instability_gauge = clampf(100.0 * (1.0 - (mana_current / mana_total)), 0.0, 100.0)
 	else:
-		status_effect = StatusEffect.STATUS_AGITATED
 		add_instability(balance.crystal_contamination_instability_spike, false)
 	_derive_state()
 
@@ -334,7 +311,6 @@ func rest_overnight() -> void:
 	instability_gauge = clampf(instability_gauge * balance.overnight_instability_retention, 0.0, 100.0)
 	recovery_cooldown = 0
 	weakened_ticks = 0
-	status_effect = StatusEffect.STATUS_NONE
 	heroine_dash_cd = 0
 	_derive_state()
 
@@ -370,10 +346,7 @@ func _derive_state() -> void:
 	if is_holding_close:
 		aura_scent_radius = 0.0
 	else:
-		var radius: float = lerpf(balance.aura_scent_radius_min, balance.aura_scent_radius_max, instability_gauge / 100.0)
-		if is_self_suppressing:
-			radius *= (1.0 - balance.self_suppress_aura_reduction)
-		aura_scent_radius = maxf(0.0, radius)
+		aura_scent_radius = maxf(0.0, lerpf(balance.aura_scent_radius_min, balance.aura_scent_radius_max, instability_gauge / 100.0))
 
 	var ratio: float = get_effective_mana_ratio()
 	if ratio < balance.tier_1_critical_min:
@@ -396,7 +369,6 @@ func to_save_dictionary() -> Dictionary:
 	return {
 		"instability_gauge": instability_gauge,
 		"mana_total": mana_total,
-		"status_effect": int(status_effect),
 		"recovery_cooldown": recovery_cooldown,
 		"weakened_ticks": weakened_ticks,
 		"heroine_dash_cd": heroine_dash_cd,
@@ -406,7 +378,6 @@ func to_save_dictionary() -> Dictionary:
 func from_save_dictionary(data: Dictionary) -> void:
 	instability_gauge = float(data.get("instability_gauge", 0.0))
 	mana_total = float(data.get("mana_total", mana_max))
-	status_effect = int(data.get("status_effect", 0)) as StatusEffect
 	recovery_cooldown = int(data.get("recovery_cooldown", 0))
 	weakened_ticks = int(data.get("weakened_ticks", 0))
 	heroine_dash_cd = int(data.get("heroine_dash_cd", 0))

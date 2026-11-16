@@ -4,10 +4,8 @@ extends RefCounted
 ## (`docs/design/items.md`). `GameState` keeps it across days and hands it to `CombatSim`; a test gets a fresh one.
 ## The Resonance Crystal is the one item with state of its own, its charge, which is kept here.
 
-signal changed()
-
 var heavy_slots_max: int = 2
-## Mana stored in the crystal (0 to `crystal_max_charge`).
+## Mana stored in the crystal (0 or more).
 var crystal_charge: float = 0.0
 ## A contaminated charge raises her instability instead of restoring mana.
 var crystal_is_contaminated: bool = false
@@ -56,7 +54,6 @@ func add(item: Item, amount: int = 1) -> bool:
 	if not can_add(item, amount):
 		return false
 	_counts[item] = count(item) + amount
-	changed.emit()
 	return true
 
 
@@ -68,14 +65,12 @@ func remove(item: Item, amount: int = 1) -> bool:
 		_counts.erase(item)
 	else:
 		_counts[item] -= amount
-	changed.emit()
 	return true
 
 
 ## Drops everything he carries. The crystal's charge is not an item and stays.
 func clear() -> void:
 	_counts.clear()
-	changed.emit()
 
 
 # ==============================================================================
@@ -89,7 +84,6 @@ func is_crystal_loaded() -> bool:
 
 func set_crystal_charge(charge: float) -> void:
 	crystal_charge = maxf(0.0, charge)
-	changed.emit()
 
 
 ## Contaminated water spoils a charged crystal he carries.
@@ -97,13 +91,11 @@ func contaminate_crystal() -> void:
 	if crystal_charge <= 0.0 or count(Items.RESONANCE_CRYSTAL) <= 0:
 		return
 	crystal_is_contaminated = true
-	changed.emit()
 
 
 func empty_crystal() -> void:
 	crystal_charge = 0.0
 	crystal_is_contaminated = false
-	changed.emit()
 
 
 # ==============================================================================
@@ -133,4 +125,3 @@ func from_save_dictionary(data: Dictionary, default_heavy_slots_max: int) -> voi
 		var item: Item = Items.by_id(StringName(id))
 		if item != null:
 			_counts[item] = int(items[id])
-	changed.emit()

@@ -131,22 +131,6 @@ func add_room_trap(trap_id: StringName, cell: Vector2i) -> RoomTrap:
 	return trap
 
 
-## Clears enemies, pins, fires, traps, pings, the log and the tick counter.
-func reset_encounter() -> void:
-	enemies.clear()
-	_logged_states.clear()
-	log.clear()
-	fog_pings.clear()
-	fires.clear()
-	room_traps.clear()
-	tick_count = 0
-	is_game_over = false
-	protagonist.is_downed = false
-	blackboard.clear()
-	fights.clear()
-	pins.reset()
-
-
 # ==============================================================================
 # Tick mode
 # ==============================================================================

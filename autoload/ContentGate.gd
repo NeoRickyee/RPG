@@ -32,8 +32,6 @@ const FEATURE_FULL: String = "content_full"
 const POLICY_FULL_PATH: String = "res://data/content_policy_full.tres"
 const POLICY_STOREFRONT_PATH: String = "res://data/content_policy_storefront.tres"
 
-signal policy_changed(policy_id: StringName)
-
 var policy: ContentPolicy = null
 
 
@@ -66,7 +64,6 @@ func apply_policy(new_policy: ContentPolicy) -> void:
 			var tr_res: Resource = load(path)
 			if tr_res is Translation:
 				TranslationServer.add_translation(tr_res as Translation)
-	policy_changed.emit(policy.policy_id)
 
 
 func get_max_level(context: ConsentContext) -> int:

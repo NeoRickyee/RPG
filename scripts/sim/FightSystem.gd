@@ -23,10 +23,6 @@ func has(enemy: Enemy) -> bool:
 	return enemy.is_active() and _fighters.has(enemy)
 
 
-func clear() -> void:
-	_fighters.clear()
-
-
 ## One exchange per tick between her and everyone in the fight (in the sim's enemy order). She strikes first, at
 ## the first of them; then each of them lands a hit. Each of her attacks costs `heroine_attack_mana_cost` and each
 ## hit on her costs that enemy's `EnemyType.attack_mana_cost`, so a long fight drives her to a Peak.

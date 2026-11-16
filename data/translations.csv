@@ -1,7 +1,6 @@
 keys,en,zh_CN,zh_TW,ja
 UI_STANCE_PASSIVE_FOLLOW,Passive Follow,,,
 UI_STANCE_HOLD_COVER,Hold Cover,,,
-UI_STANCE_AUTONOMOUS_PURGE,Autonomous Purge,,,
 UI_ACTION_DASH_STRIKE,Dash-Strike [F],,,
 UI_ACTION_HOLD_CLOSE,Hold Her Close / Suppress Aura [E],,,
 UI_ACTION_CROUCH_TOGGLE,Crouch [Ctrl/C],,,

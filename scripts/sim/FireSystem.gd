@@ -42,11 +42,6 @@ func age() -> void:
 	_rebuild()
 
 
-func clear() -> void:
-	zones.clear()
-	_rebuild()
-
-
 func _rebuild() -> void:
 	_burning = {}
 	for zone in zones:

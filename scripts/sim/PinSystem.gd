@@ -73,13 +73,3 @@ func set_protagonist_restrained(restrained: bool, attacker: Enemy = null) -> voi
 	_protagonist_restrained = restrained
 	protagonist_pinner = attacker if restrained else null
 	changed.emit()
-
-
-func reset() -> void:
-	_heroine_pinned = false
-	heroine_pinner = null
-	heroine_trap_id = &""
-	heroine_pin_ticks = 0
-	_protagonist_restrained = false
-	protagonist_pinner = null
-	changed.emit()

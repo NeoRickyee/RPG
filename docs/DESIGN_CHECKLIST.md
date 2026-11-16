@@ -51,6 +51,6 @@ In priority order. Answer each before the matching code is written.
 - On-screen Play and Fast buttons (keys `P` and `O` for now).
 - Molotov targeting (key `2` throws on whoever holds one of them; see open question 2).
 
-**Still to build:** split Dash and attack (heroine.md); the scripted tutorial beat where she holds a losing fight and he uses the crystal (heroine.md); chase ripples, the snarl pause; the noise system and `STATE_INVESTIGATE_NOISE`; the Peak bloom as a scent pulse and a noise (low priority); a smooth scent ring animation; sprint and stamina; self-suppression AI; `AUTONOMOUS_PURGE`; pocket items; the evening clock (one minute per combat tick); the Phase 3 HUD; moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor.
+**Still to build:** split Dash and attack (heroine.md); the scripted tutorial beat where she holds a losing fight and he uses the crystal (heroine.md); chase ripples, the snarl pause; the noise system and `STATE_INVESTIGATE_NOISE`; the Peak bloom as a scent pulse and a noise (low priority); a smooth scent ring animation; sprint and stamina; self-suppression (mana.md, open question 6); `AUTONOMOUS_PURGE`; the crystal's sensory call and `STATUS_AGITATED` (mana.md); pocket items; the evening clock (one minute per combat tick); the Phase 3 HUD; moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor.
 
 **Deferred:** Playthrough 2, `intimacy_level`, save-system changes, character ages, the SLG loop, the Inspector, bosses.

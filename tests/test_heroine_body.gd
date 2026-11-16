@@ -100,12 +100,6 @@ func test_hold_close_hides_her_scent_and_raises_instability() -> void:
 	assert_approx(body.instability_gauge, 50.0 + gs.balance.hold_close_instability_per_tick, "It costs instability every tick")
 
 
-func test_her_ai_self_suppresses_only_below_the_safe_threshold() -> void:
-	assert_true(body.can_ai_self_suppress(), "Calm: she may")
-	body.add_instability(gs.balance.self_suppress_safe_threshold)
-	assert_false(body.can_ai_self_suppress(), "At the threshold: she may not")
-
-
 func test_the_rescue_window_is_her_instability_alone() -> void:
 	body.add_instability(55.0)
 	sim.pins.start_heroine_pin(null)
@@ -134,7 +128,6 @@ func test_fire_on_her_at_tier_0_is_the_game_over() -> void:
 func test_a_contaminated_crystal_adds_its_instability_spike() -> void:
 	body.absorb_crystal(50.0, true)
 	assert_approx(body.instability_gauge, gs.balance.crystal_contamination_instability_spike, "The spike from BalanceConfig")
-	assert_eq(body.status_effect, HeroineBody.StatusEffect.STATUS_AGITATED, "She is agitated")
 
 
 func test_a_clean_crystal_ends_a_collapse() -> void:
@@ -144,17 +137,6 @@ func test_a_clean_crystal_ends_a_collapse() -> void:
 	assert_true(body.instability_gauge < gs.balance.peak_instability_reset, "The Peak reset applied, then the charge lowered instability further")
 	assert_true(body.is_heroine_weakened(), "Standing, but weakened")
 	assert_ne(body.outfit_integrity_tier, Tier.TIER_0_DEPLETED, "No longer TIER_0")
-
-
-func test_a_crystal_call_spends_through_spend_mana() -> void:
-	body.add_instability(20.0)
-	var total_before: float = body.mana_total
-	var current_before: float = body.mana_current
-	body.perform_crystal_call()
-	assert_approx(body.mana_total, total_before * (1.0 - gs.balance.crystal_call_mana_ratio), "mana_total drops by the call's cost")
-	assert_true(body.mana_current < current_before, "Usable mana drops too")
-	assert_approx(body.mana_max, 100.0, "The ceiling does not move")
-	assert_approx(body.mana_current, body.mana_total * (1.0 - body.instability_gauge / 100.0), "The invariant holds")
 
 
 func test_her_body_reports_only_to_the_current_combat() -> void:

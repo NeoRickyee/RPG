@@ -44,12 +44,6 @@ func last_of_kind(kind: Script) -> CombatEvent:
 	return null
 
 
-func clear() -> void:
-	history.clear()
-	_taken = 0
-	tick = 0
-
-
 func _to_string() -> String:
 	var lines: PackedStringArray = []
 	for event in history:

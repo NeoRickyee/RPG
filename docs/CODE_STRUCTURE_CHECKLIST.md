@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| A. Clear the ground | 1–3 | Smaller diffs and a safer net for everything after |
+| A. Clear the ground | 2–3 | Smaller diffs and a safer net for everything after |
 | B. Rule changes that delete or move code | 4–7 | No crouch, one tick per key press and the new tick order change the lines the later steps would otherwise move twice |
 | C. Who is in the room | 8–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target already does |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back |
@@ -23,19 +23,6 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 Stages C and D are the core. A and B are short and make C and D smaller. G and H can be taken in any order once D is done.
 
 ## A. Clear the ground
-
-### 1. Delete what nothing uses
-
-**Why.** A full read found code that is dead or kept alive only by its own test. Every later step would otherwise move it, rename it or port its tests.
-
-**Gain.** Smaller files and smaller diffs for very little work.
-
-**Do.**
-- [ ] `CombatSim.reset_encounter` (never called; a new combat is a new `CombatSim`), and with it `PinSystem.reset`, `FightSystem.clear`, `FireSystem.clear`, `SquadBlackboard.clear` and `CombatLog.clear`, which nothing else calls.
-- [ ] `SquadBlackboard.set_shared`, `get_shared` and `get_posts`: only tests call them. Keep the one post that is written.
-- [ ] `Inventory.changed` and `ContentGate.policy_changed`: no listeners.
-- [ ] `TickManager.get_auto_play` and `set_auto_play` (a getter and setter for a public variable), and its `observation_state_changed` and `observation_encounter_finished` signals (no listeners; they come back with the encounter view).
-- [ ] `HeroineBody.can_ai_self_suppress`, `perform_crystal_call` and `status_effect`, `is_self_suppressing` (nothing sets it), `Heroine.Stance.AUTONOMOUS_PURGE`, and the balance fields `self_unpin_damage` and `crystal_max_charge`: specified but read by nothing. Delete each until its rule is built, or keep it and name it in DESIGN_CHECKLIST.md as waiting. Do not leave it unlisted.
 
 ### 2. Lint in CI
 

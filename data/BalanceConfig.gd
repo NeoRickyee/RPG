@@ -28,9 +28,6 @@ extends Resource
 @export var aura_scent_radius_max: float = 8.0 ## Radius in tiles at 100 instability
 @export var aura_pulse_interval_ticks: int = 3 ## A scent pulse every N combat ticks
 @export var hold_close_instability_per_tick: float = 2.5 ## Instability per tick during [Hold Close]
-@export var self_suppress_safe_threshold: float = 40.0 ## Her AI self-suppresses only below this instability
-@export_range(0.0, 1.0, 0.05) var self_suppress_aura_reduction: float = 0.70 ## Share of the radius self-suppression removes
-@export var forced_self_suppress_instability_per_tick: float = 4.0 ## Instability per tick when she suppresses at or above the threshold
 
 @export_group("Pins")
 @export var pin_instability_per_tick: float = 15.0 ## Instability per tick while pinned. This rate alone sets the rescue window: ticks_to_peak = (100 - instability_gauge) / rate
@@ -63,7 +60,7 @@ extends Resource
 @export var protagonist_walk_energy_cost: int = 100 ## 1 tile per tick
 @export var protagonist_crouch_energy_cost: int = 200 ## Half a tile per tick (2 ticks per crouched step)
 @export var heroine_move_energy_cost: int = 80 ## 1.25 tiles per tick: PASSIVE_FOLLOW regroup speed
-@export var heroine_solo_energy_cost: int = 100 ## 1 tile per tick: on her own (HOLD_COVER / AUTONOMOUS_PURGE)
+@export var heroine_solo_energy_cost: int = 100 ## 1 tile per tick: on her own (HOLD_COVER)
 
 @export_group("Vision and Detection")
 @export var vision_cone_angle_deg: float = 145.0
@@ -79,11 +76,9 @@ extends Resource
 @export var player_stamina_max: int = 4
 
 @export_group("Resonance Crystal")
-@export var crystal_max_charge: float = 150.0 ## Not enforced yet: nothing charges a crystal in the demo
 @export var crystal_contamination_instability_spike: float = 50.0
 @export var crystal_contact_max_distance_tiles: float = 2.0 ## Hand-off range
 @export var crystal_throw_range_tiles: float = 4.0 ## Throw range
-@export_range(0.0, 1.0, 0.01) var crystal_call_mana_ratio: float = 0.10 ## Sensory Resonance Call cost: spend_mana(ratio * mana_total)
 
 @export_group("Molotov")
 @export var molotov_size_tiles: int = 3 ## A 3x3 area (1 tile around the impact)

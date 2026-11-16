@@ -97,19 +97,13 @@ func test_an_inventory_survives_a_save() -> void:
 # SquadBlackboard
 # ==============================================================================
 
-func test_the_blackboard_shares_values_with_everyone() -> void:
-	var board := SquadBlackboard.new()
-	board.set_shared(&"alarm_cell", Vector2i(4, 4))
-	assert_eq(board.get_shared(&"alarm_cell"), Vector2i(4, 4), "Anyone can read it")
-
-
 func test_posts_are_kept_and_withdrawn_per_enemy() -> void:
 	var board := SquadBlackboard.new()
 	board.post(&"a", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, Vector2i(1, 1))
 	board.post(&"b", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, Vector2i(1, 1))
-	assert_eq(board.get_posts(SquadBlackboard.KEY_FIRE_ESCAPE_TARGET).size(), 2, "Every enemy can read every post")
 	board.clear_post(&"a", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
-	assert_eq(board.get_posts(SquadBlackboard.KEY_FIRE_ESCAPE_TARGET).keys(), [&"b"], "One enemy's post is withdrawn")
+	assert_null(board.get_post(&"a", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET), "One enemy's post is withdrawn")
+	assert_eq(board.get_post(&"b", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET), Vector2i(1, 1), "The other's stays")
 
 
 # ==============================================================================

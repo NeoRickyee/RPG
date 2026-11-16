@@ -129,8 +129,6 @@ func test_on_her_own_she_walks_one_tile_a_tick() -> void:
 	assert_eq(sim.heroine.get_action_energy_cost(gs.balance), gs.balance.heroine_move_energy_cost, "Following him: the regroup cost")
 	sim.heroine.stance = Heroine.Stance.HOLD_COVER
 	assert_eq(sim.heroine.get_action_energy_cost(gs.balance), gs.balance.heroine_solo_energy_cost, "Holding cover: the solo cost")
-	sim.heroine.stance = Heroine.Stance.AUTONOMOUS_PURGE
-	assert_eq(sim.heroine.get_action_energy_cost(gs.balance), gs.balance.heroine_solo_energy_cost, "Purging on her own: the same")
 	sim.command_wait()
 	assert_eq(_heroine_actions_next_tick(), 1, "Which is exactly one step a tick")
 

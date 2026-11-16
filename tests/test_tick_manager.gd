@@ -65,13 +65,12 @@ func test_every_change_of_auto_play_is_signalled_for_the_buttons() -> void:
 	tm.toggle_play()
 	tm.toggle_fast()
 	tm.toggle_fast()
-	tm.set_auto_play(TickManagerBus.AutoPlay.PLAY)
+	tm.toggle_play()
 	tm.stop_auto_play()
 	assert_eq(modes, [
 		TickManagerBus.AutoPlay.PLAY, TickManagerBus.AutoPlay.FAST, TickManagerBus.AutoPlay.OFF,
 		TickManagerBus.AutoPlay.PLAY, TickManagerBus.AutoPlay.OFF,
 	], "Toggles and switches, in order")
-	assert_eq(tm.get_auto_play(), TickManagerBus.AutoPlay.OFF, "The state can be read")
 
 
 func test_the_time_controls_have_keys() -> void:

@@ -7,8 +7,6 @@ extends Node
 
 signal tick_mode_changed(new_mode: CombatSim.TickMode)
 signal auto_play_changed(mode: AutoPlay)
-signal observation_state_changed(grab_state: int, is_paused: bool)
-signal observation_encounter_finished(resolution: PinSystem.Resolution)
 
 enum AutoPlay { OFF, PLAY, FAST }
 
@@ -26,14 +24,10 @@ func bind_sim(p_sim: CombatSim) -> void:
 		return
 	if sim != null:
 		sim.tick_mode_changed.disconnect(_on_tick_mode_changed)
-		sim.tick_completed.disconnect(_on_tick_completed)
-		sim.log.logged.disconnect(_on_event_logged)
 	sim = p_sim
 	reset_tick_manager()
 	if sim != null:
 		sim.tick_mode_changed.connect(_on_tick_mode_changed)
-		sim.tick_completed.connect(_on_tick_completed)
-		sim.log.logged.connect(_on_event_logged)
 
 
 func reset_tick_manager() -> void:
@@ -69,16 +63,6 @@ func _process(delta: float) -> void:
 		sim.advance_tick()
 
 
-## Current auto-play mode, for an on-screen Play / Fast button pair (listen to `auto_play_changed`).
-func get_auto_play() -> AutoPlay:
-	return auto_play
-
-
-## Sets auto-play directly (a UI with separate Play, Fast and Pause buttons can call this).
-func set_auto_play(mode: AutoPlay) -> void:
-	_set_auto_play(mode)
-
-
 ## **Play** button: toggles 1 tick per second.
 func toggle_play() -> void:
 	_set_auto_play(AutoPlay.OFF if auto_play == AutoPlay.PLAY else AutoPlay.PLAY)
@@ -110,26 +94,7 @@ func _set_auto_play(mode: AutoPlay) -> void:
 	auto_play = mode
 	_timer_sec = 0.0
 	auto_play_changed.emit(mode)
-	_emit_observation_state()
 
 
 func _on_tick_mode_changed(new_mode: CombatSim.TickMode) -> void:
 	tick_mode_changed.emit(new_mode)
-	if new_mode == CombatSim.TickMode.OBSERVATION_LOOP:
-		_emit_observation_state()
-
-
-func _on_tick_completed(_tick_index: int, _events: Array[CombatEvent]) -> void:
-	if sim.pins.is_heroine_pinned():
-		_emit_observation_state()
-
-
-func _on_event_logged(event: CombatEvent) -> void:
-	if event is CombatEvents.PinEnded:
-		observation_encounter_finished.emit((event as CombatEvents.PinEnded).resolution)
-
-
-## In `OBSERVATION_LOOP`, "paused" (auto-play off) loops the current grab animation.
-func _emit_observation_state() -> void:
-	var grab: int = int(sim.body.get_grab_state()) if sim != null else 0
-	observation_state_changed.emit(grab, auto_play == AutoPlay.OFF and not space_held)

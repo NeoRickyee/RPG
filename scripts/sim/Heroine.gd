@@ -6,7 +6,6 @@ extends Unit
 enum Stance {
 	PASSIVE_FOLLOW = 0,
 	HOLD_COVER = 1,
-	AUTONOMOUS_PURGE = 2,
 }
 
 ## Set by `[Q]` (`ToggleStanceAction`).
