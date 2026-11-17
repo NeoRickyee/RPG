@@ -1,6 +1,15 @@
 extends GutTest
-## Base for tests that run a combat: a campaign (`gs`), her body, and a `CombatSim` on the sandbox room with
-## the pair side by side and a charged crystal in his hands. A test file extends this and arranges the rest.
+## Base for tests that run a combat: a campaign (`gs`), her body, and a `CombatSim` with a charged crystal in
+## his hands. A test draws the room it is about, with its units, by calling `scene`; a test that needs no
+## particular room keeps the one it starts in, the sandbox room with the pair side by side.
+## Tests set a combat up through the helpers here, not through the sim's fields, so a change to how the sim keeps
+## its units is a change to this file only. Each test gets its own copy of the balance and may tune it freely.
+
+## The units a `scene` can draw besides the tiles of `SimGridMap.from_rows`.
+const SCENE_PROTAGONIST: String = "@"
+const SCENE_HEROINE: String = "&"
+const SCENE_TRAP: String = "^"
+const SCENE_CAMERA: String = "*"
 
 var gs: GameStateBus
 var body: HeroineBody
@@ -12,7 +21,7 @@ var tm: TickManagerBus
 
 func before_each() -> void:
 	gs = autofree(GameStateBus.new()) as GameStateBus
-	gs.apply_balance_config(gs.balance)
+	gs.apply_balance_config(gs.balance.duplicate() as BalanceConfig)
 	gs.reset_to_new_game()
 	body = gs.heroine
 	use_room(SandboxRoomFixture.build_map(gs.balance.wall_camera_radius_tiles))
@@ -30,31 +39,104 @@ func use_room(room: SimGridMap, protagonist_cell := Vector2i(3, 7), heroine_cell
 	tm.bind_sim(sim)
 
 
+## Starts a fresh combat drawn as text: the tiles of `SimGridMap.from_rows`, with the units standing on floor.
+## `@` is him, `&` is her, a lower-case letter is an enemy standing guard with that letter as its id (`enemy("a")`),
+## `^` is an armed room trap, and `*` is a wall camera, drawn in the wall it hangs on.
+## Everyone faces right unless `facings` says otherwise, by the character drawn: `{"&": Vector2.UP, "a": Vector2.LEFT}`.
+## An enemy is of the patrol type unless `types` names another: `{"a": type_with_hp(200.0)}`.
+func scene(rows: Array[String], facings: Dictionary = {}, types: Dictionary = {}) -> CombatSim:
+	var tiles: Array[String] = []
+	var cells: Dictionary[String, Vector2i] = {}
+	var traps: Array[Vector2i] = []
+	var cameras: Array[Vector2i] = []
+	for y in range(rows.size()):
+		var row: String = ""
+		for x in range(rows[y].length()):
+			var drawn: String = rows[y][x]
+			var is_enemy: bool = drawn >= "a" and drawn <= "z"
+			if drawn == SCENE_TRAP:
+				traps.append(Vector2i(x, y))
+			elif drawn == SCENE_CAMERA:
+				cameras.append(Vector2i(x, y))
+				row += "#"
+				continue
+			elif drawn == SCENE_PROTAGONIST or drawn == SCENE_HEROINE or is_enemy:
+				assert(not cells.has(drawn), "scene: '%s' is drawn twice" % drawn)
+				cells[drawn] = Vector2i(x, y)
+			else:
+				row += drawn
+				continue
+			row += "."
+		tiles.append(row)
+	assert(cells.has(SCENE_PROTAGONIST) and cells.has(SCENE_HEROINE), "scene: draw both '@' and '&'")
+	var room: SimGridMap = SimGridMap.from_rows(tiles)
+	for camera_cell in cameras:
+		room.add_wall_camera(camera_cell, gs.balance.wall_camera_radius_tiles)
+	use_room(room, cells[SCENE_PROTAGONIST], cells[SCENE_HEROINE])
+	for drawn: String in cells:
+		var facing: Vector2 = facings.get(drawn, Vector2.RIGHT)
+		if drawn == SCENE_PROTAGONIST or drawn == SCENE_HEROINE:
+			put(sim.protagonist if drawn == SCENE_PROTAGONIST else sim.heroine, cells[drawn], facing)
+		else:
+			guard(StringName(drawn), cells[drawn], facing, types.get(drawn) as EnemyType)
+	for i in range(traps.size()):
+		sim.add_room_trap(StringName("trap_%d" % (i + 1)), traps[i])
+	return sim
+
+
+## The enemy with this id: the letter it was drawn with in `scene`.
+func enemy(id: StringName) -> PatrolEnemy:
+	for candidate in sim.enemies:
+		if candidate.enemy_id == id:
+			return candidate as PatrolEnemy
+	assert(false, "No enemy '%s' in this combat" % id)
+	return null
+
+
+## A room trap of this combat, in the order they were added (`scene` adds them row by row).
+func trap(index: int = 0) -> CombatSim.RoomTrap:
+	return sim.room_traps[index]
+
+
 ## An empty 21x15 room with the pair far apart, for rules that need no room.
 func use_open_room() -> void:
 	use_room(SimGridMap.new(), Vector2i(12, 7), Vector2i(2, 7))
 
 
-## Clears the enemies and puts the pair on these cells.
-func place(protagonist_cell: Vector2i, heroine_cell: Vector2i, heroine_facing := Vector2.RIGHT) -> void:
-	sim.enemies.clear()
-	sim.protagonist.cell = protagonist_cell
-	sim.heroine.cell = heroine_cell
-	sim.heroine.facing = heroine_facing
+## Puts a unit on a cell without a step, keeping its facing unless one is given. For arranging a test only.
+func put(unit: Unit, cell: Vector2i, facing := Vector2.ZERO) -> void:
+	unit.cell = cell
+	if facing != Vector2.ZERO:
+		unit.facing = facing
 
 
-## An unalerted enemy standing guard on `cell`.
-func guard(id: StringName, cell: Vector2i, facing := Vector2.LEFT) -> PatrolEnemy:
-	var enemy := PatrolEnemy.new(id, cell, facing, [cell])
-	sim.add_enemy(enemy)
-	return enemy
+## Sets the energy a unit has saved up, which decides how many steps its next tick pays for.
+func set_energy(unit: Unit, value: int) -> void:
+	unit.energy.value = value
 
 
-## An enemy that has seen the heroine where she stands now and is chasing her.
-func alerted_enemy(id: StringName, cell: Vector2i) -> PatrolEnemy:
-	var enemy: PatrolEnemy = guard(id, cell)
-	enemy.alert_on(sim.heroine.cell, true)
-	return enemy
+## An unalerted enemy standing guard on `cell`, of the patrol type unless one is given.
+func guard(id: StringName, cell: Vector2i, facing := Vector2.LEFT, type: EnemyType = null) -> PatrolEnemy:
+	var new_enemy := PatrolEnemy.new(id, cell, facing, [cell], type)
+	sim.add_enemy(new_enemy)
+	return new_enemy
+
+
+## The enemy drawn as `id`, which has now seen the heroine where she stands and is chasing her.
+func chaser(id: StringName) -> PatrolEnemy:
+	var drawn: PatrolEnemy = enemy(id)
+	alert(drawn, sim.heroine)
+	return drawn
+
+
+## `chaser` is alerted and after `target`, which it last saw on `seen_cell` (where the target stands, unless given).
+func alert(chaser: Enemy, target: Unit, seen_cell := Grid.NO_CELL) -> void:
+	chaser.alert_on(target.cell if seen_cell == Grid.NO_CELL else seen_cell, target == sim.heroine)
+
+
+## `watcher` remembers seeing `target` where it stands, without being alerted by it.
+func remember(watcher: Enemy, target: Unit) -> void:
+	watcher.remember_sighting(target.cell, target == sim.heroine)
 
 
 ## The patrol type with different HP.

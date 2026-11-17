@@ -74,4 +74,4 @@ For the storefront preset:
 For the full preset:
 1. **Features → Custom**: `content_full`
 
-Tests: the `ContentGate` section of `tests/test_small_classes.gd` checks both policies.
+Tests: `tests/test_content_gate.gd` checks both policies.

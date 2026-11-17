@@ -31,7 +31,7 @@ The rules are clear; the state may be hidden. Mechanics behave the way players e
 
 1. **Mechanism over rules.** Outcomes come from game state: `instability_gauge`, outfit tier, mana, HP, action energy and line of sight. Thresholds are `BalanceConfig` values. Avoid scripted timers and one-off effects; when one seems necessary, raise it first.
 2. **No bars.** Status is shown through the heroine's portrait and the crystal (see [ui.md](ui.md)).
-3. **Fail forward.** There is no Game Over screen, with one exception: throwing a Molotov on her while she is collapsed.
+3. **Fail forward.** There is no Game Over screen, with one exception: fire from his Molotov reaching her when she has no uniform left (`TIER_0`), whether she was already collapsed or the fire itself Peaked her.
 4. **Hard escalation is always avoidable.** Surface contact (L1–L2) can happen naturally and sets the stakes. Hard escalation (L3+) must always be preventable through play: cameras, traps, lures, escorts and rescues. Story beats can be scripted, but a script never decides hard escalation: no cutscene takes that outcome out of the player's hands.
 5. **Player intent is free.** Protector, watcher and saboteur are all valid ways to play. Default tuning targets the protector's emotional arc.
 6. **Numbers are placeholders.** Every value is tuned in playtests toward "tough but fair". `data/BalanceConfig.gd` holds the current defaults.

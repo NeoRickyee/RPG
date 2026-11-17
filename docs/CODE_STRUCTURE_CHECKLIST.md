@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| A. Clear the ground | 2–3 | Smaller diffs and a safer net for everything after |
+| A. Clear the ground | 2 | New code of the shapes the later steps remove is flagged as it is written |
 | B. Rule changes that delete or move code | 4–7 | No crouch, one tick per key press and the new tick order change the lines the later steps would otherwise move twice |
 | C. Who is in the room | 8–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target already does |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back |
@@ -33,18 +33,6 @@ Stages C and D are the core. A and B are short and make C and D smaller. G and H
 **Do.**
 - [ ] Add gdtoolkit (`gdlint`, `gdformat --check`) to `.github/workflows/tests.yml`.
 - [ ] Clean up or tune away its first report, so it starts green.
-
-### 3. Tests that draw their whole setup
-
-**Why.** Tests draw the room as text but place units by coordinate and by reaching into the sim (`sim.enemies.clear()`, `sim.protagonist.cell = ...`, `sim._broadcast_alert`, `sim.fires.zones[0]`). Stages C and D move exactly those fields, so every such test would need rewriting twice. One test also changes the shared `default_balance.tres` and restores it only if it passes.
-
-**Gain.** A test shows its room and its units in one picture, survives the rewrites below, and cannot leak a tuned number into the next test.
-
-**Do.**
-- [ ] `SimTest.scene([...])`: the text rows also carry the units. `@` him, `&` her, `a` to `z` enemies, `^` a room trap. It returns the sim; `enemy("a")` looks one up. Facing is an optional argument per unit.
-- [ ] `SimTest` duplicates the `BalanceConfig` for each test.
-- [ ] Port the tests that set unit fields directly. Where a test calls a private function, add the public way in or test through `perform`.
-- [ ] Split `test_small_classes.gd` and `test_items_and_fire.gd` by class when those classes are next touched.
 
 ## B. Rule changes that delete or move code
 

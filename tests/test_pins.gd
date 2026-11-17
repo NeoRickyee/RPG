@@ -16,14 +16,47 @@ func _pin_her_at_tier_2() -> void:
 
 ## A hunter pins him while she is held elsewhere at TIER_2.
 func _hunter_pins_him() -> PatrolEnemy:
-	place(Vector2i(10, 7), Vector2i(3, 7))
+	scene([
+		"##############",
+		"#............#",
+		"#..&......@a.#",
+		"#............#",
+		"##############",
+	], {"a": Vector2.LEFT})
 	body.add_instability(TIER_2_INSTABILITY)
 	sim.pins.start_heroine_pin(null)
-	var hunter: PatrolEnemy = guard(&"hunter", Vector2i(11, 7))
-	hunter.alert_on(sim.protagonist.cell, false)
-	hunter.remember_sighting(sim.heroine.cell, true)
+	var hunter: PatrolEnemy = enemy(&"a")
+	alert(hunter, sim.protagonist)
+	remember(hunter, sim.heroine)
 	sim.command_wait()
 	return hunter
+
+
+## A room trap on the only tile between them, with her at TIER_2.
+func _a_trap_between_them() -> void:
+	scene([
+		"#####",
+		"#&^@#",
+		"#####",
+		"#####",
+	])
+	body.add_instability(TIER_2_INSTABILITY)
+
+
+## An enemy above her, in her blind spot, pins her at TIER_2 with him next to her.
+func _pinned_from_her_blind_spot() -> PatrolEnemy:
+	scene([
+		"#######",
+		"#.....#",
+		"#..a..#",
+		"#..&@.#",
+		"#.....#",
+		"#######",
+	])
+	body.add_instability(TIER_2_INSTABILITY)
+	var pinner: PatrolEnemy = chaser(&"a")
+	sim.check_contact(pinner)
+	return pinner
 
 
 ## She is let go, calm again, and goes for the enemy holding him until it lets go of him.
@@ -37,36 +70,62 @@ func _she_comes_for_him() -> void:
 # Fight or pin
 # ==============================================================================
 
+## The enemy drawn as `id` has seen her and reaches her now.
+func _contact(id: StringName) -> PatrolEnemy:
+	var attacker: PatrolEnemy = chaser(id)
+	sim.check_contact(attacker)
+	return attacker
+
+
 func test_contact_inside_her_cone_starts_a_fight() -> void:
-	place(Vector2i(5, 9), Vector2i(5, 7))
-	var front: PatrolEnemy = alerted_enemy(&"front", Vector2i(6, 7))
-	sim.check_contact(front)
+	scene([
+		"#####",
+		"#.&a#",
+		"#...#",
+		"#.@.#",
+		"#####",
+	])
+	var front: PatrolEnemy = _contact(&"a")
 	assert_true(sim.fights.has(front), "She sees it coming: a fight")
 	assert_false(sim.pins.is_heroine_pinned(), "No pin")
 
 
 func test_contact_from_her_blind_spot_pins_her() -> void:
-	place(Vector2i(5, 9), Vector2i(5, 7))
-	var back: PatrolEnemy = alerted_enemy(&"back", Vector2i(4, 7))
-	sim.check_contact(back)
+	scene([
+		"#####",
+		"#a&.#",
+		"#...#",
+		"#.@.#",
+		"#####",
+	])
+	var back: PatrolEnemy = _contact(&"a")
 	assert_eq(sim.pins.heroine_pinner, back, "From behind: a pin")
 
 
 func test_collapsed_she_is_pinned_even_from_the_front() -> void:
-	place(Vector2i(5, 9), Vector2i(5, 7))
+	scene([
+		"#####",
+		"#.&a#",
+		"#...#",
+		"#.@.#",
+		"#####",
+	])
 	body.trigger_peak()
-	var front: PatrolEnemy = alerted_enemy(&"front", Vector2i(6, 7))
-	sim.check_contact(front)
+	var front: PatrolEnemy = _contact(&"a")
 	assert_eq(sim.pins.heroine_pinner, front, "She cannot fight, so contact pins her")
 
 
 func test_a_second_enemy_behind_her_pins_her_mid_fight() -> void:
-	place(Vector2i(6, 3), Vector2i(3, 3), Vector2.UP)
-	var first: PatrolEnemy = alerted_enemy(&"first", Vector2i(3, 2))
-	sim.check_contact(first)
+	scene([
+		"######",
+		"#.a..#",
+		"#.&.@#",
+		"#.b..#",
+		"######",
+	], {"&": Vector2.UP})
+	var first: PatrolEnemy = _contact(&"a")
 	assert_true(sim.fights.has(first), "The one in front fights her")
-	var second: PatrolEnemy = alerted_enemy(&"second", Vector2i(3, 4))
-	sim.check_contact(second)
+	_contact(&"b")
 	assert_true(sim.pins.is_heroine_pinned(), "The one behind pins her")
 	assert_eq(first.state, PatrolEnemy.State.ALERT, "The interrupted fighter is back to ALERT")
 	assert_false(sim.world.is_heroine_fighting(), "The fight is over")
@@ -150,21 +209,33 @@ func test_a_pin_carries_on_under_the_normal_rules_once_she_stands_up() -> void:
 
 
 func test_pinned_she_stays_where_she_is_when_he_walks_away() -> void:
-	place(Vector2i(3, 4), Vector2i(2, 6), Vector2.DOWN)
-	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(2, 5))
+	scene([
+		"######",
+		"#..@.#",
+		"#.a..#",
+		"#.&..#",
+		"#....#",
+		"######",
+	], {"&": Vector2.DOWN})
+	var held_on: Vector2i = sim.heroine.cell
 	body.add_instability(TIER_2_INSTABILITY)
-	sim.check_contact(pinner)
+	_contact(&"a")
 	sim.command_move(Vector2i.RIGHT)
-	assert_eq(sim.heroine.cell, Vector2i(2, 6), "She does not follow")
+	assert_eq(sim.heroine.cell, held_on, "She does not follow")
 	assert_true(sim.pins.is_heroine_pinned(), "Walking away does not end the pin")
 
 
 func test_her_peak_drops_the_pinner_and_a_second_enemy_pins_her_at_once() -> void:
-	place(Vector2i(9, 5), Vector2i(14, 5))
-	var first: PatrolEnemy = alerted_enemy(&"first", Vector2i(14, 4))
-	var second: PatrolEnemy = alerted_enemy(&"second", Vector2i(14, 6))
+	scene([
+		"##########",
+		"#......a.#",
+		"#.@....&.#",
+		"#......b.#",
+		"##########",
+	], {"a": Vector2.LEFT, "b": Vector2.LEFT})
+	var second: PatrolEnemy = chaser(&"b")
 	body.add_instability(TIER_2_INSTABILITY)
-	sim.check_contact(first)
+	var first: PatrolEnemy = _contact(&"a")
 	assert_eq(sim.pins.heroine_pinner, first, "The first pins her from her blind spot")
 	for _i in range(3):
 		sim.command_wait()
@@ -175,8 +246,15 @@ func test_her_peak_drops_the_pinner_and_a_second_enemy_pins_her_at_once() -> voi
 
 
 func test_an_enemy_going_for_her_never_restrains_him() -> void:
-	place(Vector2i(4, 3), Vector2i(3, 3), Vector2.LEFT)
-	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(5, 3))
+	scene([
+		"########",
+		"#......#",
+		"#......#",
+		"#..&@a.#",
+		"#......#",
+		"########",
+	], {"&": Vector2.LEFT, "a": Vector2.LEFT})
+	var pinner: PatrolEnemy = chaser(&"a")
 	body.add_instability(TIER_2_INSTABILITY)
 	sim.command_wait()
 	assert_true(sim.pins.is_heroine_pinned(), "It reaches her and pins her from behind")
@@ -192,20 +270,14 @@ func test_an_enemy_going_for_her_never_restrains_him() -> void:
 # ==============================================================================
 
 func test_stepping_onto_her_does_not_shove_the_attacker_off() -> void:
-	place(Vector2i(4, 3), Vector2i(3, 3))
-	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(3, 2))
-	body.add_instability(TIER_2_INSTABILITY)
-	sim.check_contact(pinner)
+	var pinner: PatrolEnemy = _pinned_from_her_blind_spot()
 	sim.command_move(Vector2i.LEFT)
 	assert_true(sim.pins.is_heroine_pinned(), "She is still pinned")
 	assert_true(pinner.is_active(), "The attacker is untouched")
 
 
 func test_the_crystal_restores_her_and_she_breaks_free_herself() -> void:
-	place(Vector2i(4, 3), Vector2i(3, 3))
-	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(3, 2))
-	body.add_instability(TIER_2_INSTABILITY)
-	sim.check_contact(pinner)
+	var pinner: PatrolEnemy = _pinned_from_her_blind_spot()
 	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
 	assert_false(sim.pins.is_heroine_pinned(), "Back at TIER_3 she breaks free")
 	assert_true(sim.fights.has(pinner), "The attacker is now fighting her")
@@ -213,21 +285,17 @@ func test_the_crystal_restores_her_and_she_breaks_free_herself() -> void:
 
 
 func test_a_room_trap_pins_her_once_under_the_normal_rules() -> void:
-	place(Vector2i(3, 7), Vector2i(2, 7))
-	var trap := sim.add_room_trap(&"plate_01", Vector2i(3, 7))
-	body.add_instability(TIER_2_INSTABILITY)
-	sim.command_move(Vector2i.RIGHT) # She steps into the cell he left: the trap
+	_a_trap_between_them()
+	sim.command_wait() # She walks back to him, onto the trap
 	assert_true(sim.pins.is_heroine_pinned(), "The trap pins her")
-	assert_eq(sim.pins.heroine_trap_id, &"plate_01", "PinSystem records the trap as the holder")
+	assert_eq(sim.pins.heroine_trap_id, trap().trap_id, "PinSystem records the trap as the holder")
 	assert_true(sim.pins.heroine_pinner == null, "No enemy holds her")
-	assert_false(trap.armed, "A trap works once")
+	assert_false(trap().armed, "A trap works once")
 
 
 func test_freed_from_a_trap_she_has_nobody_to_fight() -> void:
-	place(Vector2i(3, 7), Vector2i(2, 7))
-	sim.add_room_trap(&"plate_01", Vector2i(3, 7))
-	body.add_instability(TIER_2_INSTABILITY)
-	sim.command_move(Vector2i.RIGHT)
+	_a_trap_between_them()
+	sim.command_wait()
 	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
 	assert_false(sim.pins.is_heroine_pinned(), "She breaks free of the trap")
 	assert_false(sim.world.is_heroine_fighting(), "A trap leaves no fight behind")
@@ -280,9 +348,15 @@ func test_she_wins_the_fight_and_brings_him_back_for_mana() -> void:
 
 
 func test_his_holder_lets_him_go_for_a_tier_0_heroine() -> void:
-	place(Vector2i(10, 7), Vector2i(7, 6))
-	var holder: PatrolEnemy = guard(&"holder", Vector2i(11, 7))
-	holder.state = PatrolEnemy.State.ALERT
+	scene([
+		"##############",
+		"#......&.....#",
+		"#.........@a.#",
+		"#............#",
+		"##############",
+	], {"a": Vector2.LEFT})
+	var holder: PatrolEnemy = enemy(&"a")
+	alert(holder, sim.protagonist)
 	sim.pins.set_protagonist_restrained(true, holder)
 	body.trigger_peak() # Collapsed at TIER_0, inside its cone
 	sim.command_wait()

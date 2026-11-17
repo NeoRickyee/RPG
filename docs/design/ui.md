@@ -32,7 +32,7 @@ When she is out of his sight (outside his cone and any camera or fire light, the
 
 ## Crystal widget
 
-- **Brightness shows `mana_total`, dimmed by distance.** There are no rings or steps, only one glow. It grows with `mana_total` and fades the farther she is from him.
+- **Brightness shows `mana_total`.** There are no rings or steps, only one glow. It grows with `mana_total`, and distance does not change it.
 - **Pulse shows `instability_gauge`.** It beats like a heart from 0.5 Hz to 12 Hz. While she is being harassed or pinned, it locks into a steady magenta hum instead.
 - **Tint**: cyan when clean, magenta when contaminated.
 - **Sensory call.** Left-click the widget to call her. Her portrait shows in full colour for 3 ticks with a one-line room clue. The call makes no noise and costs `spend_mana(0.10 * mana_total)`, so anxious calls have a price. From the second evening on, she also calls him at 17:00: the widget rocks 12° and chimes.

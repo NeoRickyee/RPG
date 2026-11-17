@@ -8,22 +8,24 @@ The player switches stance with `[Q]`, and only while her vision cone could reac
 
 - **`PASSIVE_FOLLOW`** (default). She aims for a free cell next to the protagonist. When he steps away she steps into the cell he left, so she never falls behind. When they overlap they swap, so she never blocks a doorway. When she is not next to him (after a Dash, a pin, a stance change, or holding back from a cone), she runs back at 1.5 tiles per tick. A cyan path shows her intent: `1T` for one step, `2T>>` for two. She never steps into an enemy cone she can see: she moves after the enemies, so she waits at its edge, even when he has walked in, and catches up once it has passed. She never teleports. She fights only when an enemy reaches her (see [combat.md](combat.md)), and she Dashes only when the player presses `[F]` or to protect him (see below).
 - **`HOLD_COVER`.** She waits behind her current cover and ambushes enemies unaware of her that come within 2 cells. Light does not matter for these ambushes.
-- **`AUTONOMOUS_PURGE`.** She works on her own, navigating and clearing rooms, and Dashes by herself under the same rules as a player-ordered Dash-Strike (unaware of her, illuminated, in range).
+- **`AUTONOMOUS_PURGE`.** She works on her own, navigating and clearing rooms, and Dashes by herself under the same rules as a player-ordered Dash-Strike (detected and in reach).
 
 Her vision cone is never drawn and her sight is not shared with the player, but her AI uses it for every decision (fight or pin on contact, the escape dash, Dash targets). She hides in the fog like an enemy (see [stealth.md](stealth.md)). A test mode (`F2`, or `heroine_debug_view` on the sandbox) draws her cone and shows her through the fog for tuning her AI.
 
 ## Dash and attack
 
-Dash and attack are two separate actions. A Dash moves her up to `heroine_dash_range_tiles` (4) for `heroine_dash_mana_cost` (5) and starts the `heroine_dash_cooldown_ticks` (8) cooldown. It is a straight run: no wall or prop, tall or low, may stand on the line between where she is and where she lands. Other units do not stop it. She lands facing any way she likes. The range stays shorter than a standard enemy's sight (5 tiles), so a Dash-Strike from straight ahead starts inside the cone, and a surprise has to come from the side, the back or cover. An attack is one strike on an adjacent enemy. She can do one of each on the same tick, in either order:
+Dash and attack are two separate actions. A Dash moves her up to `heroine_dash_range_tiles` (4) for `heroine_dash_mana_cost` (5) and starts the `heroine_dash_cooldown_ticks` (8) cooldown. It is a straight run: no wall or prop, tall or low, may stand on the line between where she is and where she lands. Other units do not stop it. She lands facing any way she likes, on any tile that run allows, lit or not. The range stays shorter than a standard enemy's sight (5 tiles), so a Dash-Strike from straight ahead starts inside the cone, and a surprise has to come from the side, the back or cover. An attack is one strike on an adjacent enemy. She can do one of each on the same tick, in either order:
 
-- **Dash, then attack** is the Dash-Strike. The player presses `[F]` on a marked enemy that is unaware of her (see [combat.md](combat.md)), illuminated and within range. The mark shows on every enemy she could strike this way right now, including one that is chasing him. She leaps next to it and strikes for `assassination_damage`. Most enemies drop at once; strong ones survive and the fight continues.
-- **Attack, then Dash** is hit-and-run: she strikes and leaps clear on the same tick. This is the shape of a boss fight (see [bosses.md](bosses.md)).
+- **Dash, then attack** is the Dash-Strike. The player presses `[F]` on a marked enemy, and she leaps next to it and strikes. An enemy unaware of her (see [combat.md](combat.md)) takes `assassination_damage`: most drop at once, strong ones survive and the fight continues. An aware enemy takes a normal hit.
+- **Attack, then Dash** is hit-and-run: she strikes and leaps clear on the same tick. Only her AI does this; the player cannot order it. This is the shape of a boss fight (see [bosses.md](bosses.md)).
+
+**The `[F]` mark** shows on every enemy that is detected and that she can reach with a Dash right now. Detected means he sees it, it stands in camera or fire light, or it leaves chase ripples, so an enemy chasing him can be marked. The mark looks different when the strike will deal surprise damage, and turns pink-purple when the Dash would Peak her (see [mana.md](mana.md)). For the Dashes she chooses herself, an enemy inside her own cone also counts as detected. She never Dashes at an enemy nobody has detected.
 
 ## Protecting him
 
 In every stance, when a chaser will reach him on its next move and she could Dash-Strike it under the rules above, she does it without being asked. She takes the enemy that is about to grab him and lands facing the others, with a wall behind her if one is in reach. The remaining chasers see her and turn on her, which is the point: she does this even when she will lose the fight that follows.
 
-She does not act earlier than that, so the player can still lead chasers where he wants them. If the Dash is on cooldown, or the chaser is unlit or out of range, she cannot save him and frees him afterwards (see Freeing the protagonist).
+She does not act earlier than that, so the player can still lead chasers where he wants them. If the Dash is on cooldown or the chaser is out of reach, she cannot save him and frees him afterwards (see Freeing the protagonist).
 
 ## In a fight
 
@@ -32,19 +34,19 @@ A fight holds her: while an enemy is fighting her she cannot walk away, and the 
 She Dashes out only when the tile and facing she can reach are better than where she stands:
 
 - fewer enemies can reach her there, as in a narrow corridor or a wall corner;
-- her back and sides are covered, so whoever reaches her arrives in front of her and fights instead of pinning.
+- her back tile is covered, so whoever reaches her fights instead of pinning, and the enemy she fights is on her front tile, where its hits cost less.
 
 If no tile within Dash range is better, she stays, keeps the enemies in front of her, and relies on him. The tutorial shows this once as a scripted beat that also teaches the crystal.
 
 ## Escape dash
 
-When she breaks free from a pin (by herself or through the crystal), her AI may Dash on the same tick. The aim is a tile from which every enemy engaged with her is inside her front cone, so she is no longer fighting one way while exposed the other, or simply out of reach so she is not pinned again at once. A tile with a wall at her back is better still.
+When she breaks free from a pin (by herself or through the crystal), her AI may Dash on the same tick. The aim is a tile and facing where no enemy engaged with her can step onto her back tile, so she is no longer fighting one way while exposed the other, or simply out of reach so she is not pinned again at once. A tile with a wall at her back is better still.
 
 This is a normal Dash. It costs the normal Dash mana, needs the cooldown to be ready, starts the cooldown, and is limited to the normal Dash range and a clear run. The only special part is that it happens on the same tick as the unpin. The AI decides whether a Dash is needed and how far to go, and the scoring is tuned in playtests. See [combat.md](combat.md).
 
 ## Hold Close
 
-When they are hidden together behind cover, the protagonist can hold her from behind. Her scent ring drops to 0 at once, and she gains +2.5 instability per tick. If she reaches 100, she Peaks quietly in his arms, and the bloom covers 4 tiles instead of 6. Everything else is a normal Peak: the same collapse length, reset and weakened ticks. Only the art differs, with its own collapse animation and portrait. A player can use this to spend her instability on their own terms before a fight, rather than in the middle of one. The cost is a full collapse, during which an enemy that finds her pins her as usual.
+When they are hidden together behind cover, the protagonist can hold her from behind. Her scent ring drops to 0 at once, and she gains +2.5 instability per tick. If she reaches 100, she Peaks quietly in his arms, and the bloom covers 2.5 tiles instead of 3.5. Everything else is a normal Peak: the same collapse length, reset and weakened ticks. Only the art differs, with its own collapse animation and portrait. A player can use this to spend her instability on their own terms before a fight, rather than in the middle of one. The cost is a full collapse, during which an enemy that finds her pins her as usual.
 
 ## Self-suppression
 

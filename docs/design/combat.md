@@ -5,28 +5,32 @@ All numbers are `BalanceConfig` placeholders. Outcomes come from HP, mana, facin
 ## Damage
 
 - Every enemy type has `enemy_hp`.
+- She makes one attack per tick. Its damage depends only on whether the target is aware of her, not on how she got next to it (a walk, a Dash or an ambush).
 - Each heroine attack deals `heroine_attack_damage`, multiplied by `alerted_damage_multiplier` (below 1) against a target that is aware of her and by `weakened_damage_multiplier` while she is weakened.
 - Any attack on a target that is unaware of her deals `assassination_damage` instead. That covers the attack half of a Dash-Strike and her ambushes from cover. Strong enemy types have more HP than that and survive.
 - **Aware of her** means the enemy is on `?` or `!` because of her. An enemy that is patrolling, drifting, or chasing him is unaware of her until it sees her, so he can lead a chaser past her and she can surprise it.
 - Breaking free from a pin deals `self_unpin_damage` to the enemy holding her.
-- A fight lasts as long as it takes to bring `enemy_hp` to 0. An easy fight and a Hard Fight are the same system with different multipliers.
+- A fight lasts as long as it takes to bring `enemy_hp` to 0. There is one kind of fight. An easy fight is one she opens with a surprise strike; an enemy that survives it is aware of her and fights on as a Hard Fight.
 - A fight is one exchange per tick: she strikes first, then each enemy fighting her lands a hit.
 
 ## Fights cost her mana
 
-Each enemy hit that lands on her calls `spend_mana(enemy_attack_mana_cost)`, set per enemy type. Her own attacks call `spend_mana(heroine_attack_mana_cost)`, which is 0 by default. Spending raises instability, so a long fight drives her to a Peak in any stance, including `PASSIVE_FOLLOW`.
+Each enemy hit that lands on her calls `spend_mana(enemy_attack_mana_cost)`, set per enemy type and reduced for a hit from her front (see below). Her own attacks call `spend_mana(heroine_attack_mana_cost)`, which is 0 by default. Spending raises instability, so a long fight drives her to a Peak in any stance, including `PASSIVE_FOLLOW`.
 
 Tuning target: against two enemies at once she wins at a clear mana cost. Against three she does poorly and needs his help. Against four she cannot win. Dense rooms are where the danger comes from.
 
 ## Fight or pin: her facing decides
 
-An alerted enemy that ends its move next to her makes contact at once, before she acts in that tick (see the tick order in [stealth.md](stealth.md)). Her facing decides what happens:
+An alerted enemy that ends its move on one of the 4 tiles that share an edge with hers makes contact at once, before she acts in that tick (see the tick order in [stealth.md](stealth.md)). Which tile it stands on, relative to her facing, decides what happens:
 
-- If the enemy arrives inside her 145° cone, she sees it coming and a fight starts.
-- If it arrives from her 215° blind spot, it pins her.
+- **Front tile.** A fight starts, and each of its hits costs her only `frontal_hit_mana_multiplier` of `enemy_attack_mana_cost`.
+- **Side tile.** A fight starts, and its hits cost the full amount.
+- **Back tile.** It pins her.
 - While she is collapsed she cannot fight, so any contact pins her.
 
-This is why fighting is risky: while she faces one enemy, her back is open to scent drifters and flankers.
+The tile is read again every tick, so turning to face an enemy changes what its hits cost. Only an arrival pins: an enemy already fighting her that ends up behind her because she turned keeps fighting, at the full cost.
+
+This is why fighting is risky: she can face only one enemy, and her back is open to scent drifters and flankers.
 
 ## Target priority
 
@@ -48,28 +52,28 @@ Monsters use this priority. The Bureau Inspector never goes for the protagonist 
   | `TIER_2` / `TIER_1` | `GRAB_EXPOSED_CONTACT` | L2 |
   | `TIER_0` | `GRAB_HARD_ESCALATION` | L3 |
 
-- **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to the attacker and breaks free (`PinSystem.Resolution.SELF_UNPIN`). The attacker, if it survives, is now in an ordinary fight with her (`HARD_FIGHT`). A clean crystal triggers the same self-unpin at any tier at the same tick of contact (see [mana.md](mana.md)). The 20-mana drop is the player's warning on the crystal.
+- **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to the attacker and breaks free (`PinSystem.Resolution.SELF_UNPIN`). The attacker, if it survives, is now in an ordinary fight with her (`HARD_FIGHT`). The crystal frees her in its own way, at any tier and at no mana cost (see [mana.md](mana.md)).
 - **Escape dash.** A common case: she is fighting one enemy face-on when a second pins her from behind. When she breaks free, her AI may Dash on the same tick unless affected by `heroine_dash_cooldown_ticks`. Her AI could choose to dash to a tile where all the engaged enemies are in front of her (after changing facing direction at the same tick after the dash). It is a normal Dash, with the normal mana cost and cooldown; the only special part is the timing. Her AI decides whether to Dash and how far (see [heroine.md](heroine.md)).
-- **Peak.** Below `TIER_3` she cannot break free. The pin climbs to a Peak (`PinSystem.Resolution.PEAK`), which incapacitates the attacker and starts her collapse.
-- **Pinned during a collapse.** the enemy keeps pinning her pass the end of `peak_recovery_cooldown_ticks`, which she cannot stand up and remains pinned. Her instability recovers while she remains pinned. Then normal rules apply: she self-unpins at `TIER_3` or better, and otherwise climbs to the next Peak. This is the only path to `TIER_0` grab content, so the player can always avoid it by preventing the second pin, or end it by getting a clean crystal to her.
-- **Peak from enemy hits.** If a fight drains her to a Peak while she is not pinned, nobody is incapacitated. She collapses, the enemy pins her, and the rule above applies.
+- **Peak.** Below `TIER_3` she cannot break free. The pin climbs to a Peak (`PinSystem.Resolution.PEAK`), which hits every enemy holding her with the discharge (see [mana.md](mana.md)) and starts her collapse.
+- **Pinned during a collapse.** An enemy that survives the discharge, or one that reaches her while she is collapsed, keeps pinning her past the end of `peak_recovery_cooldown_ticks`: she cannot stand up and stays pinned. Her instability recovers while she remains pinned. Then normal rules apply: she self-unpins at `TIER_3` or better, and otherwise climbs to the next Peak. This is the only path to `TIER_0` grab content, so the player can always avoid it by preventing the second pin, or end it by getting a clean crystal to her.
+- **Peak from enemy hits.** If a fight drains her to a Peak while she is not pinned, the discharge hits nobody. She collapses, the enemy pins her, and the rule above applies.
 - **Room traps.** Traps the game places before the player enters can pin her. The way a trap holds her may differ from an enemy pin; the details are pending. Each trap's scene comes from the event system ([events.md](events.md)). The player's own Traps never catch her (see [items.md](items.md)).
 
 ## Rescue
 
 The protagonist cannot fight or shove an attacker off. Outside boss arenas he has two tools:
 
-- **Resonance Crystal.** A clean charge refills her mana, ends a collapse at once, and frees her from a pin on the same tick (see [mana.md](mana.md)).
-- **Molotov.** Fire on the pinning enemy breaks the pin. Every enemy on a burning tile takes `molotov_fire_damage_per_tick` each tick and runs for the nearest tile out of the fire; An enemy standing in fire cannot grab or attack. Enemies share a squad blackboard (`SquadBlackboard`) where each posts the tile it is running to; using those posts to keep them from all running for the same tile is open question 3. Freed, she is up at once unless she is in a Peak collapse. She could dash on the same tick unless affected by `heroine_dash_cooldown_ticks`. Each tick she stands in fire costs her `molotov_heroine_burn_mana_per_tick`. While she still has her uniform (`TIER_1` or better), it shields her at the cost of `spend_mana(15.0)`. At `TIER_0` the fire injures her, which is the game's only Combat Game Over ("Critical Friendly-Fire Injury", load the pre-combat save).
+- **Resonance Crystal.** A clean charge refills her mana, ends a collapse at once, and frees her from a pin on the same tick with a burst that damages every enemy holding her (see [mana.md](mana.md)).
+- **Molotov.** Fire on the pinning enemy breaks the pin. The pinner stands next to her, so a fire centred on it covers her tile too; centred one tile past it, the fire misses her. Every enemy on a burning tile takes `molotov_fire_damage_per_tick` each tick and runs for the nearest tile out of the fire; An enemy standing in fire cannot grab or attack. Enemies share a squad blackboard (`SquadBlackboard`) where each posts the tile it is running to; using those posts to keep them from all running for the same tile is open question 7. Freed, she is up at once unless she is in a Peak collapse. She could dash on the same tick unless affected by `heroine_dash_cooldown_ticks`. Each tick she stands in fire costs her `molotov_heroine_burn_mana_per_tick`. While she still has her uniform (`TIER_1` or better), it shields her at the cost of `spend_mana(15.0)`. At `TIER_0` the fire injures her, which is the game's only Combat Game Over ("Critical Friendly-Fire Injury", load the pre-combat save). That includes a shield or a burn that Peaks her while she stands in the fire.
 
 Boss arenas add their own rescue options (see [bosses.md](bosses.md)).
 
 ## Fail forward
 
-No fight ends in a Game Over screen. Each Peak takes one attacker out of the fight, so even the worst case resolves:
+No fight ends in a Game Over screen. Each Peak hits whoever is holding her, so even the worst case resolves:
 
-1. Both of them are pinned. She Peaks, her attacker goes down, and she collapses.
+1. Both of them are pinned. She Peaks, her attacker goes down (a strong one may take a second Peak), and she collapses.
 2. His attacker sees her at `TIER_0`, lets him go and pins her instead.
-3. He is free to use the crystal. If he does nothing, the pin holds until she stands up and then runs its normal course, and the next Peak takes that attacker out too.
+3. He is free to use the crystal. If he does nothing, the pin holds until she stands up and then runs its normal course, and the next Peak hits that attacker too.
 
 At the 21:00 curfew the couple extracts home automatically. Placed cameras and unlocked shortcuts stay in place for later nights.

@@ -4,16 +4,28 @@ extends "res://tests/SimTest.gd"
 
 ## An enemy in front of her, already fighting her.
 func _fighter(max_hp: float = EnemyTypes.PATROL.max_hp) -> PatrolEnemy:
-	place(Vector2i(5, 9), Vector2i(5, 7))
-	var enemy: PatrolEnemy = alerted_enemy(&"fighter", Vector2i(6, 7))
-	enemy.type = type_with_hp(max_hp)
-	sim.check_contact(enemy)
-	return enemy
+	scene([
+		"#######",
+		"#.&a..#",
+		"#.....#",
+		"#.@...#",
+		"#######",
+	], {}, {"a": type_with_hp(max_hp)})
+	var fighter: PatrolEnemy = chaser(&"a")
+	sim.check_contact(fighter)
+	return fighter
 
 
 func test_a_self_unpin_turns_the_pin_into_a_fight() -> void:
-	place(Vector2i(4, 3), Vector2i(3, 3))
-	var pinner: PatrolEnemy = alerted_enemy(&"pinner", Vector2i(3, 2)) # Above her: her blind spot
+	scene([
+		"#######",
+		"#.....#",
+		"#..a..#",
+		"#..&@.#",
+		"#.....#",
+		"#######",
+	])
+	var pinner: PatrolEnemy = chaser(&"a") # Above her: her blind spot
 	sim.check_contact(pinner)
 	assert_true(sim.pins.is_heroine_pinned(), "Pinned from behind")
 	sim.command_wait()
@@ -33,9 +45,10 @@ func test_each_exchange_deals_her_attack_damage_scaled_for_an_alerted_target() -
 
 func test_she_stays_where_she_is_while_she_fights() -> void:
 	_fighter()
+	var fought_on: Vector2i = sim.heroine.cell
 	sim.command_move(Vector2i.RIGHT)
 	sim.command_move(Vector2i.RIGHT)
-	assert_eq(sim.heroine.cell, Vector2i(5, 7), "She does not follow him")
+	assert_eq(sim.heroine.cell, fought_on, "She does not follow him")
 
 
 func test_a_fight_ends_when_the_enemy_is_out_of_hp() -> void:
