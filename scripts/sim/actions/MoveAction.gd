@@ -10,7 +10,7 @@ func _init(p_delta: Vector2i) -> void:
 	delta = p_delta
 
 
-## Walking or crouching speed (`protagonist_walk_energy_cost`, `protagonist_crouch_energy_cost`).
+## His walking speed (`protagonist_walk_energy_cost`).
 func get_energy_cost(sim: CombatSim, actor: Unit) -> int:
 	return actor.get_action_energy_cost(sim.balance)
 

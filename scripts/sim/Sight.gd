@@ -14,16 +14,14 @@ const MAX_CACHED_SHAPES: int = 512
 
 
 ## True when the viewer's vision shape covers at least `vision_min_coverage` of `target_cell`.
-## Walls and pillars always block; low cover blocks when the viewer or the target is crouching.
+## Walls and pillars block. Everyone sees over low cover; whether it hides a body is `is_hidden_behind_low_cover`.
 static func is_cell_in_cone(
 	map: SimGridMap,
 	origin_cell: Vector2i,
 	facing_dir: Vector2,
 	target_cell: Vector2i,
 	max_range_tiles: float,
-	cone_angle_deg: float,
-	viewer_is_crouching: bool,
-	target_is_crouching: bool
+	cone_angle_deg: float
 ) -> bool:
 	if not map.is_in_bounds(origin_cell) or not map.is_in_bounds(target_cell):
 		return false
@@ -32,24 +30,31 @@ static func is_cell_in_cone(
 	var origin: Vector2 = map.cell_center(origin_cell)
 	if _distance_to_cell(origin, target_cell) > max_range_tiles:
 		return false
-	var shape: PackedVector2Array = polygon(
-		map, origin, facing_dir, max_range_tiles, cone_angle_deg, viewer_is_crouching or target_is_crouching
-	)
+	var shape: PackedVector2Array = polygon(map, origin, facing_dir, max_range_tiles, cone_angle_deg)
 	return cell_coverage(shape, target_cell) >= map.vision_min_coverage - COVERAGE_SLACK
 
 
+## Low cover hides whoever stands on `target_cell` from an enemy on `viewer_cell`: the straight line between
+## the two tile centres leaves the target's tile through a side that low cover stands against. Seen from any
+## other side the target is in plain view. On an exact diagonal the line leaves through a corner, and both
+## sides at that corner must be covered.
+static func is_hidden_behind_low_cover(map: SimGridMap, viewer_cell: Vector2i, target_cell: Vector2i) -> bool:
+	var toward: Vector2i = viewer_cell - target_cell
+	if toward == Vector2i.ZERO:
+		return false
+	var side_x := Vector2i(signi(toward.x), 0)
+	var side_y := Vector2i(0, signi(toward.y))
+	if absi(toward.x) > absi(toward.y):
+		return map.is_low_cover(target_cell + side_x)
+	if absi(toward.y) > absi(toward.x):
+		return map.is_low_cover(target_cell + side_y)
+	return map.is_low_cover(target_cell + side_x) and map.is_low_cover(target_cell + side_y)
+
+
 ## A clear line between two cells at any distance (throws): the same test as vision, looking all around.
-static func has_line_of_sight(
-	map: SimGridMap,
-	origin_cell: Vector2i,
-	target_cell: Vector2i,
-	viewer_is_crouching: bool = false,
-	target_is_crouching: bool = false
-) -> bool:
+static func has_line_of_sight(map: SimGridMap, origin_cell: Vector2i, target_cell: Vector2i) -> bool:
 	var reach: float = Vector2(origin_cell).distance_to(Vector2(target_cell)) + 1.0 # Past the far corner of the tile
-	return is_cell_in_cone(
-		map, origin_cell, Vector2.ZERO, target_cell, reach, 360.0, viewer_is_crouching, target_is_crouching
-	)
+	return is_cell_in_cone(map, origin_cell, Vector2.ZERO, target_cell, reach, 360.0)
 
 
 ## Walkable cells the viewer sees, its own cell included.
@@ -58,12 +63,9 @@ static func cone_cells(
 	origin_cell: Vector2i,
 	facing_dir: Vector2,
 	max_range_tiles: float,
-	cone_angle_deg: float,
-	viewer_is_crouching: bool
+	cone_angle_deg: float
 ) -> Array[Vector2i]:
-	var shape: PackedVector2Array = polygon(
-		map, map.cell_center(origin_cell), facing_dir, max_range_tiles, cone_angle_deg, viewer_is_crouching
-	)
+	var shape: PackedVector2Array = polygon(map, map.cell_center(origin_cell), facing_dir, max_range_tiles, cone_angle_deg)
 	var result: Array[Vector2i] = covered_cells(map, shape)
 	if map.is_walkable(origin_cell) and not result.has(origin_cell):
 		result.append(origin_cell)
@@ -101,28 +103,26 @@ static func cell_coverage(shape: PackedVector2Array, cell: Vector2i) -> float:
 
 ## Exact visibility shape from `origin`: a cone of `cone_angle_deg` around `facing_dir`, or a full circle at 360
 ## or with no facing, cut off at `max_range_tiles` and wherever sight is blocked. Walls and pillars block; low
-## cover blocks when `low_cover_blocks`. With `into_blockers` each ray also crosses the first blocking tile it
-## hits (for drawing light on the near side of walls and furniture; never for rules). Kept until a tile changes.
+## cover never does. With `into_blockers` each ray also crosses the first blocking tile it hits (for drawing
+## light on the near side of walls; never for rules). Kept until a tile changes.
 static func polygon(
 	map: SimGridMap,
 	origin: Vector2,
 	facing_dir: Vector2,
 	max_range_tiles: float,
 	cone_angle_deg: float,
-	low_cover_blocks: bool,
 	into_blockers: bool = false
 ) -> PackedVector2Array:
 	var full_circle: bool = cone_angle_deg >= 359.9 or facing_dir.length_squared() < 0.0001
 	var facing_angle: float = 0.0 if full_circle else facing_dir.angle()
-	var key: String = "%.4f,%.4f|%.4f|%.3f|%.2f|%s|%s" % [
-		origin.x, origin.y, facing_angle, max_range_tiles, 360.0 if full_circle else cone_angle_deg, low_cover_blocks,
-		into_blockers,
+	var key: String = "%.4f,%.4f|%.4f|%.3f|%.2f|%s" % [
+		origin.x, origin.y, facing_angle, max_range_tiles, 360.0 if full_circle else cone_angle_deg, into_blockers,
 	]
 	if map.sight_cache.has(key):
 		return map.sight_cache[key]
 	var span: float = TAU if full_circle else deg_to_rad(cone_angle_deg)
 	var start_angle: float = -PI if full_circle else facing_angle - span * 0.5
-	var shape: PackedVector2Array = _build(map, origin, start_angle, span, max_range_tiles, low_cover_blocks, into_blockers)
+	var shape: PackedVector2Array = _build(map, origin, start_angle, span, max_range_tiles, into_blockers)
 	if map.sight_cache.size() > MAX_CACHED_SHAPES:
 		map.sight_cache.clear()
 	map.sight_cache[key] = shape
@@ -135,7 +135,6 @@ static func _build(
 	start_angle: float,
 	span: float,
 	max_range: float,
-	low_cover_blocks: bool,
 	into_blockers: bool
 ) -> PackedVector2Array:
 	var full_circle: bool = span >= TAU
@@ -149,7 +148,7 @@ static func _build(
 	for cy in range(oc.y - r + 1, oc.y + r + 1):
 		for cx in range(oc.x - r + 1, oc.x + r + 1):
 			var corner := Vector2(cx, cy)
-			if corner.distance_to(origin) > max_range + 0.001 or not _is_shadow_corner(map, cx, cy, low_cover_blocks):
+			if corner.distance_to(origin) > max_range + 0.001 or not _is_shadow_corner(map, cx, cy):
 				continue
 			var off: float = wrapf(origin.angle_to_point(corner) - start_angle, 0.0, TAU)
 			for nudge: float in [-CORNER_NUDGE_RAD, 0.0, CORNER_NUDGE_RAD]:
@@ -168,24 +167,22 @@ static func _build(
 			continue
 		last = o
 		var dir := Vector2.from_angle(start_angle + o)
-		shape.append(origin + dir * _cast_ray(map, origin, dir, max_range, low_cover_blocks, into_blockers))
+		shape.append(origin + dir * _cast_ray(map, origin, dir, max_range, into_blockers))
 	return shape
 
 
 ## A lattice corner where blocked and open tiles meet (only these can start a shadow edge).
-static func _is_shadow_corner(map: SimGridMap, cx: int, cy: int, low_cover_blocks: bool) -> bool:
+static func _is_shadow_corner(map: SimGridMap, cx: int, cy: int) -> bool:
 	var blocked: int = 0
 	for d: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
-		if map.blocks_sight(Vector2i(cx, cy) + d, low_cover_blocks):
+		if map.blocks_sight(Vector2i(cx, cy) + d):
 			blocked += 1
 	return blocked > 0 and blocked < 4
 
 
 ## Distance along `dir` from `origin` to the first blocking tile (or past it with `into_blockers`), capped at
 ## `max_dist`. Walks the grid tile by tile, so nothing is skipped.
-static func _cast_ray(
-	map: SimGridMap, origin: Vector2, dir: Vector2, max_dist: float, low_cover_blocks: bool, into_blockers: bool
-) -> float:
+static func _cast_ray(map: SimGridMap, origin: Vector2, dir: Vector2, max_dist: float, into_blockers: bool) -> float:
 	var cell := Vector2i(floori(origin.x), floori(origin.y))
 	var step_x: int = 1 if dir.x > 0.0 else -1
 	var step_y: int = 1 if dir.y > 0.0 else -1
@@ -209,7 +206,7 @@ static func _cast_ray(
 			cell.y += step_y
 		if t >= max_dist:
 			return max_dist
-		if map.blocks_sight(cell, low_cover_blocks):
+		if map.blocks_sight(cell):
 			return minf(minf(t_max_x, t_max_y), max_dist) if into_blockers else t
 	return max_dist
 

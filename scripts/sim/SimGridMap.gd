@@ -8,7 +8,7 @@ enum TileType {
 	FLOOR = 0,
 	WALL = 1, ## Solid wall / border; blocks movement and all sight
 	PILLAR = 2, ## Tall pillar or cabinet; blocks movement and all sight
-	LOW_COVER = 3, ## Waist-high cover; blocks movement; blocks sight only when viewer or target crouches
+	LOW_COVER = 3, ## Waist-high cover; blocks movement, never sight; hides a body standing against it from the far side
 	CONTAMINATED_WATER = 4, ## Walkable floor hazard; contaminates the crystal on step
 }
 
@@ -133,11 +133,14 @@ func is_walkable(cell: Vector2i) -> bool:
 	return type == TileType.FLOOR or type == TileType.CONTAMINATED_WATER or _cell_pass_axis.has(cell)
 
 
-## Sight stops at this cell: walls, pillars and the room's edge always; low cover when `low_cover_blocks`
-## (the viewer or the target is crouching).
-func blocks_sight(cell: Vector2i, low_cover_blocks: bool) -> bool:
+## Sight stops at this cell: walls, pillars and the room's edge. Everyone sees over low cover.
+func blocks_sight(cell: Vector2i) -> bool:
 	var type: TileType = get_tile_type(cell)
-	return type == TileType.WALL or type == TileType.PILLAR or (type == TileType.LOW_COVER and low_cover_blocks)
+	return type == TileType.WALL or type == TileType.PILLAR
+
+
+func is_low_cover(cell: Vector2i) -> bool:
+	return get_tile_type(cell) == TileType.LOW_COVER
 
 
 ## Checks a cardinal step, enforcing walkability and directional chair rows.
@@ -179,7 +182,7 @@ func is_adjacent_to_cover(cell: Vector2i) -> bool:
 
 func is_adjacent_to_low_cover(cell: Vector2i) -> bool:
 	for d: Vector2i in Grid.CARDINALS:
-		if get_tile_type(cell + d) == TileType.LOW_COVER:
+		if is_low_cover(cell + d):
 			return true
 	return false
 

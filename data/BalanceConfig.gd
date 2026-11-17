@@ -58,14 +58,12 @@ extends Resource
 @export var auto_tick_interval_sec: float = 1.0 ## Hold Space / Play: 1 tick per second
 @export var auto_tick_fast_interval_sec: float = 0.33 ## Fast: 3 ticks per second
 @export var protagonist_walk_energy_cost: int = 100 ## 1 tile per tick
-@export var protagonist_crouch_energy_cost: int = 200 ## Half a tile per tick (2 ticks per crouched step)
 @export var heroine_move_energy_cost: int = 80 ## 1.25 tiles per tick: PASSIVE_FOLLOW regroup speed
 @export var heroine_solo_energy_cost: int = 100 ## 1 tile per tick: on her own (HOLD_COVER)
 
 @export_group("Vision and Detection")
 @export var vision_cone_angle_deg: float = 145.0
-@export var player_vision_standing_tiles: float = 6.0
-@export var player_vision_crouching_tiles: float = 3.5
+@export var player_vision_tiles: float = 6.0 ## His cone, and hers
 @export var player_sense_halo_tiles: float = 1.5 ## He also senses all around him out to this radius (1.5 = the 8 tiles around him; walls still block)
 @export_range(0.05, 1.0, 0.05) var vision_tile_min_coverage: float = 0.25 ## Share of a tile a vision or light shape must cover for the tile to count as seen (every viewer and camera)
 @export var enemy_alert_broadcast_tiles: float = 8.0 ## An alerted enemy alerts its allies within this range

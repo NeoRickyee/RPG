@@ -5,7 +5,7 @@ All numbers are `BalanceConfig` placeholders. Outcomes come from HP, mana, facin
 ## Damage
 
 - Every enemy type has `enemy_hp`.
-- She makes one attack per tick. Its damage depends only on whether the target is aware of her, not on how she got next to it (a walk, a Dash or an ambush).
+- She makes one attack per tick. It turns her to face its target and may follow her move on the same tick (see Time in [stealth.md](stealth.md)). Its damage depends only on whether the target is aware of her, not on how she got next to it (a walk, a Dash or an ambush).
 - Each heroine attack deals `heroine_attack_damage`, multiplied by `alerted_damage_multiplier` (below 1) against a target that is aware of her and by `weakened_damage_multiplier` while she is weakened.
 - Any attack on a target that is unaware of her deals `assassination_damage` instead. That covers the attack half of a Dash-Strike and her ambushes from cover. Strong enemy types have more HP than that and survive.
 - **Aware of her** means the enemy is on `?` or `!` because of her. An enemy that is patrolling, drifting, or chasing him is unaware of her until it sees her, so he can lead a chaser past her and she can surprise it.
@@ -21,7 +21,7 @@ Tuning target: against two enemies at once she wins at a clear mana cost. Agains
 
 ## Fight or pin: her facing decides
 
-An alerted enemy that ends its move on one of the 4 tiles that share an edge with hers makes contact at once, before she acts in that tick (see the tick order in [stealth.md](stealth.md)). Which tile it stands on, relative to her facing, decides what happens:
+An alerted enemy that ends its move on one of the 4 tiles that share an edge with hers turns to her and makes contact at once, before she acts in that tick (see the tick order in [stealth.md](stealth.md)). Which tile it stands on, relative to her facing, decides what happens:
 
 - **Front tile.** A fight starts, and each of its hits costs her only `frontal_hit_mana_multiplier` of `enemy_attack_mana_cost`.
 - **Side tile.** A fight starts, and its hits cost the full amount.
@@ -29,6 +29,10 @@ An alerted enemy that ends its move on one of the 4 tiles that share an edge wit
 - While she is collapsed she cannot fight, so any contact pins her.
 
 The tile is read again every tick, so turning to face an enemy changes what its hits cost. Only an arrival pins: an enemy already fighting her that ends up behind her because she turned keeps fighting, at the full cost.
+
+A fight holds the enemy too: while it is fighting her it does not move, so it cannot walk round to her back tile. Bosses are the exception (see [bosses.md](bosses.md)).
+
+An enemy takes the shortest route to her and makes contact on whichever tile that route ends. Only certain special kinds head for her back tile on purpose.
 
 This is why fighting is risky: she can face only one enemy, and her back is open to scent drifters and flankers.
 
@@ -38,8 +42,9 @@ Monsters use this priority. The Bureau Inspector never goes for the protagonist 
 
 1. If the heroine is in sight and not already pinned, the enemy goes for her, and contact follows the facing rule above.
 2. If the protagonist stands on the enemy's path to her, he is knocked aside `protagonist_knockaside_tiles` (1–2, tuning) to a random side, perpendicular to the enemy's path. If both side cells are blocked, he and the enemy swap places. Either way the enemy carries on. The player state becomes Tripped, and the player automatically spends 1 tick to stand up, before being able to move again.
-3. If the heroine is already pinned or out of sight, the enemy goes for the protagonist and pins him on contact. While it holds him it watches all around (see Vision in [stealth.md](stealth.md)), so she can rarely surprise it. She drops everything to come and free him: when she reaches his attacker, it lets go of him and fights her. He stays down until she has won and spent `protagonist_revive_mana_cost` next to him to bring him back. While he is held or down he cannot move or use items, but time keeps working as usual: a direction key advances a tick without moving him (see [stealth.md](stealth.md)).
-4. An enemy holding the protagonist lets go of him as soon as it sees the heroine at `TIER_0_DEPLETED`, and goes for her.
+3. If she is already pinned and the enemy cannot join the hold, it stands next to her and faces her. This holds for every kind of enemy. If it remembers a last-seen tile for the protagonist, it first turns that way, and turns back to her once it sees he is gone. Sight and noise still reach it as on patrol; when it loses what it went after, it comes back to her.
+4. If it sees the protagonist while she is pinned, or she is out of sight, the enemy goes for him and pins him on contact. While it holds him it watches all around (see Vision in [stealth.md](stealth.md)), so she can rarely surprise it. She drops everything to come and free him: when she reaches his attacker, it lets go of him and fights her. He stays down until she has won and spent `protagonist_revive_mana_cost` next to him to bring him back. While he is held or down he cannot move or use items, but time keeps working as usual: a direction key advances a tick without moving him (see [stealth.md](stealth.md)).
+5. An enemy holding the protagonist lets go of him as soon as it sees the heroine at `TIER_0_DEPLETED`, and goes for her.
 
 ## While she is pinned
 
@@ -57,14 +62,21 @@ Monsters use this priority. The Bureau Inspector never goes for the protagonist 
 - **Peak.** Below `TIER_3` she cannot break free. The pin climbs to a Peak (`PinSystem.Resolution.PEAK`), which hits every enemy holding her with the discharge (see [mana.md](mana.md)) and starts her collapse.
 - **Pinned during a collapse.** An enemy that survives the discharge, or one that reaches her while she is collapsed, keeps pinning her past the end of `peak_recovery_cooldown_ticks`: she cannot stand up and stays pinned. Her instability recovers while she remains pinned. Then normal rules apply: she self-unpins at `TIER_3` or better, and otherwise climbs to the next Peak. This is the only path to `TIER_0` grab content, so the player can always avoid it by preventing the second pin, or end it by getting a clean crystal to her.
 - **Peak from enemy hits.** If a fight drains her to a Peak while she is not pinned, the discharge hits nobody. She collapses, the enemy pins her, and the rule above applies.
-- **Room traps.** Traps the game places before the player enters can pin her. The way a trap holds her may differ from an enemy pin; the details are pending. Each trap's scene comes from the event system ([events.md](events.md)). The player's own Traps never catch her (see [items.md](items.md)).
+- **Room traps.** Traps the game places before the player enters can pin her. A trap holds her like a pin with nobody holding, and each kind of trap sets its own numbers:
+  - It lets go by itself after its duration. She cannot self-unpin from it at any tier, which is what lets a trap bring down a heroine at full strength.
+  - It adds its own instability per tick. The basic trap adds none; one that does can Peak her by itself.
+  - Springing it makes a noise of its own radius (6 tiles for the basic trap), so enemies come because they heard it.
+  - He frees her from next to her, at once and without spending a tick. The crystal frees her too.
+  - An enemy that reaches her while the trap holds her grabs her from any side, as in a collapse. Its pin then runs by the normal rules and outlasts the trap.
+
+  Each trap's scene comes from the event system ([events.md](events.md)). The player's own Traps never catch her (see [items.md](items.md)).
 
 ## Rescue
 
 The protagonist cannot fight or shove an attacker off. Outside boss arenas he has two tools:
 
 - **Resonance Crystal.** A clean charge refills her mana, ends a collapse at once, and frees her from a pin on the same tick with a burst that damages every enemy holding her (see [mana.md](mana.md)).
-- **Molotov.** Fire on the pinning enemy breaks the pin. The pinner stands next to her, so a fire centred on it covers her tile too; centred one tile past it, the fire misses her. Every enemy on a burning tile takes `molotov_fire_damage_per_tick` each tick and runs for the nearest tile out of the fire; An enemy standing in fire cannot grab or attack. Enemies share a squad blackboard (`SquadBlackboard`) where each posts the tile it is running to; using those posts to keep them from all running for the same tile is open question 7. Freed, she is up at once unless she is in a Peak collapse. She could dash on the same tick unless affected by `heroine_dash_cooldown_ticks`. Each tick she stands in fire costs her `molotov_heroine_burn_mana_per_tick`. While she still has her uniform (`TIER_1` or better), it shields her at the cost of `spend_mana(15.0)`. At `TIER_0` the fire injures her, which is the game's only Combat Game Over ("Critical Friendly-Fire Injury", load the pre-combat save). That includes a shield or a burn that Peaks her while she stands in the fire.
+- **Molotov.** Fire on the pinning enemy breaks the pin. The pinner stands next to her, so a fire centred on it covers her tile too; centred one tile past it, the fire misses her. Every enemy on a burning tile takes `molotov_fire_damage_per_tick` each tick and runs for the nearest tile out of the fire; An enemy standing in fire cannot grab or attack. Enemies share a squad blackboard (`SquadBlackboard`) where each posts the tile it is running to; using those posts to keep them from all running for the same tile is open question 4. Freed, she is up at once unless she is in a Peak collapse. She could dash on the same tick unless affected by `heroine_dash_cooldown_ticks`. Each tick she stands in fire costs her `molotov_heroine_burn_mana_per_tick`. While she still has her uniform (`TIER_1` or better), it shields her at the cost of `spend_mana(15.0)`. At `TIER_0` the fire injures her, which is the game's only Combat Game Over ("Critical Friendly-Fire Injury", load the pre-combat save). That includes a shield or a burn that Peaks her while she stands in the fire.
 
 Boss arenas add their own rescue options (see [bosses.md](bosses.md)).
 

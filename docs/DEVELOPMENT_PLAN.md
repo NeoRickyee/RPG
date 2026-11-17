@@ -11,8 +11,8 @@
 The playable combat demo.
 
 - Painted rooms on a 32 px `TileMapLayer` grid with cardinal pathfinding, walls, low cover and tall props.
-- Vision: cones, red tile borders, camera light with patrol arrows, the Hidden shield, prop fading.
-- Protagonist and heroine: synchronized crouch, the follow leash, `[Hold Close]`, `[F]` Dash-Strike.
+- Vision: cones, red tile borders, camera light with patrol arrows, the covered-side bars, prop fading.
+- Protagonist and heroine: hiding behind low cover, the follow leash, `[Hold Close]`, `[F]` Dash-Strike.
 - Patrol enemies: patrol, scent drift, `?`, `!`, pins and fights, incapacitation at Peak.
 - `ContentGate` with full and storefront policies.
 

@@ -35,7 +35,7 @@ func get_action_energy_cost(balance: BalanceConfig) -> int:
 
 
 func get_vision_range(balance: BalanceConfig) -> float:
-	return balance.player_vision_crouching_tiles if is_crouching else balance.player_vision_standing_tiles
+	return balance.player_vision_tiles
 
 
 ## Turns straight toward `target` (not snapped to a cardinal; no change when `target` is her cell).

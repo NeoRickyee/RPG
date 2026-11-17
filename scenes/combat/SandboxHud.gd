@@ -35,7 +35,7 @@ func _telemetry_lines() -> Array[String]:
 		"Aura Scent Radius: %.2f tiles | Collapse: %d | Weakened: %d | Crystal [1]: %.0f" % [
 			body.aura_scent_radius, body.recovery_cooldown, body.weakened_ticks, inventory.crystal_charge
 		],
-		"Crouching [Ctrl/C]: %s (2 ticks/step) | Hold Close [E]: %s" % [str(sim.protagonist.is_crouching), str(body.is_holding_close)],
+		"Hold Close [E]: %s" % str(body.is_holding_close),
 		"Heroine Stance [Q]: %s | Sees Player: %s" % [
 			Heroine.Stance.keys()[sim.heroine.stance], str(sim.companion.can_heroine_see_protagonist(sim.world))
 		],
@@ -53,7 +53,7 @@ func _telemetry_lines() -> Array[String]:
 			inventory.count(Items.MOLOTOV),
 		],
 		"Controls: [WASD] Move | [Space] Wait (hold = play) | [P] Play | [O] Fast",
-		"          [C] Crouch | [Q] Mode | [E] Hold | [F] Dash | [1] Crystal | [2] Molotov",
+		"          [Q] Mode | [E] Hold | [F] Dash | [1] Crystal | [2] Molotov",
 	]
 	if sim.is_game_over:
 		lines.append(tr("UI_GAME_OVER_FRIENDLY_FIRE"))

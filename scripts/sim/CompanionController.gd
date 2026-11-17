@@ -181,8 +181,7 @@ func joins_protagonist_step(world: WorldView, his_target: Vector2i) -> bool:
 func can_heroine_see_protagonist(world: WorldView) -> bool:
 	var heroine: Heroine = world.heroine
 	return Sight.is_cell_in_cone(
-		world.map, heroine.cell, Vector2.ZERO, world.protagonist.cell, heroine.get_vision_range(world.balance), 360.0,
-		heroine.is_crouching, heroine.is_crouching
+		world.map, heroine.cell, Vector2.ZERO, world.protagonist.cell, heroine.get_vision_range(world.balance), 360.0
 	)
 
 
@@ -282,6 +281,6 @@ func _facing_with_all_in_front(world: WorldView, from_cell: Vector2i, targets: A
 	var facing: Vector2 = dir.normalized()
 	var vision_range: float = world.heroine.get_vision_range(world.balance)
 	for t in targets:
-		if not Sight.is_cell_in_cone(world.map, from_cell, facing, t, vision_range, world.balance.vision_cone_angle_deg, false, false):
+		if not Sight.is_cell_in_cone(world.map, from_cell, facing, t, vision_range, world.balance.vision_cone_angle_deg):
 			return Vector2.ZERO
 	return facing

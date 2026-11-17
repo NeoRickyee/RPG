@@ -5,8 +5,6 @@ extends RefCounted
 var cell: Vector2i = Vector2i.ZERO
 var facing: Vector2 = Vector2.RIGHT
 var energy: ActionEnergy = ActionEnergy.new()
-## Crouching lowers this unit behind low cover. The protagonist and the heroine crouch together.
-var is_crouching: bool = false
 
 
 func _init(p_cell: Vector2i = Vector2i.ZERO, p_facing: Vector2 = Vector2.RIGHT) -> void:

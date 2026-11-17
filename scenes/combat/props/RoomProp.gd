@@ -28,7 +28,7 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://assets/tilesets/post_apoc_offi
 	set(value):
 		region = value
 		queue_redraw()
-## Gameplay type: 1 = wall (blocks movement & sight, camera-mountable, auto-tiles), 2 = tall (blocks movement & sight, fades when occluding), 3 = low cover (blocks movement, sight only when crouching).
+## Gameplay type: 1 = wall (blocks movement & sight, camera-mountable, auto-tiles), 2 = tall (blocks movement & sight, fades when occluding), 3 = low cover (blocks movement, never sight; hides whoever stands against it from the far side).
 @export_enum("Wall:1", "Tall:2", "Low Cover:3") var tile_type: int = 2:
 	set(value):
 		tile_type = value

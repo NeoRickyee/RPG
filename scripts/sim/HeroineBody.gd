@@ -278,7 +278,7 @@ func apply_fire_to_heroine(mana_cost: float) -> bool:
 
 ## A crystal's charge reaches her (`CrystalItem`).
 ## A clean charge also ends a collapse at once: the Peak reset applies, she stands up weakened, and then the
-## charge flows in (open question 1 in `DESIGN_CHECKLIST.md` keeps this behaviour for now). A contaminated one
+## charge flows in (the crystal item in the code to-do of `DESIGN_CHECKLIST.md` replaces this). A contaminated one
 ## adds `crystal_contamination_instability_spike` instead.
 func absorb_crystal(charge: float, is_contaminated: bool) -> void:
 	if not is_contaminated:

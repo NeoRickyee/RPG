@@ -55,4 +55,4 @@ static func mount(map: SimGridMap, cell: Vector2i, facing: Vector2i, radius_tile
 ## The area it lights: a circle, or a cone along its facing, blocked like sight. `into_blockers` is for drawing
 ## (see `Sight.polygon`).
 func get_light_polygon(map: SimGridMap, into_blockers: bool = false) -> PackedVector2Array:
-	return Sight.polygon(map, light_origin, Vector2(facing), radius_tiles, cone_angle_deg, false, into_blockers)
+	return Sight.polygon(map, light_origin, Vector2(facing), radius_tiles, cone_angle_deg, into_blockers)

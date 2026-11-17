@@ -34,7 +34,9 @@ Every key press of his is exactly one tick. A mover at 1.5 steps 1, 2, 1, 2 tile
 
 **Order inside a tick.** He acts, then every enemy, then she does, and enemy sight is checked once at the end. She chooses her step knowing where the enemies ended up, so she never walks into a cone she can see, and she can step out of one that has just moved onto her. Contact is different: an alerted enemy that ends its move next to its target makes contact at once (see [combat.md](combat.md)), so nobody escapes a chaser by moving after it. On screen everyone still slides at the same time.
 
-**Turning.** A step turns the mover to face it. Turning in place takes one tick for everyone; only the Dash lets her choose her facing as she lands.
+**Turning.** A facing changes with the action that needs it: a step turns the mover to face it, an attack turns the attacker to face its target, and a Dash lets her choose her facing as she lands. A turn with no action attached takes the whole tick, for everyone.
+
+**Move, then attack.** A unit that can attack or grab may do it once on the same tick as its move, after the move. That holds for her and for every enemy: stepping next to a target and striking or grabbing it is one tick.
 
 Each kind of enemy chases at one of the three speeds, set in its file in `data/enemies/`. No other chase speed is allowed.
 
@@ -62,10 +64,10 @@ Full-screen event cutaways pause the clock (see [events.md](events.md)).
 
 Low cover is a desk, a crate or a half-wall. It blocks movement, and everyone sees over it, with one exception:
 
-- **Hiding.** An enemy does not see him or her on a tile that shares an edge with low cover, when that cover lies between the enemy and the tile. Seen from the side or from behind, they are in plain view.
+- **Hiding.** An enemy does not see him or her on a tile that shares an edge with low cover, when that cover lies between the enemy and the tile: the straight line between the two tile centres leaves their tile through the side the cover stands against. Seen from the side or from behind, they are in plain view. On an exact diagonal the line leaves through a corner, and both sides at that corner must be covered.
 - **No crouch key.** There is no crouch state, speed or vision range. They crouch as a pose whenever they stand next to low cover, whether or not anyone is looking, so the pose never gives away a hidden enemy.
 - **Their own sight** is not blocked by the cover they hide behind.
-- **Reading it.** Inside an enemy's cone, the tiles hidden from it this way are striped instead of filled. His tile shows a small shield on each side that is covered, which also helps against enemies he cannot see.
+- **Reading it.** Inside an enemy's cone, the tiles hidden from it this way are striped instead of filled. His tile shows a bar on each side that is covered, which also helps against enemies he cannot see.
 
 A chaser heads for the last tile where it saw its target, so it arrives beside the cover and sees behind it. Cover hides a body from one side only; one crate hides one of them, and a hiding spot for both needs cover two tiles long.
 
@@ -88,9 +90,30 @@ The ring is drawn as a static pink circle with pink highlights on the affected f
 Enemy states are `PATROL`, `SCENT_DRIFT` (`~`), `SUSPICIOUS` (`?`) and `ALERT` (`!`).
 
 - When a target enters an enemy's cone, the enemy freezes on `?` for one tick. Breaking line of sight within that tick drops the enemy back to a quiet check of a single cell. Staying in sight raises `!`, which alerts allies within 8 tiles; they go after the same target and learn nothing about the other one. A small pip beside the `?` or `!` shows who the enemy is after, with one shape and colour for him and another for her.
-- Chasing enemies move at their chase speed (see Time), pause one tick to snarl after every 6 ticks of chasing, and head for the last tile where they saw the target. They leave red footstep ripples only while chasing, so blind corners stay tense.
+- Chasing enemies move at their chase speed (see Time), pause one tick to snarl after every 6 ticks of chasing, and head for the last tile where they saw the target. They leave red footstep ripples only while chasing, so blind corners stay tense. The ripples are a noise she hears (see Noise).
 - **Tracking.** Enemies go to the last place they saw the heroine (who takes priority), the protagonist or the Inspector. The AI may read exact positions internally, as long as its visible behaviour only reacts to what it could see, smell or hear. An enemy forgets a last-seen tile only once it can see that tile and the target is gone; if it is facing away, it turns toward the tile first.
 
 ## Noise
 
-Noise sources: a walking step (1.5 tiles: the 8 tiles around the walker, so nobody slips past right behind an enemy), a sprinting step (4), a stone (4 tiles for 2 ticks), a Motion Doorbell (6) and her Peak bloom (3.5, or 2.5 for a `[Hold Close]` Peak, for one tick). Noise draws enemies: one that hears it goes to `STATE_INVESTIGATE_NOISE` and heads for the source. It keeps going after the noise has ended, and gives up once it can see the source tile and nothing is there, as with a last-seen tile. The noise system is not built yet.
+A noise is a tile, a radius and what made it. Every radius is a `BalanceConfig` number.
+
+| Source | Radius in tiles |
+|---|---|
+| A walking step | 1.5: the 8 tiles around the walker, so nobody slips past right behind an enemy |
+| His sprinting step | 4 |
+| Her running step | `heroine_run_noise_radius_tiles`, 0 for now |
+| An enemy's attack | `enemy_attack_noise_radius_tiles` (4) |
+| A Molotov impact | `molotov_noise_radius_tiles` (5) |
+| A stone | 4, for 2 ticks |
+| A Motion Doorbell | 6 |
+| Her Peak bloom | 3.5, or 2.5 for a `[Hold Close]` Peak, for one tick |
+| A room trap springing | set per kind of trap, 6 for the basic one |
+| A chase step | `chase_step_noise_radius_tiles` (3), heard by her only |
+
+Nothing else makes noise.
+
+**Enemies.** One that hears a noise goes to `STATE_INVESTIGATE_NOISE` and heads for the source. A newer noise replaces the one it is investigating, so a stone can pull investigators away from her collapse. It keeps going after the noise has ended, and gives up once it can see the source tile and nothing is there, as with a last-seen tile. Enemies do not investigate each other's chase steps: one chase would otherwise empty the room onto her.
+
+**Her.** She hears chase steps, which are the ripples he sees. The radius is the fastest chase move plus one tile, so she hears a chaser at least one tick before it can reach her. A heard enemy is a tile to her and nothing more (see [heroine.md](heroine.md)).
+
+The noise system is not built yet.

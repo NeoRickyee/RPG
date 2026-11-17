@@ -63,19 +63,6 @@ func test_she_steps_into_the_cell_he_leaves() -> void:
 	assert_eq(sim.heroine.cell, his + Vector2i.RIGHT, "And she is still one tile behind")
 
 
-func test_they_crouch_together_and_a_crouched_step_takes_two_ticks() -> void:
-	_side_by_side()
-	var his: Vector2i = sim.protagonist.cell
-	var standing_aura: float = body.aura_scent_radius
-	sim.command_toggle_crouch()
-	assert_true(sim.heroine.is_crouching, "She crouches with him")
-	assert_approx(body.aura_scent_radius, standing_aura, "Crouching does not change her scent")
-	var tick: int = sim.tick_count
-	sim.command_move(Vector2i.RIGHT)
-	assert_eq(sim.tick_count - tick, 2, "Half a tile per tick")
-	assert_eq(sim.heroine.cell, his, "She keeps up")
-
-
 func test_her_regroup_goal_is_a_free_cell_next_to_him() -> void:
 	scene([
 		"###########",

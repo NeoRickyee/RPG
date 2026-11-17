@@ -1,6 +1,6 @@
 class_name HeroinePawn
 extends PawnView
-## The heroine: standing, or low while she crouches, is pinned or has collapsed. The tag above her says what
+## The heroine: standing, or low while she is next to low cover, is pinned or has collapsed. The tag above her says what
 ## she is about to do.
 
 ## Room px she is pulled off her tile while pinned.
@@ -21,7 +21,7 @@ func _pose_offset() -> Vector2:
 func _draw_figure(font: Font) -> void:
 	var body: HeroineBody = sim.body
 	var is_pinned: bool = sim.pins.is_heroine_pinned()
-	var is_low: bool = unit.is_crouching or is_pinned or body.is_heroine_collapsed()
+	var is_low: bool = sim.map.is_adjacent_to_low_cover(unit.cell) or is_pinned or body.is_heroine_collapsed()
 	_draw_ellipse(Vector2(0, 10), Vector2(18, 7), Color(0, 0, 0, 0.50))
 
 	var color := Palette.HELD if (is_pinned or body.is_heroine_collapsed()) else Palette.ALLY

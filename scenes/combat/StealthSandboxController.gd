@@ -69,7 +69,7 @@ func _pack_sandbox_loadout(inventory: Inventory) -> void:
 
 
 # ==============================================================================
-# Input (`WASD`, `Space`, `Ctrl/C`, `Q`, `E`, `F`, `1`, `2`, `F1`, `F2`)
+# Input (`WASD`, `Space`, `Q`, `E`, `F`, `1`, `2`, `F1`, `F2`)
 # ==============================================================================
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -93,8 +93,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("time_fast"):
 		if tm != null:
 			tm.toggle_fast()
-	elif event.is_action_pressed("crouch_toggle"):
-		sim.command_toggle_crouch()
 	elif event.is_action_pressed("stance_toggle"):
 		sim.command_toggle_heroine_mode()
 	elif event.is_action_pressed("hold_close"):

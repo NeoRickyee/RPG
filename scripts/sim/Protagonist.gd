@@ -9,6 +9,6 @@ var is_downed: bool = false
 var inventory: Inventory
 
 
-## Walking or crouching speed. He acts on the player's input (`CombatSim.perform`), not through `decide`.
+## His walking speed. He acts on the player's input (`CombatSim.perform`), not through `decide`.
 func get_action_energy_cost(balance: BalanceConfig) -> int:
-	return balance.protagonist_crouch_energy_cost if is_crouching else balance.protagonist_walk_energy_cost
+	return balance.protagonist_walk_energy_cost

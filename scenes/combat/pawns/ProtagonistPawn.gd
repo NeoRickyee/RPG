@@ -1,9 +1,12 @@
 class_name ProtagonistPawn
 extends PawnView
-## The player character: standing, or low while he crouches or is down. He leans toward her during `[Hold Close]`.
+## The player character: standing, or low while he is next to low cover or is down. He leans toward her during `[Hold Close]`.
 
 ## Room px he leans toward her while holding her close.
 const HOLD_CLOSE_LEAN_PX: float = 6.0
+## The bar that marks a covered side: how far from his tile's centre, and half its length (room px).
+const COVERED_SIDE_OFFSET_PX: float = 14.0
+const COVERED_SIDE_HALF_LENGTH_PX: float = 10.0
 
 
 func _pose_offset() -> Vector2:
@@ -20,9 +23,9 @@ static func hold_close_offset(protagonist_cell: Vector2i, heroine_cell: Vector2i
 	return dir.normalized() * HOLD_CLOSE_LEAN_PX
 
 
-func _draw_figure(font: Font) -> void:
+func _draw_figure(_font: Font) -> void:
 	var protagonist := unit as Protagonist
-	var is_low: bool = protagonist.is_crouching or protagonist.is_downed
+	var is_low: bool = sim.map.is_adjacent_to_low_cover(protagonist.cell) or protagonist.is_downed
 	_draw_ellipse(Vector2(0, 10), Vector2(19, 8), Color(0, 0, 0, 0.50))
 
 	var color := Color("#5C677D") if protagonist.is_downed else Color("#4EA8DE")
@@ -37,5 +40,9 @@ func _draw_figure(font: Font) -> void:
 	draw_circle(head, 10.5, color)
 	draw_line(head, head + protagonist.facing * 17.0, Color.WHITE, 2.2)
 
-	if is_low and font != null and sim.map.is_adjacent_to_low_cover(protagonist.cell):
-		_draw_tag(tr("UI_TAG_HIDDEN"), head + Vector2(-28, -16), Vector2(58, 15), font, 11, Color(0.04, 0.12, 0.18, 0.90), Palette.ALLY)
+	# A bar on each side of his tile that low cover hides him from.
+	for side: Vector2i in Grid.CARDINALS:
+		if sim.map.is_low_cover(protagonist.cell + side):
+			var mid: Vector2 = Vector2(side) * COVERED_SIDE_OFFSET_PX
+			var half: Vector2 = Vector2(side.y, side.x) * COVERED_SIDE_HALF_LENGTH_PX
+			draw_line(mid - half, mid + half, Palette.ALLY, 3.0)

@@ -8,7 +8,7 @@ extends RefCounted
 ## The rules are in `docs/design/combat.md`, `mana.md`, `heroine.md` and `stealth.md`.
 ##
 ## The protagonist acts between ticks: `perform` applies his action, he pays its energy, and ticks run until he
-## can act again (a crouched step costs two ticks' worth). One combat tick (`advance_tick`) runs in this order:
+## can act again. One combat tick (`advance_tick`) runs in this order:
 ##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, pin / hold / suppress
 ##      instability). A Peak resolves the pin at once (`_on_peak`).
 ##   2. Pin clock: count the pinned tick; she self-unpins if `HeroineBody.can_heroine_self_unpin` allows it,
@@ -364,7 +364,9 @@ func _evaluate_enemy_vision() -> void:
 func _check_release_protagonist_for_heroine(enemy: Enemy) -> void:
 	if pins.is_heroine_pinned() or body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
 		return
-	if not Sight.is_cell_in_cone(map, enemy.cell, enemy.facing, heroine.cell, enemy.type.vision_tiles, balance.vision_cone_angle_deg, false, heroine.is_crouching):
+	if not Sight.is_cell_in_cone(map, enemy.cell, enemy.facing, heroine.cell, enemy.type.vision_tiles, balance.vision_cone_angle_deg):
+		return
+	if Sight.is_hidden_behind_low_cover(map, enemy.cell, heroine.cell):
 		return
 	_release_protagonist()
 	enemy.alert_on(heroine.cell, true)
@@ -577,12 +579,6 @@ func command_wait() -> void:
 	perform(WaitAction.new())
 
 
-## Returns whether they are crouching afterwards.
-func command_toggle_crouch() -> bool:
-	perform(ToggleCrouchAction.new())
-	return protagonist.is_crouching
-
-
 ## Returns whether the stance changed.
 func command_toggle_heroine_mode() -> bool:
 	return perform(ToggleStanceAction.new())
@@ -639,20 +635,19 @@ func landing_next_to(target_cell: Vector2i) -> Vector2i:
 ## His vision cone (tile units). `into_blockers` extends it across the first wall or prop it hits (for lighting).
 func get_player_cone_polygon(into_blockers: bool = false) -> PackedVector2Array:
 	var p: Protagonist = protagonist
-	var range_tiles: float = balance.player_vision_crouching_tiles if p.is_crouching else balance.player_vision_standing_tiles
-	return Sight.polygon(map, map.cell_center(p.cell), p.facing, range_tiles, balance.vision_cone_angle_deg, p.is_crouching, into_blockers)
+	return Sight.polygon(map, map.cell_center(p.cell), p.facing, balance.player_vision_tiles, balance.vision_cone_angle_deg, into_blockers)
 
 
 ## His sense halo all around him (tile units, a full circle of `player_sense_halo_tiles`; walls still block).
 func get_player_halo_polygon(into_blockers: bool = false) -> PackedVector2Array:
 	var p: Protagonist = protagonist
-	return Sight.polygon(map, map.cell_center(p.cell), Vector2.ZERO, balance.player_sense_halo_tiles, 360.0, p.is_crouching, into_blockers)
+	return Sight.polygon(map, map.cell_center(p.cell), Vector2.ZERO, balance.player_sense_halo_tiles, 360.0, into_blockers)
 
 
 ## Walkable tiles he sees with his own eyes: his cone, his halo and his own tile (camera and fire light not
-## included; see `WorldView.is_cell_lit`). Kept until he moves, turns or crouches; read it, do not change it.
+## included; see `WorldView.is_cell_lit`). Kept until he moves or turns; read it, do not change it.
 func get_player_seen_cells() -> Dictionary[Vector2i, bool]:
-	var key: Array = [protagonist.cell, protagonist.facing, protagonist.is_crouching]
+	var key: Array = [protagonist.cell, protagonist.facing]
 	if key == _seen_key:
 		return _seen_cells
 	_seen_key = key

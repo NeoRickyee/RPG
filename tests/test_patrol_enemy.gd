@@ -87,6 +87,29 @@ func test_breaking_sight_during_the_suspicion_drops_it_to_a_quiet_check() -> voi
 	assert_eq(guard_a.state, PatrolEnemy.State.SCENT_DRIFT, "It goes to look, without the alert")
 
 
+func test_a_guard_does_not_see_him_behind_low_cover() -> void:
+	scene([
+		"##########",
+		"#........#",
+		"#.&.@L..a#",
+		"#........#",
+		"##########",
+	], {"a": Vector2.LEFT})
+	assert_false(enemy(&"a").evaluate_vision(sim.world).spotted, "The crate is between them")
+	assert_eq(enemy(&"a").state, PatrolEnemy.State.PATROL, "It keeps patrolling")
+
+
+func test_a_guard_sees_him_beside_low_cover_from_the_open_side() -> void:
+	scene([
+		"##########",
+		"#...L....#",
+		"#.&.@...a#",
+		"#........#",
+		"##########",
+	], {"a": Vector2.LEFT})
+	assert_true(enemy(&"a").evaluate_vision(sim.world).spotted, "The crate is beside him, not between them")
+
+
 func test_staying_in_sight_raises_the_alert() -> void:
 	var guard_a: PatrolEnemy = _a_guard_with_him_in_its_cone()
 	guard_a.evaluate_vision(sim.world)

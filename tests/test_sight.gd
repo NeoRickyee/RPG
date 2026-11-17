@@ -1,5 +1,5 @@
 extends GutTest
-## `Sight`: vision shapes, the quarter-tile rule, cover and crouching, and the line a throw needs
+## `Sight`: vision shapes, the quarter-tile rule, low cover, and the line a throw needs
 ## (`docs/design/stealth.md`).
 
 const CONE_DEG: float = 145.0
@@ -10,8 +10,19 @@ func _band(bottom_y: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(1, 1), Vector2(10, 1), Vector2(10, bottom_y), Vector2(1, bottom_y)])
 
 
-func _sees(m: SimGridMap, eye: Vector2i, facing: Vector2, target: Vector2i, range_tiles: float, target_crouches := false) -> bool:
-	return Sight.is_cell_in_cone(m, eye, facing, target, range_tiles, CONE_DEG, false, target_crouches)
+func _sees(m: SimGridMap, eye: Vector2i, facing: Vector2, target: Vector2i, range_tiles: float) -> bool:
+	return Sight.is_cell_in_cone(m, eye, facing, target, range_tiles, CONE_DEG)
+
+
+## A crate at (4,2) with open floor all around it.
+func _a_crate() -> SimGridMap:
+	return SimGridMap.from_rows([
+		"########",
+		"#......#",
+		"#...L..#",
+		"#......#",
+		"########",
+	])
 
 
 func test_a_tile_counts_as_seen_once_a_quarter_of_it_is_covered() -> void:
@@ -37,9 +48,9 @@ func test_a_pillar_hides_the_tile_behind_it_and_nothing_beside_its_shadow() -> v
 func test_a_tile_on_the_edge_of_a_cone_counts_when_enough_of_it_is_inside() -> void:
 	var m := SimGridMap.new()
 	var edge_cell := Vector2i(4, 5) # Its centre is exactly on the 45-degree edge of a 90-degree cone from (2,3)
-	var cone: PackedVector2Array = Sight.polygon(m, m.cell_center(Vector2i(2, 3)), Vector2.RIGHT, 6.0, 90.0, false)
+	var cone: PackedVector2Array = Sight.polygon(m, m.cell_center(Vector2i(2, 3)), Vector2.RIGHT, 6.0, 90.0)
 	assert_almost_eq(Sight.cell_coverage(cone, edge_cell), 0.5, 0.03, "Half of it is inside")
-	assert_true(Sight.is_cell_in_cone(m, Vector2i(2, 3), Vector2.RIGHT, edge_cell, 6.0, 90.0, false, false), "So it is seen")
+	assert_true(Sight.is_cell_in_cone(m, Vector2i(2, 3), Vector2.RIGHT, edge_cell, 6.0, 90.0), "So it is seen")
 
 
 func test_nothing_is_seen_beyond_the_range_or_behind_the_viewer() -> void:
@@ -49,17 +60,47 @@ func test_nothing_is_seen_beyond_the_range_or_behind_the_viewer() -> void:
 	assert_false(_sees(m, Vector2i(10, 7), Vector2.LEFT, Vector2i(13, 7), 5.0), "Behind its back")
 
 
-func test_low_cover_hides_only_someone_who_crouches() -> void:
-	var m := SimGridMap.from_rows([
-		"########",
-		"#......#",
-		"#...L..#",
-		"#......#",
-		"########",
+func test_everyone_sees_over_low_cover() -> void:
+	assert_true(_sees(_a_crate(), Vector2i(6, 2), Vector2.LEFT, Vector2i(3, 2), 5.0), "The tile behind the crate is inside the cone")
+
+
+func test_low_cover_hides_whoever_stands_against_it_from_the_far_side() -> void:
+	var m: SimGridMap = _a_crate()
+	assert_true(Sight.is_hidden_behind_low_cover(m, Vector2i(6, 2), Vector2i(3, 2)), "Straight across the crate")
+	assert_true(Sight.is_hidden_behind_low_cover(m, Vector2i(6, 1), Vector2i(3, 2)), "Across it at a shallow angle")
+
+
+func test_low_cover_hides_nobody_from_the_side_or_from_behind() -> void:
+	var m: SimGridMap = _a_crate()
+	assert_false(Sight.is_hidden_behind_low_cover(m, Vector2i(3, 1), Vector2i(3, 2)), "From the side")
+	assert_false(Sight.is_hidden_behind_low_cover(m, Vector2i(1, 2), Vector2i(3, 2)), "From behind")
+
+
+func test_low_cover_hides_nobody_who_does_not_stand_against_it() -> void:
+	assert_false(Sight.is_hidden_behind_low_cover(_a_crate(), Vector2i(6, 2), Vector2i(2, 2)), "One tile back from the crate")
+
+
+func test_seen_along_an_exact_diagonal_both_sides_at_that_corner_must_be_covered() -> void:
+	var one_side := SimGridMap.from_rows([
+		"######",
+		"#....#",
+		"#.L..#",
+		"#....#",
+		"#....#",
+		"######",
 	])
-	assert_true(_sees(m, Vector2i(6, 2), Vector2.LEFT, Vector2i(3, 2), 5.0), "Standing, he is seen over the cover")
-	assert_false(_sees(m, Vector2i(6, 2), Vector2.LEFT, Vector2i(3, 2), 5.0, true), "Crouching behind it, he is not")
-	assert_true(_sees(m, Vector2i(6, 1), Vector2.LEFT, Vector2i(3, 1), 5.0, true), "Crouching on open floor hides nobody")
+	var both_sides := SimGridMap.from_rows([
+		"######",
+		"#....#",
+		"#.L..#",
+		"#L...#",
+		"#....#",
+		"######",
+	])
+	var hider := Vector2i(2, 3)
+	var viewer := hider + Vector2i(-1, -1)
+	assert_false(Sight.is_hidden_behind_low_cover(one_side, viewer, hider), "Cover above him only: the corner is open")
+	assert_true(Sight.is_hidden_behind_low_cover(both_sides, viewer, hider), "Cover above and to his left closes the corner")
 
 
 func test_a_throw_line_and_a_vision_cone_agree_on_every_cell() -> void:
@@ -75,12 +116,11 @@ func test_a_throw_line_and_a_vision_cone_agree_on_every_cell() -> void:
 	for cell in m.get_all_cells():
 		if not m.is_walkable(cell):
 			continue
-		for crouching: bool in [false, true]:
-			assert_eq(
-				Sight.has_line_of_sight(m, eye, cell, crouching, false),
-				Sight.is_cell_in_cone(m, eye, Vector2.ZERO, cell, 20.0, 360.0, crouching, false),
-				"Cell %s, crouching %s" % [cell, crouching]
-			)
+		assert_eq(
+			Sight.has_line_of_sight(m, eye, cell),
+			Sight.is_cell_in_cone(m, eye, Vector2.ZERO, cell, 20.0, 360.0),
+			"Cell %s" % cell
+		)
 
 
 func test_a_throw_line_is_blocked_like_sight() -> void:
@@ -93,8 +133,7 @@ func test_a_throw_line_is_blocked_like_sight() -> void:
 		"#########",
 	])
 	assert_false(Sight.has_line_of_sight(m, Vector2i(1, 1), Vector2i(5, 3)), "The pillar hides the tile behind it")
-	assert_true(Sight.has_line_of_sight(m, Vector2i(3, 3), Vector2i(7, 3)), "Standing, he sees over low cover")
-	assert_false(Sight.has_line_of_sight(m, Vector2i(3, 3), Vector2i(7, 3), true), "Crouching, he does not")
+	assert_true(Sight.has_line_of_sight(m, Vector2i(3, 3), Vector2i(7, 3)), "A throw goes over low cover")
 
 
 func test_there_is_no_line_through_the_corner_where_two_blockers_touch() -> void:

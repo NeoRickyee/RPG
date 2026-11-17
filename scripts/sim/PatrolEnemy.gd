@@ -173,8 +173,8 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 
 	var protagonist_cell: Vector2i = world.protagonist.cell
 	var heroine_cell: Vector2i = world.heroine.cell
-	var sees_protagonist: bool = _sees(world, protagonist_cell, world.heroine.is_crouching)
-	var sees_heroine: bool = _sees(world, heroine_cell, world.heroine.is_crouching)
+	var sees_protagonist: bool = _sees_unit_on(world, protagonist_cell)
+	var sees_heroine: bool = _sees_unit_on(world, heroine_cell)
 	if sees_heroine:
 		last_seen_heroine_cell = heroine_cell
 	else:
@@ -207,10 +207,14 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 	return result
 
 
-func _sees(world: WorldView, target_cell: Vector2i, target_is_crouching: bool) -> bool:
-	return Sight.is_cell_in_cone(
-		world.map, cell, facing, target_cell, type.vision_tiles, world.balance.vision_cone_angle_deg, false, target_is_crouching
-	)
+## The tile is inside its cone.
+func _sees(world: WorldView, target_cell: Vector2i) -> bool:
+	return Sight.is_cell_in_cone(world.map, cell, facing, target_cell, type.vision_tiles, world.balance.vision_cone_angle_deg)
+
+
+## It sees him or her standing on that tile: inside its cone and not hidden behind low cover.
+func _sees_unit_on(world: WorldView, target_cell: Vector2i) -> bool:
+	return _sees(world, target_cell) and not Sight.is_hidden_behind_low_cover(world.map, cell, target_cell)
 
 
 ## Next to a remembered cell where the target is not seen: if it can see that cell, the target is gone and the
@@ -218,7 +222,7 @@ func _sees(world: WorldView, target_cell: Vector2i, target_is_crouching: bool) -
 func _check_remembered_cell(world: WorldView, remembered: Vector2i) -> Vector2i:
 	if remembered == Grid.NO_CELL or world.map.manhattan_distance(cell, remembered) > 1:
 		return remembered
-	if remembered == cell or _sees(world, remembered, false):
+	if remembered == cell or _sees(world, remembered):
 		return Grid.NO_CELL
 	face_toward_cell(remembered)
 	return remembered
