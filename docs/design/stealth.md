@@ -10,9 +10,9 @@
 
 ## Time
 
-Each tick adds energy to every entity's accumulator, and an action runs once the entity has enough energy for it. Ticks advance in three ways:
+Every key press of his is exactly one tick. Each tick adds energy to the accumulator of every other unit, and a unit acts once it has enough energy for it. Ticks advance in three ways:
 
-1. **Acting.** Moving or using an item advances time by the energy that action costs. `Alt` + a direction turns him in place to look that way, and takes one tick.
+1. **Acting.** Moving or using an item advances one tick. Orders to her (stance, `[Hold Close]`) are free. `Alt` + a direction turns him in place to look that way, and takes one tick.
 2. **Waiting.** Pressing `Space` advances one tick with no action.
 3. **Auto-play.** Holding `Space` advances 1 tick per second. Two on-screen buttons do the same hands-free: **Play** runs at 1 tick per second and **Fast** at 3 ticks per second. Pressing the active button again, or moving or using an item, stops auto-play.
 
@@ -30,7 +30,7 @@ A tick adds 120 energy (`base_tick_energy_threshold`). The number is 120 so that
 | Enemy scent drift | 240 | 0.5 |
 | Enemy chase | 120, 80 or 60 | 1, 1.5 or 2 |
 
-Every key press of his is exactly one tick. A mover at 1.5 steps 1, 2, 1, 2 tiles on successive ticks.
+A mover at 1.5 steps 1, 2, 1, 2 tiles on successive ticks.
 
 **Order inside a tick.** He acts, then every enemy, then she does, and enemy sight is checked once at the end. She chooses her step knowing where the enemies ended up, so she never walks into a cone she can see, and she can step out of one that has just moved onto her. Contact is different: an alerted enemy that ends its move next to its target makes contact at once (see [combat.md](combat.md)), so nobody escapes a chaser by moving after it. On screen everyone still slides at the same time.
 

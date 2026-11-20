@@ -54,12 +54,11 @@ extends Resource
 @export var companion_leash_tiles: int = 1 ## PASSIVE_FOLLOW regroups when farther than this (Manhattan) from him
 
 @export_group("Ticks and Action Energy")
-@export var base_tick_energy_threshold: int = 100 ## Energy every unit gains per tick; an action is paid from it
+@export var base_tick_energy_threshold: int = 120 ## Energy every AI unit gains per tick; an action is paid from it. His key press is one tick
 @export var auto_tick_interval_sec: float = 1.0 ## Hold Space / Play: 1 tick per second
 @export var auto_tick_fast_interval_sec: float = 0.33 ## Fast: 3 ticks per second
-@export var protagonist_walk_energy_cost: int = 100 ## 1 tile per tick
-@export var heroine_move_energy_cost: int = 80 ## 1.25 tiles per tick: PASSIVE_FOLLOW regroup speed
-@export var heroine_solo_energy_cost: int = 100 ## 1 tile per tick: on her own (HOLD_COVER)
+@export var heroine_walk_energy_cost: int = 120 ## 1 tile per tick
+@export var heroine_run_energy_cost: int = 80 ## 1.5 tiles per tick: catching up with him, or coming to free him
 
 @export_group("Vision and Detection")
 @export var vision_cone_angle_deg: float = 145.0

@@ -13,8 +13,8 @@ func _init(p_cell: Vector2i = Vector2i.ZERO, p_facing: Vector2 = Vector2.RIGHT) 
 
 
 ## Energy one action costs in the unit's current state (its speed).
-func get_action_energy_cost(balance: BalanceConfig) -> int:
-	return balance.base_tick_energy_threshold
+func get_action_energy_cost(world: WorldView) -> int:
+	return world.balance.base_tick_energy_threshold
 
 
 ## What the unit does with its next action, or null to do nothing and keep its energy.

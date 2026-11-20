@@ -44,7 +44,7 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 | `CompanionController` | The heroine's brain, stateless: her action priorities (leave fire, free him, revive him, regroup), the follow step and its preview, when she joins his step, and the checks behind `[Q]`, `[Hold Close]` and the Dash. |
 | `Grid` | Constants every layer shares: `TILE_PX`, `NO_CELL`, `CARDINALS`, and the range check `Grid.within`. |
 
-`CombatSim` takes a `SimGridMap`, a `HeroineBody`, a `BalanceConfig` and the protagonist's `Inventory`; it depends on no autoload. Every unit acts the same way: it decides an `Action` and the sim applies it. The AI units do so inside the tick while they have energy; the protagonist does so on input (`CombatSim.perform`), pays the action's energy, and ticks run until he can act again. The sandbox hands the sim `GameState.heroine`, so mana carries over between encounters and days. Tests build it directly.
+`CombatSim` takes a `SimGridMap`, a `HeroineBody`, a `BalanceConfig` and the protagonist's `Inventory`; it depends on no autoload. Every unit acts the same way: it decides an `Action` and the sim applies it. The AI units do so inside the tick while they have energy; the protagonist does so on input (`CombatSim.perform`), and his action passes one tick unless it is a free order (`Action.takes_a_tick`). He has no energy of his own. The sandbox hands the sim `GameState.heroine`, so mana carries over between encounters and days. Tests build it directly.
 
 ## Room view
 

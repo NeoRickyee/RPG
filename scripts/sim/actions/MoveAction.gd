@@ -10,11 +10,6 @@ func _init(p_delta: Vector2i) -> void:
 	delta = p_delta
 
 
-## His walking speed (`protagonist_walk_energy_cost`).
-func get_energy_cost(sim: CombatSim, actor: Unit) -> int:
-	return actor.get_action_energy_cost(sim.balance)
-
-
 func can_apply(sim: CombatSim, actor: Unit) -> bool:
 	if sim.pins.is_protagonist_restrained() or sim.protagonist.is_downed:
 		return false
@@ -37,4 +32,4 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 	if heroine_joins:
 		sim.heroine.face_toward_cell(from_cell)
 		sim.place_unit(sim.heroine, from_cell)
-		sim.heroine.energy.wait_for(actor.energy, sim.balance.base_tick_energy_threshold)
+		sim.heroine.energy.skip_next_turn()

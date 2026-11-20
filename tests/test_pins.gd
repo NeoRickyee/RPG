@@ -226,11 +226,12 @@ func test_pinned_she_stays_where_she_is_when_he_walks_away() -> void:
 
 
 func test_her_peak_drops_the_pinner_and_a_second_enemy_pins_her_at_once() -> void:
+	# He is behind a wall, so the second enemy never goes for him while it waits.
 	scene([
 		"##########",
-		"#......a.#",
-		"#.@....&.#",
-		"#......b.#",
+		"#..#...a.#",
+		"#.@#...&.#",
+		"#..#...b.#",
 		"##########",
 	], {"a": Vector2.LEFT, "b": Vector2.LEFT})
 	var second: PatrolEnemy = chaser(&"b")

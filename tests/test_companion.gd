@@ -4,7 +4,7 @@ extends "res://tests/SimTest.gd"
 
 
 func _heroine_actions_next_tick() -> int:
-	return sim.heroine.energy.actions_after_grant(gs.balance.base_tick_energy_threshold, sim.heroine.get_action_energy_cost(gs.balance))
+	return sim.heroine.energy.actions_after_grant(gs.balance.base_tick_energy_threshold, sim.heroine.get_action_energy_cost(sim.world))
 
 
 ## He stands right of her, with open floor ahead of him.
@@ -96,7 +96,7 @@ func test_separated_she_walks_back_and_settles_next_to_him() -> void:
 	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), gs.balance.companion_leash_tiles, "She ends up next to him")
 
 
-func test_at_80_energy_a_step_she_catches_up_with_him_walking() -> void:
+func test_running_at_80_energy_a_step_she_catches_up_with_him_walking() -> void:
 	scene([
 		"###############",
 		"#&..@.........#",
@@ -140,9 +140,9 @@ func test_she_regroups_around_an_enemy_and_never_drops_it() -> void:
 func test_she_takes_one_or_two_steps_a_tick_depending_on_her_energy() -> void:
 	_seven_tiles_apart()
 	set_energy(sim.heroine, 0)
-	assert_eq(sim.companion.get_preview_cells(sim.world).size() - 1, 1, "0 + 100 energy pays for one step of 80")
-	set_energy(sim.heroine, 60)
-	assert_eq(sim.companion.get_preview_cells(sim.world).size() - 1, 2, "60 + 100 pays for two")
+	assert_eq(sim.companion.get_preview_cells(sim.world).size() - 1, 1, "0 + 120 energy pays for one step of 80")
+	set_energy(sim.heroine, 40)
+	assert_eq(sim.companion.get_preview_cells(sim.world).size() - 1, 2, "40 + 120 pays for two")
 
 
 func test_she_brakes_before_a_second_step_into_an_enemy_cone() -> void:
@@ -183,12 +183,37 @@ func test_she_takes_no_step_at_weakened_speed_on_the_tick_she_stands_up() -> voi
 	assert_eq(map.manhattan_distance(fell_on, sim.heroine.cell), 1, "One step on the next tick")
 
 
-func test_on_her_own_she_walks_one_tile_a_tick() -> void:
-	assert_eq(sim.heroine.get_action_energy_cost(gs.balance), gs.balance.heroine_move_energy_cost, "Following him: the regroup cost")
-	sim.heroine.stance = Heroine.Stance.HOLD_COVER
-	assert_eq(sim.heroine.get_action_energy_cost(gs.balance), gs.balance.heroine_solo_energy_cost, "Holding cover: the solo cost")
+func test_separated_from_him_while_following_she_runs() -> void:
+	_seven_tiles_apart()
+	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_run_energy_cost, "Catching up: the run cost")
+
+
+func test_next_to_him_she_walks_one_tile_a_tick() -> void:
+	_side_by_side()
+	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_walk_energy_cost, "The walk cost")
 	sim.command_wait()
 	assert_eq(_heroine_actions_next_tick(), 1, "Which is exactly one step a tick")
+
+
+func test_holding_cover_she_walks_even_far_from_him() -> void:
+	_seven_tiles_apart()
+	sim.heroine.stance = Heroine.Stance.HOLD_COVER
+	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_walk_energy_cost, "Not catching up: the walk cost")
+
+
+func test_she_runs_to_free_him_in_any_stance() -> void:
+	scene([
+		"############",
+		"#.&......@a#",
+		"#..........#",
+		"############",
+	])
+	sim.heroine.stance = Heroine.Stance.HOLD_COVER
+	var holder: PatrolEnemy = enemy(&"a")
+	alert(holder, sim.protagonist)
+	sim.check_contact(holder)
+	assert_true(sim.pins.is_protagonist_restrained(), "He is held")
+	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_run_energy_cost, "Coming to free him: the run cost")
 
 
 # ==============================================================================
@@ -266,13 +291,98 @@ func test_there_is_no_hold_close_on_open_floor() -> void:
 # Dash
 # ==============================================================================
 
-func test_a_dash_strike_drops_a_lit_unalerted_enemy_and_she_lands_on_its_cell() -> void:
+func test_a_dash_strike_drops_a_lit_unalerted_enemy_from_the_tile_next_to_it() -> void:
 	var target: PatrolEnemy = _lit_guard()
-	var stood_on: Vector2i = target.cell
-	assert_true(map.is_cell_camera_lit(stood_on), "The wall camera lights it")
+	assert_true(map.is_cell_camera_lit(target.cell), "The wall camera lights it")
 	assert_true(sim.command_dash(), "[F] fires")
 	assert_false(target.is_active(), "It drops at once")
-	assert_eq(sim.heroine.cell, stood_on, "She lands where it stood")
+	assert_eq(sim.heroine.cell, target.cell + Vector2i.LEFT, "She lands on the tile next to it on her side, not on its own")
+	assert_eq(sim.heroine.facing, Vector2.RIGHT, "Facing it")
+
+
+func test_a_dash_strike_lands_on_a_tile_that_shares_an_edge_with_the_enemy() -> void:
+	# She comes at it on a diagonal; she still lands beside it, never on a corner.
+	scene([
+		"########*###",
+		"#..........#",
+		"#..&.......#",
+		"#..........#",
+		"#.@.....a..#",
+		"#..........#",
+		"############",
+	], {"a": Vector2.DOWN})
+	var target: PatrolEnemy = enemy(&"a")
+	assert_true(sim.command_dash(), "[F] fires")
+	assert_eq(map.manhattan_distance(sim.heroine.cell, target.cell), 1, "Next to it, not diagonal to it")
+	assert_eq(sim.heroine.facing, Vector2(target.cell - sim.heroine.cell), "Facing it")
+
+
+func test_the_dash_range_limits_the_landing_not_the_enemy() -> void:
+	var target: PatrolEnemy = _lit_guard()
+	var landing: Vector2i = target.cell + Vector2i.LEFT
+	gs.balance.heroine_dash_range_tiles = float(map.manhattan_distance(sim.heroine.cell, landing))
+	assert_true(sim.companion.can_dash_strike(sim.world, target), "The enemy is one tile past her range, the landing is in it")
+	gs.balance.heroine_dash_range_tiles -= 1.0
+	assert_false(sim.companion.can_dash_strike(sim.world, target), "One tile less and no landing is in reach")
+
+
+func test_no_dash_strike_without_a_free_tile_next_to_the_enemy() -> void:
+	# Low cover on three sides and another guard on the fourth.
+	scene([
+		"########*###",
+		"#..........#",
+		"#.......L..#",
+		"#..@&..baL.#",
+		"#.......L..#",
+		"############",
+	], {"a": Vector2.DOWN, "b": Vector2.UP})
+	var hers: Vector2i = sim.heroine.cell
+	assert_eq(sim.companion.dash_strike_landing(sim.world, enemy(&"a")), Grid.NO_CELL, "Nowhere to land")
+	assert_false(sim.companion.can_dash_strike(sim.world, enemy(&"a")), "So no Dash-Strike on it")
+	assert_true(sim.command_dash(), "[F] takes the guard she can reach instead")
+	assert_eq(sim.heroine.cell, enemy(&"b").cell + Vector2i.LEFT, "Next to that one")
+	assert_ne(sim.heroine.cell, hers, "She never stays put and starts a fight from afar")
+
+
+func test_each_dash_strike_order_takes_its_own_tick() -> void:
+	scene([
+		"########*###",
+		"#.......b..#",
+		"#..........#",
+		"#..@&...a..#",
+		"#..........#",
+		"############",
+	], {"a": Vector2.DOWN, "b": Vector2.UP})
+	gs.balance.heroine_dash_cooldown_ticks = 0 # Only the tick keeps her from a second Dash
+	var start_tick: int = sim.tick_count
+	assert_true(sim.command_dash(), "The first [F]")
+	assert_eq(sim.tick_count, start_tick + 1, "Passes one tick")
+	assert_true(sim.command_dash(), "The second [F]")
+	assert_eq(sim.tick_count, start_tick + 2, "Passes the next one")
+	var strikes_per_tick: Dictionary[int, int] = {}
+	for hit: CombatEvents.Hit in sim.log.of_kind(CombatEvents.Hit):
+		if hit.attacker == sim.heroine:
+			strikes_per_tick[hit.tick] = strikes_per_tick.get(hit.tick, 0) + 1
+	assert_eq(strikes_per_tick.size(), 2, "Two strikes")
+	assert_eq(strikes_per_tick.values().max(), 1, "Never two on the same tick")
+
+
+func test_a_second_dash_strike_is_refused_during_the_cooldown() -> void:
+	scene([
+		"########*###",
+		"#.......b..#",
+		"#..........#",
+		"#..@&...a..#",
+		"#..........#",
+		"############",
+	], {"a": Vector2.DOWN, "b": Vector2.UP})
+	assert_true(sim.command_dash(), "The first [F]")
+	var tick_after_first: int = sim.tick_count
+	var hers: Vector2i = sim.heroine.cell
+	assert_false(sim.command_dash(), "The second is refused")
+	assert_eq(sim.tick_count, tick_after_first, "And passes no time")
+	assert_eq(sim.heroine.cell, hers, "She stays where she landed")
+	assert_ne(enemy(&"a").is_active(), enemy(&"b").is_active(), "One guard dropped, the other is untouched")
 
 
 func test_a_dash_costs_mana_and_starts_the_cooldown() -> void:
@@ -333,6 +443,7 @@ func test_a_strong_enemy_survives_the_strike_and_the_fight_goes_on() -> void:
 	assert_true(tough.is_active(), "More HP than assassination_damage: it stands")
 	assert_true(tough.hp <= tough.type.max_hp - gs.balance.assassination_damage + 0.01, "It took assassination_damage, and the first exchange")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, tough.cell), 1, "She lands next to it")
+	assert_eq(sim.heroine.facing, Vector2(tough.cell - sim.heroine.cell), "Facing it")
 	assert_true(sim.fights.has(tough), "And they fight")
 
 

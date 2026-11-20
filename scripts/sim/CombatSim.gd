@@ -7,13 +7,13 @@ extends RefCounted
 ## Everything that happens is written to `log` as a `CombatEvent`, in order; that is how the outside hears of it.
 ## The rules are in `docs/design/combat.md`, `mana.md`, `heroine.md` and `stealth.md`.
 ##
-## The protagonist acts between ticks: `perform` applies his action, he pays its energy, and ticks run until he
-## can act again. One combat tick (`advance_tick`) runs in this order:
+## The protagonist acts between ticks: `perform` applies his action, then runs one tick unless the action is a
+## free order. Every key press of his is exactly one tick. One combat tick (`advance_tick`) runs in this order:
 ##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, pin / hold / suppress
 ##      instability). A Peak resolves the pin at once (`_on_peak`).
 ##   2. Pin clock: count the pinned tick; she self-unpins if `HeroineBody.can_heroine_self_unpin` allows it,
 ##      and may escape-dash on the same tick.
-##   3. Actions: every unit gets `base_tick_energy_threshold` energy. The heroine, then the enemies in list order,
+##   3. Actions: every AI unit gets `base_tick_energy_threshold` energy. The heroine, then the enemies in list order,
 ##      act while they can pay their current cost: each action is decided by the unit and applied here
 ##      (`_take_action`). After an enemy's action it checks contact (fight or pin by her facing).
 ##   4. Resolution: fire burns (pinners let go, enemies take damage) and dies down, fog pings age, fights exchange
@@ -102,7 +102,6 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	heroine = Heroine.new(body, companion)
 	pins = PinSystem.new()
 	world = WorldView.new(self)
-	protagonist.energy.value = balance.base_tick_energy_threshold
 	pins.changed.connect(_on_pins_changed)
 	log.logged.connect(_on_event_logged)
 	body.bind_combat(pins, log)
@@ -111,7 +110,6 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing: Vector2) -> void:
 	protagonist.cell = p_cell
 	protagonist.facing = p_facing
-	protagonist.energy.value = balance.base_tick_energy_threshold
 	heroine.cell = h_cell
 	heroine.facing = h_facing
 	heroine.steps_this_tick = 0
@@ -168,15 +166,14 @@ func _update_tick_mode() -> void:
 # The player's action
 # ==============================================================================
 
-## Applies one action of the protagonist's. He pays its energy, then ticks run until he can act again, so every
-## action takes as long as it costs. Returns false (and spends nothing) when the action is not possible.
+## Applies one action of the protagonist's, then runs one tick unless it is a free order. Returns false (and
+## passes no time) when the action is not possible.
 func perform(action: Action) -> bool:
 	if is_game_over or not action.can_apply(self, protagonist):
 		return false
-	protagonist.energy.value -= action.get_energy_cost(self, protagonist)
 	action.apply(self, protagonist)
 	_log_awareness_changes()
-	while protagonist.energy.value <= 0 and not is_game_over:
+	if action.takes_a_tick and not is_game_over:
 		advance_tick()
 	return true
 
@@ -199,10 +196,9 @@ func advance_tick() -> Array[CombatEvent]:
 
 	# 3. Actions.
 	var grant: int = balance.base_tick_energy_threshold
-	protagonist.energy.grant_capped(grant)
-	heroine.energy.run_turn(grant, heroine.get_action_energy_cost(balance), _take_action.bind(heroine))
+	heroine.energy.run_turn(grant, heroine.get_action_energy_cost(world), _take_action.bind(heroine))
 	for enemy in enemies.duplicate():
-		enemy.energy.run_turn(grant, enemy.get_action_energy_cost(balance), _take_action.bind(enemy))
+		enemy.energy.run_turn(grant, enemy.get_action_energy_cost(world), _take_action.bind(enemy))
 	_log_awareness_changes()
 
 	# 4. Resolution.
@@ -598,7 +594,7 @@ func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
 
 
 # ==============================================================================
-# Fire and dash helpers used by the actions
+# Fire
 # ==============================================================================
 
 ## Sets `cells` on fire for `duration_ticks`. Burning cells block pathfinding, give light and deal
@@ -610,22 +606,6 @@ func ignite(cells: Array[Vector2i], duration_ticks: int) -> void:
 	if world.is_burning(heroine.cell):
 		body.apply_molotov_to_heroine()
 	_release_pinners_in_fire()
-
-
-## The free cell next to `target_cell` closest to her that a Dash can reach (her own cell if there is none).
-func landing_next_to(target_cell: Vector2i) -> Vector2i:
-	var solid: Dictionary[Vector2i, bool] = world.blockers_for(heroine)
-	var best: Vector2i = heroine.cell
-	var best_dist: float = INF
-	for d in Grid.CARDINALS:
-		var cand: Vector2i = target_cell + d
-		if cand != heroine.cell and (solid.has(cand) or not map.has_clear_run(heroine.cell, cand)):
-			continue
-		var dist: float = map.grid_distance(cand, heroine.cell)
-		if dist < best_dist:
-			best = cand
-			best_dist = dist
-	return best
 
 
 # ==============================================================================

@@ -11,7 +11,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 | Stage | Steps | Why here |
 |---|---|---|
 | A. Clear the ground | 2 | New code of the shapes the later steps remove is flagged as it is written |
-| B. Rule changes that delete or move code | 5–7 | One tick per key press, the new tick order, contact by tile and "move, then attack" change the lines the later steps would otherwise move twice |
+| B. Rule changes that delete or move code | 6–7 | The new tick order, contact by tile and "move, then attack" change the lines the later steps would otherwise move twice |
 | C. Who is in the room | 8–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back. Noise is built here, as a system |
 | E. Units, brains and actions | 16–20 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
@@ -24,22 +24,7 @@ Stages C and D are the core. A and B are short and make C and D smaller. G and H
 
 ## B. Rule changes that delete or move code
 
-These three are design to-dos, placed here because each removes or reorders something the refactors after them would otherwise have to carry.
-
-### 5. One tick per key press, and the 120 tick
-
-**Why.** stealth.md: every key press of his is exactly one tick, a tick adds 120 energy, and speeds are 120, 80 or 60 per tile (1, 1.5 or 2 tiles per tick). Today `CombatSim.perform` loops ticks until his energy is positive, he has an accumulator of his own with a capped grant, and `ActionEnergy.wait_for` ties her next turn to his energy.
-
-**Gain.** `perform` is "apply, then one tick" (or no tick for a free order). His accumulator, `grant_capped` and the loop go. An action's cost for him becomes one yes-or-no (`takes_a_tick`), not a number.
-
-**Do.**
-- [ ] `base_tick_energy_threshold` to 120 and every cost rescaled, in `BalanceConfig` and `data/enemies/patrol.tres` (patrol 120, scent drift 240).
-- [ ] `EnemyType`: the chase speed is an enum of the three allowed values (120, 80, 60), so a file cannot hold a fourth.
-- [ ] Her cost: she walks at 120 and runs at 80 while she is catching up with him (not next to him) or coming to free him. `heroine_move_energy_cost` and `heroine_solo_energy_cost` become `heroine_walk_energy_cost` and `heroine_run_energy_cost`. Her cost then depends on what she is doing, not on her stance; until step 18 gives brains a pace, `Heroine.get_action_energy_cost` asks those two questions.
-- [ ] `perform`: replace the loop with one `advance_tick()` when the action takes a tick. Replace `Action.get_energy_cost` with `takes_a_tick`. Delete `ActionEnergy.grant_capped`; `wait_for` becomes `skip_next_turn()`.
-- [ ] Her run is 1, 2, 1, 2 tiles on successive ticks, so `Heroine.steps_this_tick`, `1T` and `2T>>` stay. The brake before a second step is replaced by a rule for every step (step 19).
-- [ ] To decide when sprint is built: it is two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so the one-tick rule holds and he still needs no accumulator.
-- [ ] The chaser's next-tick preview is step 17; it needs `decide` to be free of side effects first.
+These two are design to-dos, placed here because each removes or reorders something the refactors after them would otherwise have to carry.
 
 ### 6. The order inside a tick, and contact by tile
 
@@ -61,7 +46,7 @@ These three are design to-dos, placed here because each removes or reorders some
 
 **Why.** stealth.md: `Alt` + a direction turns him to look that way and takes one tick. A facing otherwise changes with the action that needs it: a step, an attack (which turns the attacker to its target) or a Dash landing. A turn with no action attached takes the tick, for everyone. A unit may attack once on the same tick as its move, after it.
 
-**Gain.** The first action added under the new one-tick rule, which checks that step 5 left adding an action as cheap as it should be. A facing changes in four named places and nowhere else.
+**Gain.** The first action added under the one-tick rule, which checks that adding an action is as cheap as it should be. A facing changes in four named places and nowhere else.
 
 **Do.**
 - [ ] `TurnAction` (sets the actor's facing, takes a tick), through `CombatSim.perform`. Her brain and the enemies' return the same action, and it is their whole turn.
@@ -428,6 +413,7 @@ Not steps: each lands with the feature that needs it.
 - **Targeting.** Hotkeys aim an item with `Item.default_target`. items.md now has him aim the Molotov at any tile in range that is not a wall, a pillar or a full-height prop, with a preview of the 3x3 footprint. That is an aim mode in `CombatInput` (after step 24) that asks the item `can_target(sim, cell)` and `get_area(sim, cell)`, and a footprint in the readout (step 26); `default_target` goes. The readout also says what the fire would do to her tile (shielded or injured), which is a question the item answers without throwing.
 - **Several pinners at once.** Deferred with the enemy types that do it. Step 10's list of holds and `can_join` are what they need; the per-tick rate is open question 5.
 - **Shouting enemies.** Open question 9. If it lands as suggested, a shout is `_broadcast_alert` (step 11) over a noise radius to enemies of the caller's kind, and needs no follower state.
+- **Sprint.** Two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so every key press stays one tick and he still needs no accumulator.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
 - **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 34); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.

@@ -46,7 +46,7 @@ func test_a_scent_pulse_within_her_aura_starts_a_slow_drift() -> void:
 	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
 	assert_true(guard_a.receive_mana_scent_pulse(sim.world), "It is inside her 3.5-tile aura")
 	assert_eq(guard_a.state, PatrolEnemy.State.SCENT_DRIFT, "It drifts toward the scent")
-	assert_eq(guard_a.get_action_energy_cost(gs.balance), guard_a.type.scent_drift_energy_cost, "At its drift speed")
+	assert_eq(guard_a.get_action_energy_cost(sim.world), guard_a.type.scent_drift_energy_cost, "At its drift speed")
 
 
 func test_a_scent_pulse_beyond_her_aura_is_not_noticed() -> void:
@@ -192,13 +192,15 @@ func test_an_enemy_going_for_her_knocks_him_one_tile_aside() -> void:
 
 
 func test_with_both_sides_blocked_he_and_the_enemy_swap_places() -> void:
+	var one_tile_chaser := EnemyTypes.PATROL.duplicate() as EnemyType
+	one_tile_chaser.chase_speed = EnemyType.ChaseSpeed.ONE_TILE # One step a tick: the cell it came from is where it stood
 	scene([
 		"########",
 		"#..P...#",
 		"#.&@..a#",
 		"#..P...#",
 		"########",
-	], {"a": Vector2.LEFT})
+	], {"a": Vector2.LEFT}, {"a": one_tile_chaser})
 	var charger: PatrolEnemy = chaser(&"a")
 	var stood_on: Vector2i = sim.protagonist.cell
 	var came_from: Vector2i = charger.cell

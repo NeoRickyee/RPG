@@ -8,7 +8,7 @@ Diagnosed from the code, not yet fixed.
 
 1. **Pinned "from two tiles away" while following.** He is at (0,0), she is at (0,1), an enemy is at (0,3). He steps left; she steps into (0,0) and the enemy pins her. Two things combine:
    - *She turns her back.* A step turns her to face it (`Unit.step_to`), so following him away from a chaser points her back straight at it. Any chaser that reaches her while she retreats pins her instead of fighting her.
-   - *The chaser's burst step.* A chase costs 80 energy, so it moves 1, 1, 1, 2 tiles over four ticks (`ActionEnergy`). On the 2-tile tick it closes 3 tiles to 1 in one key press. The intent arrows show the next 3 path tiles, not how many it takes this tick, and only in camera light. Decided in stealth.md: three chase speeds on a 120-energy tick, and a chaser he sees marks the tiles it reaches next tick (code to-do below).
+   - *The chaser's burst step.* A chase costs 80 of a 120-energy tick, so it moves 1, 2, 1, 2 tiles on successive ticks (`ActionEnergy`). On a 2-tile tick it closes 3 tiles to 1 in one key press. The intent arrows show the next 3 path tiles, not how many it takes this tick, and only in camera light. Decided in stealth.md: a chaser he sees marks the tiles it reaches next tick (code to-do below).
    - Decided in heroine.md: in `PASSIVE_FOLLOW` she keeps following and does not turn by herself. She hears the chaser, so it carries an `[F]` mark once it is in reach, and the strike is the player's call.
 2. **Seen from behind after a self-unpin.** After a self-unpin her facing is not turned toward the attacker until the fight resolves at the end of the tick, so an enemy arriving in that tick sees her back. Fix: on the tick she becomes free from any source, her AI can attack (which turns her) and Dash, so she can fight the enemy or leap clear at once.
 
@@ -31,10 +31,10 @@ In priority order. Answer each before the matching code is written.
 **Next:**
 - Bugs 1–2 above.
 - Low cover (stealth.md): the striped cone tiles for what an enemy's cone cannot see behind cover.
-- Speeds (stealth.md): `base_tick_energy_threshold` to 120 and every cost rescaled; a chase speed on `EnemyType` limited to the three values; a chaser's preview of its next tick, read from its `ActionEnergy`.
+- A chaser's preview of the tiles it reaches on its next tick, read from its `ActionEnergy` (stealth.md).
 - `Alt` + a direction turns him in place for one tick (a new action through `CombatSim.perform`).
 - Tick order (stealth.md): enemies act before her in `CombatSim.advance_tick`, and an alerted enemy makes contact when it arrives, not in the end-of-tick resolution.
-- Her rules (heroine.md): run at 80 energy only when not next to him or coming to free him; no step into a cone she sees; a fight holds her; `heroine_dash_range_tiles` to 4 with a free facing on landing; turning in place costs her a tick.
+- Her rules (heroine.md): no step into a cone she sees; a fight holds her; `heroine_dash_range_tiles` to 4 with a free facing on landing; turning in place costs her a tick.
 - Turning (stealth.md): an attack turns the attacker to its target and may follow a move on the same tick; a turn with no action attached takes the tick.
 - Noise (stealth.md): chase steps she hears, enemy attacks, the Molotov impact, his sprint, the Peak bloom, `STATE_INVESTIGATE_NOISE` with the newest noise winning; `heroine_run_noise_radius_tiles` at 0.
 - What she knows and the fight forecast (heroine.md): her record of enemies seen or heard, `unknown_enemy_caution_multiplier`, `fight_mana_reserve`; the Dash out of a fight chooses by the forecast; `HOLD_COVER` turns her to a chaser she sees or hears.

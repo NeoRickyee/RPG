@@ -106,13 +106,39 @@ func test_a_clear_run_is_a_straight_line_no_wall_or_prop_stands_in() -> void:
 	assert_true(m.has_clear_run(Vector2i(4, 3), Vector2i(5, 4)), "Past the corner of one prop")
 	assert_false(m.has_clear_run(Vector2i(2, 3), Vector2i(4, 5)), "Not through the tile a prop stands on")
 	assert_false(m.has_clear_run(Vector2i(5, 4), Vector2i(3, 6)), "Out of the room is blocked")
-	var pinch := SimGridMap.from_rows([
+
+
+## A room whose floor tiles (1, 1) and (2, 2) meet at one corner, with `upper` on (2, 1) and `lower` on (1, 2): the
+## two tiles beside that corner.
+func _corner_between(upper: String, lower: String) -> SimGridMap:
+	return SimGridMap.from_rows([
 		"#####",
-		"#.P.#",
-		"#P..#",
+		"#." + upper + ".#",
+		"#" + lower + "..#",
 		"#####",
 	])
-	assert_false(pinch.has_clear_run(Vector2i(1, 1), Vector2i(2, 2)), "Not between two props that touch at a corner")
+
+
+func test_two_blocking_tiles_that_touch_at_a_corner_close_a_line_through_it() -> void:
+	var pairs: Array[Array] = [
+		["L", "L", "two low covers"],
+		["P", "P", "two pillars"],
+		["P", "L", "a pillar and a low cover"],
+		["#", "L", "a wall and a low cover"],
+		["#", "P", "a wall and a pillar"],
+	]
+	for pair: Array in pairs:
+		var m: SimGridMap = _corner_between(pair[0], pair[1])
+		assert_false(m.has_clear_run(Vector2i(1, 1), Vector2i(2, 2)), "Not between %s" % pair[2])
+		assert_false(m.has_clear_run(Vector2i(2, 2), Vector2i(1, 1)), "Not between %s, the other way" % pair[2])
+		var swapped: SimGridMap = _corner_between(pair[1], pair[0])
+		assert_false(swapped.has_clear_run(Vector2i(1, 1), Vector2i(2, 2)), "Not between %s, swapped sides" % pair[2])
+
+
+func test_one_blocking_tile_at_a_corner_leaves_a_line_through_it_open() -> void:
+	for blocker: String in ["L", "P", "#"]:
+		assert_true(_corner_between(blocker, ".").has_clear_run(Vector2i(1, 1), Vector2i(2, 2)), "Past one '%s' above" % blocker)
+		assert_true(_corner_between(".", blocker).has_clear_run(Vector2i(1, 1), Vector2i(2, 2)), "Past one '%s' beside" % blocker)
 
 
 func test_a_map_is_read_from_rows_of_text() -> void:

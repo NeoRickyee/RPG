@@ -8,10 +8,7 @@ var enabled: bool
 
 func _init(p_enabled: bool) -> void:
 	enabled = p_enabled
-
-
-func get_energy_cost(_sim: CombatSim, _actor: Unit) -> int:
-	return 0
+	takes_a_tick = false
 
 
 func can_apply(sim: CombatSim, _actor: Unit) -> bool:

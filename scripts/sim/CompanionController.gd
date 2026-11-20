@@ -38,7 +38,7 @@ func decide(world: WorldView) -> Action:
 		return _step_toward(world, world.protagonist.cell)
 
 	if not _is_regrouping(world, heroine.cell):
-		return WaitAction.new() # The 1,1,1,2 cadence starts cleanly when she separates
+		return WaitAction.new() # The 1, 2, 1, 2 cadence starts cleanly when she separates
 
 	var next: Vector2i = plan_follow_step(world, heroine.cell, heroine.steps_this_tick)
 	if next == heroine.cell:
@@ -136,7 +136,7 @@ func get_preview_cells(world: WorldView) -> Array[Vector2i]:
 		return preview
 	var heroine: Heroine = world.heroine
 	var actions: int = heroine.energy.actions_after_grant(
-		world.balance.base_tick_energy_threshold, heroine.get_action_energy_cost(world.balance)
+		world.balance.base_tick_energy_threshold, heroine.get_action_energy_cost(world)
 	)
 	if actions <= 0 or not _is_regrouping(world, heroine.cell):
 		return preview
@@ -218,12 +218,31 @@ func can_dash_to(world: WorldView, to_cell: Vector2i) -> bool:
 	)
 
 
-## `[F]` Dash-Strike needs an unalerted, lit target (camera or fire light) she can Dash to, enough usable mana,
-## no cooldown, and a free, standing heroine.
+## `[F]` Dash-Strike needs an unalerted, lit target (camera or fire light) with a tile next to it she can Dash to
+## (`dash_strike_landing`), enough usable mana, no cooldown, and a free, standing heroine.
 func can_dash_strike(world: WorldView, enemy: Enemy) -> bool:
 	if not enemy.is_active() or enemy.is_alerted() or world.pins.is_heroine_pinned() or not world.is_cell_lit(enemy.cell):
 		return false
-	return can_dash_now(world) and can_dash_to(world, enemy.cell)
+	return can_dash_now(world) and dash_strike_landing(world, enemy) != Grid.NO_CELL
+
+
+## Where a Dash-Strike on `enemy` lands: of the four tiles that share an edge with it, the free one closest to her
+## that a Dash reaches (`can_dash_to`), so the range limits the landing, not the enemy. Her own tile counts when
+## she already stands next to it. `Grid.NO_CELL` when there is none.
+func dash_strike_landing(world: WorldView, enemy: Enemy) -> Vector2i:
+	var heroine: Heroine = world.heroine
+	var occupied: Dictionary[Vector2i, bool] = world.blockers_for(heroine)
+	var best: Vector2i = Grid.NO_CELL
+	var best_dist: float = INF
+	for d: Vector2i in Grid.CARDINALS:
+		var cell: Vector2i = enemy.cell + d
+		if occupied.has(cell) or not world.map.is_walkable(cell) or not can_dash_to(world, cell):
+			continue
+		var dist: float = Vector2(cell).distance_to(Vector2(heroine.cell))
+		if dist < best_dist:
+			best = cell
+			best_dist = dist
+	return best
 
 
 ## Pays for a Dash (mana and cooldown). Moving her and hitting a target is done by the action.

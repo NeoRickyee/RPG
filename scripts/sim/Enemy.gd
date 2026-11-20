@@ -116,12 +116,12 @@ func get_chase_goal(heroine_is_pinned: bool) -> Vector2i:
 
 
 ## Energy cost per action for the accumulator, derived from the current state.
-func get_action_energy_cost(_balance: BalanceConfig) -> int:
+func get_action_energy_cost(_world: WorldView) -> int:
 	match state:
 		State.SCENT_DRIFT:
 			return type.scent_drift_energy_cost
 		State.ALERT:
-			return type.alert_chase_energy_cost
+			return type.chase_speed
 		_:
 			return type.patrol_energy_cost
 

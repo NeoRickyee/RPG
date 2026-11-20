@@ -27,11 +27,22 @@ func decide(world: WorldView) -> Action:
 	return brain.decide(world)
 
 
-## `heroine_move_energy_cost` while following, `heroine_solo_energy_cost` when operating alone, multiplied by
-## `weakened_move_cost_multiplier` while weakened.
-func get_action_energy_cost(balance: BalanceConfig) -> int:
-	var base: int = balance.heroine_move_energy_cost if stance == Stance.PASSIVE_FOLLOW else balance.heroine_solo_energy_cost
+## `heroine_run_energy_cost` while she catches up with him or comes to free him (`is_running`),
+## `heroine_walk_energy_cost` otherwise, multiplied by `weakened_move_cost_multiplier` while weakened.
+func get_action_energy_cost(world: WorldView) -> int:
+	var balance: BalanceConfig = world.balance
+	var base: int = balance.heroine_run_energy_cost if is_running(world) else balance.heroine_walk_energy_cost
 	return int(roundf(float(base) * body.get_heroine_move_cost_multiplier()))
+
+
+## On her way to free him, or following him in `PASSIVE_FOLLOW` while not next to him.
+func is_running(world: WorldView) -> bool:
+	if world.pins.is_protagonist_restrained():
+		return true
+	return (
+		stance == Stance.PASSIVE_FOLLOW
+		and world.map.manhattan_distance(cell, world.protagonist.cell) > world.balance.companion_leash_tiles
+	)
 
 
 func get_vision_range(balance: BalanceConfig) -> float:

@@ -4,6 +4,13 @@ extends Resource
 ## The numbers of one kind of enemy, one `.tres` per kind in `data/enemies/`. How a kind behaves is its `Enemy`
 ## subclass (`PatrolEnemy`); several kinds can share a behaviour and differ only here.
 
+## Energy per tile of the three chase speeds, on a 120-energy tick.
+enum ChaseSpeed {
+	ONE_TILE = 120, ## 1 tile per tick
+	ONE_AND_A_HALF_TILES = 80, ## 1, 2, 1, 2 tiles on successive ticks
+	TWO_TILES = 60, ## 2 tiles per tick
+}
+
 @export var type_id: StringName = &"enemy"
 ## The `Enemy` subclass that decides for this kind (`PatrolEnemy.gd`).
 @export var behaviour: Script
@@ -16,10 +23,11 @@ extends Resource
 @export_group("Senses")
 @export var vision_tiles: float = 5.0
 
-@export_group("Speed (energy per action; 100 = 1 tile per tick)")
-@export var patrol_energy_cost: int = 100
-@export var scent_drift_energy_cost: int = 200 ## 0.5 tiles/tick
-@export var alert_chase_energy_cost: int = 80 ## 1.25 tiles/tick
+@export_group("Speed (energy per action; 120 = 1 tile per tick)")
+@export var patrol_energy_cost: int = 120
+@export var scent_drift_energy_cost: int = 240 ## 0.5 tiles per tick
+## One of the three chase speeds allowed (stealth.md); no kind chases at any other.
+@export var chase_speed: ChaseSpeed = ChaseSpeed.ONE_AND_A_HALF_TILES
 
 
 ## A new enemy of this kind. Every `Enemy` subclass takes `(id, cell, facing, waypoints, type)`.
