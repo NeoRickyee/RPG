@@ -16,7 +16,7 @@ Diagnosed from the code, not yet fixed.
 
 In priority order. Answer each before the matching code is written.
 
-1. **Fight numbers.** Target in combat.md: two enemies are fine, three are poor, four are hopeless. With a 30 HP enemy, 5 damage per tick, 6 mana per hit and a 50% frontal hit, one enemy costs about 15 mana and two (front and side) about 72. Raising `alerted_damage_multiplier` to 0.75 brings two enemies to about 48. Tune in playtests once the hit zones are built.
+1. **Fight numbers.** Target in combat.md: two enemies are fine, three are poor, four are hopeless. With a 30 HP enemy, 5 damage per tick, 6 mana per hit and a 50% frontal hit, one enemy costs about 15 mana and two (front and side) about 72. Raising `alerted_damage_multiplier` to 0.75 brings two enemies to about 48. Tune in playtests.
 2. **Surprise damage on a `?` enemy.** combat.md counts an enemy on `?` because of her as aware of her. The other reading: `?` still takes `assassination_damage`, and only `!` is aware. Pick one.
 3. **Self-suppression.** Goal: drop the hard cap at 40 instability, and have her AI use it only when there is no clear escape path and she would lose a fight against the enemy on it. To decide: its cost above 40 (today +4 instability per tick), since the cap existed so she could not ruin the player's `[Hold Close]` plan, and whether "she would lose" is the forecast in heroine.md as it stands.
 4. **Fire escape coordination.** Several enemies in one fire may all run for the same tile and burn. Their AIs share a `SquadBlackboard` and post their escape tiles on it; the rule for using those posts is still to be designed.
@@ -33,7 +33,6 @@ In priority order. Answer each before the matching code is written.
 - Low cover (stealth.md): the striped cone tiles for what an enemy's cone cannot see behind cover.
 - A chaser's preview of the tiles it reaches on its next tick, read from its `ActionEnergy` (stealth.md).
 - `Alt` + a direction turns him in place for one tick (a new action through `CombatSim.perform`).
-- Tick order (stealth.md): enemies act before her in `CombatSim.advance_tick`, and an alerted enemy makes contact when it arrives, not in the end-of-tick resolution.
 - Her rules (heroine.md): no step into a cone she sees; a fight holds her; `heroine_dash_range_tiles` to 4 with a free facing on landing; turning in place costs her a tick.
 - Turning (stealth.md): an attack turns the attacker to its target and may follow a move on the same tick; a turn with no action attached takes the tick.
 - Noise (stealth.md): chase steps she hears, enemy attacks, the Molotov impact, his sprint, the Peak bloom, `STATE_INVESTIGATE_NOISE` with the newest noise winning; `heroine_run_noise_radius_tiles` at 0.

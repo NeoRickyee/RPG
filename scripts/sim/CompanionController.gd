@@ -33,7 +33,7 @@ func decide(world: WorldView) -> Action:
 
 	# He is down: she goes to him and brings him back.
 	if world.protagonist.is_downed:
-		if map.manhattan_distance(heroine.cell, world.protagonist.cell) <= 1:
+		if Grid.is_next_to(heroine.cell, world.protagonist.cell):
 			return ReviveAction.new()
 		return _step_toward(world, world.protagonist.cell)
 
@@ -66,7 +66,7 @@ func _step_toward(world: WorldView, target_cell: Vector2i) -> Action:
 func step_toward_contact(world: WorldView, target_cell: Vector2i) -> Vector2i:
 	var map: SimGridMap = world.map
 	var from_cell: Vector2i = world.heroine.cell
-	if map.manhattan_distance(from_cell, target_cell) <= 1:
+	if Grid.is_next_to(from_cell, target_cell):
 		return from_cell
 	var solid: Dictionary[Vector2i, bool] = world.blockers_for(world.heroine)
 	var sides: Dictionary[Vector2i, bool] = {}
@@ -171,7 +171,7 @@ func joins_protagonist_step(world: WorldView, his_target: Vector2i) -> bool:
 		return true
 	return (
 		world.heroine.stance == Heroine.Stance.PASSIVE_FOLLOW
-		and map.manhattan_distance(his_cell, her_cell) == 1
+		and Grid.is_next_to(his_cell, her_cell)
 		and map.grid_distance(his_target, her_cell) > 1.05
 	)
 
@@ -261,7 +261,7 @@ func plan_escape_dash(world: WorldView) -> Action:
 	for enemy in world.enemies:
 		if world.fights.has(enemy):
 			engaged.append(enemy.cell)
-		elif enemy.is_alerted() and not world.is_engaged(enemy) and map.manhattan_distance(enemy.cell, heroine.cell) <= 1:
+		elif enemy.is_alerted() and not world.is_engaged(enemy) and Grid.is_next_to(enemy.cell, heroine.cell):
 			engaged.append(enemy.cell)
 	if engaged.size() < 2 or not can_dash_now(world):
 		return null

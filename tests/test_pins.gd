@@ -43,7 +43,7 @@ func _a_trap_between_them() -> void:
 	body.add_instability(TIER_2_INSTABILITY)
 
 
-## An enemy above her, in her blind spot, pins her at TIER_2 with him next to her.
+## An enemy on her back tile (above her; she faces down) pins her at TIER_2 with him next to her.
 func _pinned_from_her_blind_spot() -> PatrolEnemy:
 	scene([
 		"#######",
@@ -52,7 +52,7 @@ func _pinned_from_her_blind_spot() -> PatrolEnemy:
 		"#..&@.#",
 		"#.....#",
 		"#######",
-	])
+	], {"&": Vector2.DOWN})
 	body.add_instability(TIER_2_INSTABILITY)
 	var pinner: PatrolEnemy = chaser(&"a")
 	sim.check_contact(pinner)
@@ -77,7 +77,7 @@ func _contact(id: StringName) -> PatrolEnemy:
 	return attacker
 
 
-func test_contact_inside_her_cone_starts_a_fight() -> void:
+func test_contact_on_her_front_tile_starts_a_fight() -> void:
 	scene([
 		"#####",
 		"#.&a#",
@@ -86,11 +86,11 @@ func test_contact_inside_her_cone_starts_a_fight() -> void:
 		"#####",
 	])
 	var front: PatrolEnemy = _contact(&"a")
-	assert_true(sim.fights.has(front), "She sees it coming: a fight")
+	assert_true(sim.fights.has(front), "In front of her: a fight")
 	assert_false(sim.pins.is_heroine_pinned(), "No pin")
 
 
-func test_contact_from_her_blind_spot_pins_her() -> void:
+func test_contact_on_her_back_tile_pins_her() -> void:
 	scene([
 		"#####",
 		"#a&.#",
@@ -100,6 +100,36 @@ func test_contact_from_her_blind_spot_pins_her() -> void:
 	])
 	var back: PatrolEnemy = _contact(&"a")
 	assert_eq(sim.pins.heroine_pinner, back, "From behind: a pin")
+
+
+func test_contact_on_her_side_tile_starts_a_fight() -> void:
+	# The tile above her is outside her cone; contact reads the tile, not what she sees.
+	scene([
+		"#####",
+		"#.a.#",
+		"#.&.#",
+		"#.@.#",
+		"#####",
+	])
+	var beside: PatrolEnemy = _contact(&"a")
+	assert_true(sim.fights.has(beside), "Beside her: a fight")
+	assert_false(sim.pins.is_heroine_pinned(), "No pin")
+	assert_eq(beside.facing, Vector2.DOWN, "It turns to her")
+
+
+func test_an_alerted_enemy_on_her_back_tile_pins_her_before_she_can_step_away() -> void:
+	# She is far from him and would step toward him, but the enemies act first in a tick.
+	scene([
+		"###########",
+		"#a&......@#",
+		"#.........#",
+		"###########",
+	])
+	var hers: Vector2i = sim.heroine.cell
+	var behind: PatrolEnemy = chaser(&"a")
+	sim.command_wait()
+	assert_eq(sim.pins.heroine_pinner, behind, "It makes contact on its turn without moving")
+	assert_eq(sim.heroine.cell, hers, "She never took her step")
 
 
 func test_collapsed_she_is_pinned_even_from_the_front() -> void:
@@ -233,7 +263,7 @@ func test_her_peak_drops_the_pinner_and_a_second_enemy_pins_her_at_once() -> voi
 		"#.@#...&.#",
 		"#..#...b.#",
 		"##########",
-	], {"a": Vector2.LEFT, "b": Vector2.LEFT})
+	], {"a": Vector2.LEFT, "b": Vector2.LEFT, "&": Vector2.DOWN}) # a is on her back tile, b on her front tile
 	var second: PatrolEnemy = chaser(&"b")
 	body.add_instability(TIER_2_INSTABILITY)
 	var first: PatrolEnemy = _contact(&"a")

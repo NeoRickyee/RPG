@@ -13,6 +13,11 @@ const CARDINALS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, V
 const RANGE_SLACK_TILES: float = 0.01
 
 
+## True when cells `a` and `b` share an edge (one of the 4 tiles around a cell; not a diagonal, not the same cell).
+static func is_next_to(a: Vector2i, b: Vector2i) -> bool:
+	return absi(a.x - b.x) + absi(a.y - b.y) == 1
+
+
 ## True when cells `a` and `b` are at most `range_tiles` apart (straight-line distance, in tiles).
 static func within(a: Vector2i, b: Vector2i, range_tiles: float) -> bool:
 	return Vector2(a).distance_to(Vector2(b)) <= range_tiles + RANGE_SLACK_TILES

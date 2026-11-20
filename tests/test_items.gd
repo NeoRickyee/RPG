@@ -22,7 +22,7 @@ func _open_floor() -> void:
 	])
 
 
-## She is pinned from behind at TIER_2 by an enemy above her, with him three tiles to her right.
+## She is pinned from behind at TIER_2 by an enemy above her (she faces down), with him three tiles to her right.
 func _pinned_with_him_in_reach() -> PatrolEnemy:
 	scene([
 		"#########",
@@ -31,7 +31,7 @@ func _pinned_with_him_in_reach() -> PatrolEnemy:
 		"#..&..@.#",
 		"#.......#",
 		"#########",
-	])
+	], {"&": Vector2.DOWN})
 	var pinner: PatrolEnemy = chaser(&"a")
 	sim.check_contact(pinner)
 	body.add_instability(55.0)

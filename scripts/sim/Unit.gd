@@ -2,6 +2,14 @@ class_name Unit
 extends RefCounted
 ## A character on the combat grid. Owns its cell, facing and action energy.
 
+## Where a tile is relative to a unit's facing (`side_of`).
+enum Side {
+	NONE = 0, ## Not one of the 4 tiles that share an edge with its cell
+	FRONT = 1,
+	SIDE = 2,
+	BACK = 3,
+}
+
 var cell: Vector2i = Vector2i.ZERO
 var facing: Vector2 = Vector2.RIGHT
 var energy: ActionEnergy = ActionEnergy.new()
@@ -20,6 +28,20 @@ func get_action_energy_cost(world: WorldView) -> int:
 ## What the unit does with its next action, or null to do nothing and keep its energy.
 func decide(_world: WorldView) -> Action:
 	return null
+
+
+## Which side of this unit `other_cell` is on, from its facing snapped to the nearest cardinal: the tile ahead is
+## `FRONT`, the one behind `BACK`, the two beside `SIDE`. `NONE` for a tile that shares no edge with its cell.
+func side_of(other_cell: Vector2i) -> Unit.Side:
+	if not Grid.is_next_to(cell, other_cell):
+		return Unit.Side.NONE
+	var ahead := Vector2i(snap_cardinal(facing))
+	var offset: Vector2i = other_cell - cell
+	if offset == ahead:
+		return Unit.Side.FRONT
+	if offset == -ahead:
+		return Unit.Side.BACK
+	return Unit.Side.SIDE
 
 
 ## Walks onto the neighbouring `to_cell`, facing the step.

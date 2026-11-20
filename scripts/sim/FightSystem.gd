@@ -3,8 +3,8 @@ extends RefCounted
 ## Single owner of "who is fighting the heroine", the way `PinSystem` owns who is pinned. An enemy in the roster
 ## stays `ALERT`; nothing about the fight is stored on the enemy itself.
 ##
-## It records the roster and runs the exchange of blows. When a fight starts and ends (contact by her facing,
-## self-unpin, she moves away, she is pinned or collapses) is decided by `CombatSim`.
+## It records the roster and runs the exchange of blows. When a fight starts and ends (contact by the tile the enemy
+## arrives on, self-unpin, she moves away, she is pinned or collapses) is decided by `CombatSim`.
 
 var _fighters: Array[Enemy] = []
 
@@ -24,8 +24,10 @@ func has(enemy: Enemy) -> bool:
 
 
 ## One exchange per tick between her and everyone in the fight (in the sim's enemy order). She strikes first, at
-## the first of them; then each of them lands a hit. Each of her attacks costs `heroine_attack_mana_cost` and each
-## hit on her costs that enemy's `EnemyType.attack_mana_cost`, so a long fight drives her to a Peak.
+## the first of them, which turns her to face it; then each of them lands a hit. Each of her attacks costs
+## `heroine_attack_mana_cost` and each hit on her costs that enemy's `EnemyType.attack_mana_cost`, times
+## `frontal_hit_mana_multiplier` from her front tile (read again every exchange), so a long fight drives her to a
+## Peak.
 func exchange_blows(sim: CombatSim) -> void:
 	var fighters: Array[Enemy] = sim.world.get_fighting_enemies()
 	if fighters.is_empty():
@@ -42,5 +44,8 @@ func exchange_blows(sim: CombatSim) -> void:
 		if body.is_heroine_collapsed():
 			break
 		if has(enemy):
-			sim.log.add(CombatEvents.Hit.new(enemy, sim.heroine, enemy.type.attack_mana_cost))
-			body.spend_mana(enemy.type.attack_mana_cost)
+			var cost: float = enemy.type.attack_mana_cost
+			if sim.heroine.side_of(enemy.cell) == Unit.Side.FRONT:
+				cost *= sim.balance.frontal_hit_mana_multiplier
+			sim.log.add(CombatEvents.Hit.new(enemy, sim.heroine, cost))
+			body.spend_mana(cost)

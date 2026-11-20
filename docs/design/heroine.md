@@ -10,7 +10,7 @@ The player switches stance with `[Q]`, and only while her vision cone could reac
 - **`HOLD_COVER`.** She waits behind her current cover and ambushes enemies unaware of her that come within 2 cells. Light does not matter for these ambushes. She holds her tile and turns to face a chaser she sees or hears.
 - **`AUTONOMOUS_PURGE`.** She works on her own, navigating and clearing rooms, and Dashes by herself under the same rules as a player-ordered Dash-Strike (detected and in reach).
 
-Her vision cone is never drawn and her sight is not shared with the player, but her AI uses it for every decision (fight or pin on contact, the escape dash, Dash targets). She hides in the fog like an enemy (see [stealth.md](stealth.md)). A test mode (`F2`, or `heroine_debug_view` on the sandbox) draws her cone and shows her through the fog for tuning her AI.
+Her vision cone is never drawn and her sight is not shared with the player, but her AI uses it for every decision (the escape dash, Dash targets). Fight or pin on contact does not ask it: the tile the enemy arrives on does (see [combat.md](combat.md)). She hides in the fog like an enemy (see [stealth.md](stealth.md)). A test mode (`F2`, or `heroine_debug_view` on the sandbox) draws her cone and shows her through the fog for tuning her AI.
 
 **What she knows.** She remembers every enemy she has seen or heard, and her AI decides from that record only. A heard enemy (see Noise in [stealth.md](stealth.md)) is a tile with no known kind: until she sees it she assumes the default enemy numbers times `unknown_enemy_caution_multiplier`, at the fastest chase speed.
 

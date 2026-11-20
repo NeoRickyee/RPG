@@ -110,13 +110,6 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 	return _vision_cells
 
 
-## True when `cell` is inside her vision cone (with line of sight).
-func heroine_sees(cell: Vector2i) -> bool:
-	return Sight.is_cell_in_cone(
-		map, heroine.cell, heroine.facing, cell, heroine.get_vision_range(balance), balance.vision_cone_angle_deg
-	)
-
-
 # ==============================================================================
 # Who is busy with whom
 # ==============================================================================

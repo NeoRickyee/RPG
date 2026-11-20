@@ -11,7 +11,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 | Stage | Steps | Why here |
 |---|---|---|
 | A. Clear the ground | 2 | New code of the shapes the later steps remove is flagged as it is written |
-| B. Rule changes that delete or move code | 6–7 | The new tick order, contact by tile and "move, then attack" change the lines the later steps would otherwise move twice |
+| B. Rule changes that delete or move code | 7 | "Move, then attack" changes the lines the later steps would otherwise move twice |
 | C. Who is in the room | 8–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back. Noise is built here, as a system |
 | E. Units, brains and actions | 16–20 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
@@ -24,23 +24,7 @@ Stages C and D are the core. A and B are short and make C and D smaller. G and H
 
 ## B. Rule changes that delete or move code
 
-These two are design to-dos, placed here because each removes or reorders something the refactors after them would otherwise have to carry.
-
-### 6. The order inside a tick, and contact by tile
-
-**Why.** stealth.md now fixes the order: he acts, then every enemy, then she does, and enemy sight is checked once at the end. An alerted enemy that ends its move next to its target makes contact at once. Today `advance_tick` runs her before the enemies, and contact for every enemy is one loop in the end-of-tick resolution, after sight. combat.md also changed what contact reads: the tile the enemy stands on relative to her facing (front, side or back), not her cone. Only an arrival on her back tile pins, and a hit from her front tile costs her less. Today `check_contact` asks `world.heroine_sees(enemy.cell)`.
-
-**Gain.** She decides knowing where the enemies ended up, which her new rules need (no step into a cone she sees, the protective Dash-Strike; step 19). Contact has one moment, so "nobody escapes a chaser by moving after it" is true by construction. "Which side of her" is one function, read by contact, by the fight every tick and later by her brain (step 19). Done before stage D, the systems are cut along the final order, not the old one.
-
-**Do.**
-- [ ] `advance_tick`: the enemies' turns, then hers.
-- [ ] `check_contact(enemy)` runs at the end of that enemy's turn (in `_take_action`), whether or not it stepped. Delete the loop in the resolution.
-- [ ] `Unit.side_of(cell) -> Side` (`FRONT`, `SIDE`, `BACK`, or `NONE` for a tile that shares no edge), from its facing. `Grid.is_next_to(a, b)` for the 4 tiles that share an edge, replacing the `manhattan_distance(...) <= 1` checks.
-- [ ] `check_contact` pins on `BACK`, or from any side while she is collapsed or a trap holds her, and starts a fight otherwise. It no longer asks her cone. When she is already pinned and the enemy cannot join the hold, contact does nothing and the enemy waits (step 11).
-- [ ] The fight exchange reads `side_of` for each enemy every tick and applies `frontal_hit_mana_multiplier` (new in `BalanceConfig`) on `FRONT`. An enemy already fighting her that ends up behind her keeps fighting. An enemy that arrives on a tick lands its hit in that tick's exchange, after her strike; it gets no second attack on its own turn.
-- [ ] Fights, fire, scent and sight stay in the end-of-tick resolution, in the order they have.
-- [ ] Port the tests that assert the old order, and update the tick order in architecture.md.
-- [ ] She moves after the enemies, so she can end her own step next to an alerted enemy. Nothing special happens: she may strike it on that tick (step 7), and its own contact comes on its next turn.
+A design to-do, placed here because it reorders something the refactors after it would otherwise have to carry.
 
 ### 7. Turn in place
 
@@ -200,7 +184,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 **Do.**
 - [ ] `HoldCloseAction.can_apply` holds the cover rule, `ToggleStanceAction` the sight rule, `MoveAction` the swap-and-follow rule and "a fight holds her", and a `DashAction` holds range, cost and cooldown.
 - [ ] The controller keeps `decide`, the follow step and the Dash plans.
-- [ ] `StandScore`: one scoring of a tile and a facing. It counts the enemies that can reach her there, whether any of them can step onto her back tile, and whether the enemy she fights is on her front tile (`Unit.side_of`, step 6). The escape dash, the Dash out of a fight (only to a tile that scores better than where she stands) and the protective landing all pick by it. The weights are in `BalanceConfig`.
+- [ ] `StandScore`: one scoring of a tile and a facing. It counts the enemies that can reach her there, whether any of them can step onto her back tile, and whether the enemy she fights is on her front tile (`Unit.side_of`). The escape dash, the Dash out of a fight (only to a tile that scores better than where she stands) and the protective landing all pick by it. The weights are in `BalanceConfig`.
 - [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with the functions of step 12, over the enemies in her awareness record (step 11) that are after her or inside the fight's noise radius, each joining on the tick it can arrive. It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
 - [ ] An enemy she has only heard enters the forecast with the default enemy numbers times `unknown_enemy_caution_multiplier`, at the fastest chase speed.
 - [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 26).

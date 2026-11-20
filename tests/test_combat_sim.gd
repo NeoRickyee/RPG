@@ -172,3 +172,20 @@ func test_the_log_prints_as_a_readable_story() -> void:
 	_sneak_behind_her()
 	sim.advance_tick()
 	assert_true(str(sim.log).contains("she is pinned by a"), "One line per event, in plain words")
+
+
+func test_in_a_tick_the_enemies_move_before_her() -> void:
+	scene([
+		"##############",
+		"#&......@...a#",
+		"#............#",
+		"##############",
+	], {"a": Vector2.LEFT})
+	alert(enemy(&"a"), sim.protagonist)
+	var events: Array[CombatEvent] = sim.advance_tick()
+	var moves: Array[Unit] = []
+	for event in events:
+		if event is CombatEvents.UnitMoved:
+			moves.append((event as CombatEvents.UnitMoved).unit)
+	assert_true(moves.has(enemy(&"a")) and moves.has(sim.heroine), "Both moved")
+	assert_lt(moves.find(enemy(&"a")), moves.find(sim.heroine), "The enemy first")

@@ -24,8 +24,8 @@ func test_a_self_unpin_turns_the_pin_into_a_fight() -> void:
 		"#..&@.#",
 		"#.....#",
 		"#######",
-	])
-	var pinner: PatrolEnemy = chaser(&"a") # Above her: her blind spot
+	], {"&": Vector2.DOWN})
+	var pinner: PatrolEnemy = chaser(&"a") # Above her while she faces down: her back tile
 	sim.check_contact(pinner)
 	assert_true(sim.pins.is_heroine_pinned(), "Pinned from behind")
 	sim.command_wait()
@@ -74,4 +74,77 @@ func test_a_long_fight_drains_her_to_a_peak_that_drops_nobody() -> void:
 	tick_until(func() -> bool: return body.is_heroine_collapsed(), 60)
 	assert_true(body.is_heroine_collapsed(), "Its hits drained her to a Peak")
 	assert_true(brute.is_active(), "A Peak from hits has no discharge")
-	assert_eq(sim.pins.heroine_pinner, brute, "She collapses and it pins her")
+	assert_false(sim.world.is_heroine_fighting(), "The fight breaks off")
+	sim.command_wait()
+	assert_eq(sim.pins.heroine_pinner, brute, "On its next turn it makes contact and, as she is collapsed, pins her")
+
+
+## Her Hits of `events`, as [attacker, cost] pairs in order, the enemies' and hers.
+func _hits(events: Array[CombatEvent]) -> Array:
+	var result: Array = []
+	for event in events:
+		if event is CombatEvents.Hit:
+			var hit := event as CombatEvents.Hit
+			result.append([hit.attacker, hit.amount])
+	return result
+
+
+func test_an_enemy_that_arrives_hits_once_that_tick_after_her_strike() -> void:
+	scene([
+		"#######",
+		"#.&.a.#",
+		"#.....#",
+		"#.@...#",
+		"#######",
+	], {"a": Vector2.LEFT})
+	var arriving: PatrolEnemy = chaser(&"a")
+	var events: Array[CombatEvent] = []
+	sim.tick_completed.connect(func(_tick: int, logged: Array[CombatEvent]) -> void: events.append_array(logged))
+	sim.command_wait()
+	assert_true(sim.fights.has(arriving), "It reached her front tile and fights her")
+	var hits: Array = _hits(events)
+	assert_eq(hits.size(), 2, "One strike each")
+	assert_eq(hits[0][0], sim.heroine, "Hers first")
+	assert_eq(hits[1][0], arriving, "Then its hit")
+
+
+func test_a_hit_from_her_front_tile_costs_her_less_than_one_from_her_side_or_back() -> void:
+	# b is struck first, so she turns up to it: a is then beside her and c behind her.
+	scene([
+		"######",
+		"#..b.#",
+		"#..&a#",
+		"#..c.#",
+		"#@...#",
+		"######",
+	])
+	for id: StringName in [&"b", &"a", &"c"]:
+		sim.check_contact(chaser(id))
+	var events: Array[CombatEvent] = []
+	sim.tick_completed.connect(func(_tick: int, logged: Array[CombatEvent]) -> void: events.append_array(logged))
+	sim.command_wait()
+	assert_eq(sim.heroine.facing, Vector2.UP, "She faces the one she strikes")
+	var full: float = enemy(&"a").type.attack_mana_cost
+	var cost_by: Dictionary = {}
+	for hit: Array in _hits(events):
+		cost_by[hit[0]] = hit[1]
+	assert_approx(cost_by[enemy(&"b")], full * gs.balance.frontal_hit_mana_multiplier, "From her front: frontal_hit_mana_multiplier")
+	assert_approx(cost_by[enemy(&"a")], full, "From her side: the full cost")
+	assert_approx(cost_by[enemy(&"c")], full, "From her back: the full cost")
+
+
+func test_a_fighter_that_ends_up_behind_her_keeps_fighting() -> void:
+	scene([
+		"######",
+		"#..b.#",
+		"#..&a#",
+		"#..c.#",
+		"#@...#",
+		"######",
+	])
+	for id: StringName in [&"b", &"a", &"c"]:
+		sim.check_contact(chaser(id))
+	sim.command_wait()
+	assert_eq(sim.heroine.side_of(enemy(&"c").cell), Unit.Side.BACK, "She turned her back to it")
+	assert_true(sim.fights.has(enemy(&"c")), "It fights on")
+	assert_false(sim.pins.is_heroine_pinned(), "Only an arrival pins")
