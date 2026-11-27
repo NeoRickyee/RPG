@@ -87,7 +87,7 @@ func scene(rows: Array[String], facings: Dictionary = {}, types: Dictionary = {}
 ## The enemy with this id: the letter it was drawn with in `scene`.
 func enemy(id: StringName) -> PatrolEnemy:
 	for candidate in sim.enemies:
-		if candidate.enemy_id == id:
+		if candidate.id == id:
 			return candidate as PatrolEnemy
 	assert(false, "No enemy '%s' in this combat" % id)
 	return null
@@ -143,6 +143,11 @@ func remember(watcher: Enemy, target: Unit) -> void:
 ## enemies see the whole run (`Unit.moved_through`).
 func dash(unit: Unit, cell: Vector2i) -> void:
 	sim.place_unit(unit, cell)
+
+
+## He is down, as after she fought his attacker off: he lies on his tile until she brings him back.
+func down_him() -> void:
+	sim.protagonist.is_downed = true
 
 
 ## She stays on her tile unless something makes her act (`HOLD_COVER`).

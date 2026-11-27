@@ -11,7 +11,8 @@ var fights: FightSystem
 var fires: FireSystem
 var protagonist: Protagonist
 var heroine: Heroine
-## The sim's own list (never a copy), so the view is always current.
+## The sim's own lists (never copies), so the view is always current.
+var units: Array[Unit]
 var enemies: Array[Enemy]
 
 ## The last answer of `get_enemy_vision_cells` and what the enemies looked like when it was computed.
@@ -27,6 +28,7 @@ func _init(sim: CombatSim) -> void:
 	fights = sim.fights
 	protagonist = sim.protagonist
 	heroine = sim.heroine
+	units = sim.units
 	enemies = sim.enemies
 	fires = sim.fires
 
@@ -35,31 +37,57 @@ func _init(sim: CombatSim) -> void:
 # Occupancy
 # ==============================================================================
 
-## Cells `unit` cannot path through: every other standing unit and, unless `include_fire` is false (a unit
-## running out of fire), every burning cell. This is the one rule for "what is in my way"; a caller that may
-## pass something (he swaps with her, a chaser shoves him aside) erases that cell and says why.
+## Cells `unit` cannot path through: those of every other unit that blocks its tile (`Unit.blocks_its_tile`)
+## and, unless `include_fire` is false (a unit running out of fire), every burning cell. This is the one rule for
+## "what is in my way"; a caller that may pass something (he swaps with her, a chaser shoves him aside) erases
+## that cell and says why.
 func blockers_for(unit: Unit, include_fire: bool = true) -> Dictionary[Vector2i, bool]:
 	var cells: Dictionary[Vector2i, bool] = {}
 	if include_fire:
 		cells = get_burning_cells().duplicate()
-	if unit != protagonist:
-		cells[protagonist.cell] = true
-	if unit != heroine:
-		cells[heroine.cell] = true
-	for enemy in enemies:
-		if enemy != unit and enemy.is_active():
-			cells[enemy.cell] = true
+	for other in units:
+		if other != unit and other.blocks_its_tile():
+			for other_cell in other.get_cells():
+				cells[other_cell] = true
 	return cells
 
 
-## True when a standing unit other than `unit` is on `cell`.
+## True when a unit other than `unit` that blocks its tile stands on `cell`.
 func is_occupied(cell: Vector2i, unit: Unit) -> bool:
-	if (unit != protagonist and protagonist.cell == cell) or (unit != heroine and heroine.cell == cell):
-		return true
-	for enemy in enemies:
-		if enemy != unit and enemy.is_active() and enemy.cell == cell:
+	for other in units:
+		if other != unit and other.blocks_its_tile() and other.get_cells().has(cell):
 			return true
 	return false
+
+
+## The tiles that count as `unit` for anything aimed at it: its own, and those of the unit it holds, so the
+## enemy holding him is struck from any tile next to either of them. Everything that reaches a target (her
+## rescue, a strike) and anything drawn toward one reads this, so a target's size is written once.
+func footprint_of(unit: Unit) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = unit.get_cells().duplicate()
+	if unit is Enemy and pins.protagonist_pinner == unit:
+		cells.append_array(protagonist.get_cells())
+	elif unit is Enemy and pins.heroine_pinner == unit:
+		cells.append_array(heroine.get_cells())
+	return cells
+
+
+## True when `cell` shares an edge with a tile of `unit`'s footprint (`footprint_of`), so `unit` can be struck
+## from there.
+func is_next_to_footprint(cell: Vector2i, unit: Unit) -> bool:
+	return footprint_tile_next_to(cell, unit) != Grid.NO_CELL
+
+
+## The tile of `unit`'s footprint that shares an edge with `cell`: where a strike from `cell` lands, and what the
+## striker faces. Its own tile first when there are several. `Grid.NO_CELL` when none does, or `cell` is in it.
+func footprint_tile_next_to(cell: Vector2i, unit: Unit) -> Vector2i:
+	var footprint: Array[Vector2i] = footprint_of(unit)
+	if footprint.has(cell):
+		return Grid.NO_CELL
+	for tile in footprint:
+		if Grid.is_next_to(cell, tile):
+			return tile
+	return Grid.NO_CELL
 
 
 func get_active_enemy_cells() -> Dictionary[Vector2i, bool]:

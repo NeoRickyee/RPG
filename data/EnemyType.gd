@@ -19,6 +19,8 @@ enum ChaseSpeed {
 @export var max_hp: float = 30.0
 ## `spend_mana` per hit that lands on the heroine.
 @export var attack_mana_cost: float = 6.0
+## It goes for him and holds him even while he is down (combat.md, target priority). Most kinds leave him lying.
+@export var grabs_downed_protagonist: bool = false
 
 @export_group("Senses")
 @export var vision_tiles: float = 5.0

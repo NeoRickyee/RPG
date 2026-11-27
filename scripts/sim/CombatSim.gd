@@ -73,6 +73,9 @@ var fires := FireSystem.new()
 var companion: CompanionController
 var protagonist: Protagonist
 var heroine: Heroine
+## Every unit in the combat, him and her first, then the enemies as they are added: the list anything that is
+## about units in general walks. `enemies` is the same enemies, typed, for what only enemies do.
+var units: Array[Unit] = []
 var enemies: Array[Enemy] = []
 var fog_pings: Array[FogPing] = []
 var room_traps: Array[RoomTrap] = []
@@ -103,6 +106,7 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	protagonist = Protagonist.new()
 	protagonist.inventory = p_inventory if p_inventory != null else Inventory.new(balance.heavy_slots_max)
 	heroine = Heroine.new(body, companion)
+	units = [protagonist, heroine]
 	pins = PinSystem.new()
 	world = WorldView.new(self)
 	pins.changed.connect(_on_pins_changed)
@@ -123,6 +127,7 @@ func add_enemy(enemy: Enemy) -> void:
 	enemy.energy.clear()
 	enemy.blackboard = blackboard
 	enemies.append(enemy)
+	units.append(enemy)
 	_logged_states[enemy] = enemy.state
 
 
@@ -144,10 +149,9 @@ func get_tick_mode() -> TickMode:
 func is_protagonist_spotted() -> bool:
 	if pins.is_protagonist_restrained():
 		return true
-	var heroine_pinned: bool = pins.is_heroine_pinned()
 	for enemy in enemies:
 		if enemy.is_alerted() and not world.is_engaged(enemy):
-			if enemy.select_chase_target(heroine_pinned) == Enemy.ChaseTarget.PROTAGONIST:
+			if enemy.select_chase_target(world) == Enemy.ChaseTarget.PROTAGONIST:
 				return true
 	return false
 
@@ -221,7 +225,7 @@ func advance_tick() -> Array[CombatEvent]:
 
 	# 5. Views.
 	var events: Array[CombatEvent] = log.take_new()
-	for unit: Unit in [protagonist, heroine] + enemies:
+	for unit in units:
 		unit.moved_through.clear()
 		unit.turned_in_place = false
 	tick_completed.emit(tick_count, events)
@@ -256,8 +260,7 @@ func _take_enemy_turn(enemy: Enemy, grant: int) -> void:
 
 ## One action of an AI unit: the unit decides, the sim applies. A turn in place is free: it is applied, and the
 ## unit decides again on the same energy; a second turn in place on the same tick is refused
-## (`TurnAction.can_apply`) and does nothing. Afterwards the heroine engages the enemy holding him if she is now
-## next to it.
+## (`TurnAction.can_apply`) and does nothing.
 func _take_action(unit: Unit) -> void:
 	var action: Action = unit.decide(world)
 	if action is TurnAction:
@@ -270,8 +273,6 @@ func _take_action(unit: Unit) -> void:
 		action.apply(self, unit)
 		if action.ends_turn:
 			unit.energy.clear()
-	if unit == heroine:
-		_engage_protagonist_holder()
 
 
 # ==============================================================================
@@ -279,11 +280,12 @@ func _take_action(unit: Unit) -> void:
 # ==============================================================================
 
 ## The one way an AI unit walks: a step onto the neighbouring `to_cell`. An enemy stepping onto the protagonist
-## shoves him aside first. Refused (returns false) when another standing unit is still on the cell.
+## shoves him aside first, unless he is down (then it steps over him). Refused (returns false) when a unit that
+## blocks its tile is still on the cell.
 func move_unit(unit: Unit, to_cell: Vector2i) -> bool:
 	if to_cell == unit.cell:
 		return false
-	if unit is Enemy and to_cell == protagonist.cell:
+	if unit is Enemy and to_cell == protagonist.cell and protagonist.blocks_its_tile():
 		_knock_aside_protagonist(unit as Enemy)
 	if world.is_occupied(to_cell, unit):
 		return false
@@ -321,15 +323,24 @@ func _on_unit_entered(unit: Unit) -> void:
 		protagonist.inventory.contaminate_crystal()
 
 
-## She reached the enemy holding him: it lets him go (he stays down) and fights her.
+## She reached the enemy holding him: from any tile next to it or to him (`WorldView.is_next_to_footprint`) she
+## strikes it, and it lets him go (he stays down). Next to it, that strike is this tick's exchange and the fight
+## goes on. From beside him it is a strike of its own, unless a fight already holds her; the enemy, now after her,
+## comes for her over him.
 func _engage_protagonist_holder() -> void:
 	var holder: Enemy = pins.protagonist_pinner
 	if holder == null or not holder.is_active() or not world.heroine_can_act():
 		return
-	if not Grid.is_next_to(holder.cell, heroine.cell):
+	if not world.is_next_to_footprint(heroine.cell, holder):
 		return
-	_release_protagonist(true)
-	start_fight(holder)
+	if Grid.is_next_to(holder.cell, heroine.cell):
+		_release_protagonist(true)
+		start_fight(holder)
+	elif not world.is_heroine_fighting():
+		fights.strike(self, holder)
+		_release_protagonist(true)
+		if holder.is_active():
+			holder.alert_on(heroine.cell, true)
 
 
 ## The protagonist stands on the path of an enemy going for her: he is pushed `protagonist_knockaside_tiles`
@@ -442,9 +453,11 @@ func check_contact(enemy: Enemy) -> void:
 		elif not fights.has(enemy):
 			start_fight(enemy)
 		return
-	if fights.has(enemy) or pins.is_protagonist_restrained() or not Grid.is_next_to(enemy.cell, protagonist.cell):
+	if fights.has(enemy) or pins.is_protagonist_restrained():
 		return
-	if enemy.select_chase_target(pins.is_heroine_pinned()) == Enemy.ChaseTarget.PROTAGONIST:
+	if enemy.cell != protagonist.cell and not Grid.is_next_to(enemy.cell, protagonist.cell):
+		return
+	if enemy.select_chase_target(world) == Enemy.ChaseTarget.PROTAGONIST:
 		enemy.face_target(protagonist.cell)
 		pins.set_protagonist_restrained(true, enemy)
 		log.add(CombatEvents.ProtagonistHeld.new(enemy))
@@ -581,6 +594,8 @@ func _break_free() -> void:
 func _release_protagonist(leaves_him_down: bool = false) -> void:
 	var holder: Enemy = pins.protagonist_pinner
 	protagonist.is_downed = protagonist.is_downed or leaves_him_down
+	if leaves_him_down:
+		pins.protagonist_freed_from = holder
 	pins.set_protagonist_restrained(false)
 	if holder != null and holder.is_active():
 		holder.alert_on(protagonist.cell, false)

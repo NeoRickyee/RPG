@@ -63,5 +63,5 @@ func _telemetry_lines() -> Array[String]:
 func _fight_summary() -> String:
 	var parts: Array[String] = []
 	for enemy in sim.world.get_fighting_enemies():
-		parts.append("%s %.0f/%.0f HP" % [enemy.enemy_id, enemy.hp, enemy.type.max_hp])
+		parts.append("%s %.0f/%.0f HP" % [enemy.id, enemy.hp, enemy.type.max_hp])
 	return "none" if parts.is_empty() else ", ".join(parts)

@@ -67,7 +67,7 @@ func test_a_drifting_enemy_loses_the_trail_when_her_scent_is_gone() -> void:
 	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
 	guard_a.receive_mana_scent_pulse(sim.world)
 	assert_true(sim.command_hold_close(true), "Next to a pillar he can hold her close")
-	guard_a.decide_goal(false, body.aura_scent_radius <= 0.01)
+	guard_a.decide_goal(sim.world)
 	assert_eq(guard_a.state, PatrolEnemy.State.PATROL, "With no scent it goes back to its patrol")
 
 
@@ -270,7 +270,7 @@ func test_a_chaser_after_him_that_sees_her_stops_and_freezes_on_her() -> void:
 	assert_eq(watcher.state, PatrolEnemy.State.SUSPICIOUS, "And freezes on `?`")
 	sim.command_wait()
 	assert_eq(watcher.state, PatrolEnemy.State.ALERT, "Still in sight a tick later: `!`")
-	assert_eq(watcher.select_chase_target(false), Enemy.ChaseTarget.HEROINE, "After her, who takes priority")
+	assert_eq(watcher.select_chase_target(sim.world), Enemy.ChaseTarget.HEROINE, "After her, who takes priority")
 
 
 func test_a_chaser_that_has_lost_her_and_sees_him_freezes_on_him() -> void:

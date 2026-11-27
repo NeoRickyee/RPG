@@ -29,13 +29,17 @@ func decide(world: WorldView) -> Action:
 
 	# He is held: she drops everything and goes for his attacker; reaching it turns it into a fight.
 	if world.pins.is_protagonist_restrained() and world.pins.protagonist_pinner != null:
-		return _step_toward(world, world.pins.protagonist_pinner.cell)
+		return _step_toward(world, world.pins.protagonist_pinner)
 
-	# He is down: she goes to him and brings him back.
+	# He is down: once the enemy she freed him from is out of it, she goes to him and brings him back, from his
+	# tile or one next to it. Until then she holds her ground and lets it come to her.
 	if world.protagonist.is_downed:
-		if Grid.is_next_to(heroine.cell, world.protagonist.cell):
+		var foe: Enemy = world.pins.protagonist_freed_from
+		if foe != null and foe.is_alerted():
+			return WaitAction.new()
+		if heroine.cell == world.protagonist.cell or Grid.is_next_to(heroine.cell, world.protagonist.cell):
 			return ReviveAction.new()
-		return _step_toward(world, world.protagonist.cell)
+		return _step_toward(world, world.protagonist)
 
 	if not _is_regrouping(world, heroine.cell):
 		return WaitAction.new() # The 1, 2, 1, 2 cadence starts cleanly when she separates
@@ -55,23 +59,27 @@ func _is_regrouping(world: WorldView, from_cell: Vector2i) -> bool:
 	)
 
 
-## One step toward a free cell next to `target_cell`; ends her turn when she is there or has no way there.
-func _step_toward(world: WorldView, target_cell: Vector2i) -> Action:
-	var next: Vector2i = step_toward_contact(world, target_cell)
+## One step toward a free cell next to `target`; ends her turn when she is there or has no way there.
+func _step_toward(world: WorldView, target: Unit) -> Action:
+	var next: Vector2i = step_toward_contact(world, target)
 	return StepAction.new(next) if next != world.heroine.cell else WaitAction.new()
 
 
-## One step along the shortest path to a free cell next to `target_cell` (her attacker's, or his when he is
-## down). Returns her own cell when she is already next to it or has no way there.
-func step_toward_contact(world: WorldView, target_cell: Vector2i) -> Vector2i:
+## One step along the shortest path to a free cell next to `target`'s footprint (`WorldView.footprint_of`: the
+## enemy holding him counts with him, so she may come at it from beside him). Returns her own cell when she is
+## already next to it or has no way there.
+func step_toward_contact(world: WorldView, target: Unit) -> Vector2i:
 	var map: SimGridMap = world.map
 	var from_cell: Vector2i = world.heroine.cell
-	if Grid.is_next_to(from_cell, target_cell):
+	if world.is_next_to_footprint(from_cell, target):
 		return from_cell
+	var footprint: Array[Vector2i] = world.footprint_of(target)
 	var solid: Dictionary[Vector2i, bool] = world.blockers_for(world.heroine)
 	var sides: Dictionary[Vector2i, bool] = {}
-	for d: Vector2i in Grid.CARDINALS:
-		sides[target_cell + d] = true
+	for tile in footprint:
+		for d: Vector2i in Grid.CARDINALS:
+			if not footprint.has(tile + d):
+				sides[tile + d] = true
 	var path: Array[Vector2i] = map.find_path_to_nearest(from_cell, sides, solid)
 	return path[1] if path.size() >= 2 else from_cell
 

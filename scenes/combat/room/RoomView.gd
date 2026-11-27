@@ -261,23 +261,26 @@ func _play_event(event: CombatEvent) -> void:
 			overlay.show_bloom(sim.heroine.cell, (event as CombatEvents.Peak).bloom_radius_tiles)
 
 
+## One pawn per unit of the combat (`CombatSim.units`), enemies added later included.
 func _ensure_pawns() -> void:
-	var units: Array[Unit] = [sim.protagonist, sim.heroine]
-	units.append_array(sim.enemies)
-	for unit in units:
+	for unit in sim.units:
 		if pawns.has(unit):
 			continue
-		var pawn: PawnView
-		if unit is Enemy:
-			pawn = EnemyPawn.new(unit, sim)
-		elif unit is Heroine:
-			pawn = HeroinePawn.new(unit, sim)
-			(pawn as HeroinePawn).overlay = overlay
-		else:
-			pawn = ProtagonistPawn.new(unit, sim)
+		var pawn: PawnView = _new_pawn(unit)
 		pawn.material = _upright_material
 		pawns[unit] = pawn
 		_sorted.add_child(pawn)
+
+
+## The pawn that draws `unit`: the one place that maps a kind of unit to how it looks.
+func _new_pawn(unit: Unit) -> PawnView:
+	if unit is Enemy:
+		return EnemyPawn.new(unit, sim)
+	if unit is Heroine:
+		var hers := HeroinePawn.new(unit, sim)
+		hers.overlay = overlay
+		return hers
+	return ProtagonistPawn.new(unit, sim)
 
 
 # ==============================================================================

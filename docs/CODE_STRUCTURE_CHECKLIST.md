@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| C. Who is in the room | 8–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
+| C. Who is in the room | 9–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back. Noise is built here, as a system |
 | E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 22–23 | Before the first new light item |
@@ -22,18 +22,7 @@ Stages C and D are the core. G and H can be taken in any order once D is done.
 
 ## C. Who is in the room
 
-The largest change in this file. The code is written around `protagonist`, `heroine` and `enemies`. Phase 4 adds the Inspector (a third kind of unit, who can be grabbed himself), 2x2 bosses and traps that hold enemies. Steps 8 to 11 belong together.
-
-### 8. One list of units
-
-**Why.** `WorldView.blockers_for`, `is_occupied`, `RoomView._ensure_pawns` and `CombatEvent.unit_name` each walk the three kinds by hand, and "out of it" is spelled three ways (`Enemy.is_active()`, `Protagonist.is_downed`, `body.is_heroine_collapsed()`).
-
-**Gain.** Occupancy, pawns and log names need no type checks. A new kind of unit is added in one place.
-
-**Do.**
-- [ ] `CombatSim.units: Array[Unit]`, the list everything iterates. The two named references stay.
-- [ ] `Unit.id` (today only `Enemy.enemy_id`) and `Unit.is_standing()`.
-- [ ] Rewrite the four walkers above over `units`.
+The largest change in this file. Phase 4 adds the Inspector (a third kind of unit, who can be grabbed himself), 2x2 bosses and traps that hold enemies. `CombatSim.units` is the one list of units; steps 9 to 11 belong together.
 
 ### 9. A unit occupies cells
 
@@ -42,8 +31,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 **Gain.** Nothing changes for today's units; a boss overrides one method.
 
 **Do.**
-- [ ] `Unit.get_cells()` (one cell by default).
-- [ ] Occupancy, contact (adjacency), fire and the pawn's footprint ask it. Paths still start from `cell`, its anchor.
+- [ ] Contact (adjacency), fire and the pawn's footprint ask `Unit.get_cells()`, as occupancy and `WorldView.footprint_of` already do. Paths still start from `cell`, its anchor.
 
 ### 10. A pin is a record of who holds whom, and `PinSystem` owns its rules
 

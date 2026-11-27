@@ -33,13 +33,7 @@ func exchange_blows(sim: CombatSim) -> void:
 	if fighters.is_empty():
 		return
 	var body: HeroineBody = sim.body
-	var target: Enemy = fighters[0]
-	sim.heroine.face_target(target.cell)
-	var damage: float = sim.balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
-	if target.is_alerted():
-		damage *= sim.balance.alerted_damage_multiplier
-	body.spend_mana(sim.balance.heroine_attack_mana_cost)
-	sim.damage_enemy(target, damage, sim.heroine)
+	strike(sim, fighters[0])
 	for enemy in fighters:
 		if body.is_heroine_collapsed():
 			break
@@ -49,3 +43,17 @@ func exchange_blows(sim: CombatSim) -> void:
 				cost *= sim.balance.frontal_hit_mana_multiplier
 			sim.log.add(CombatEvents.Hit.new(enemy, sim.heroine, cost))
 			body.spend_mana(cost)
+
+
+## Her one attack, on `target`: she faces the tile of its footprint next to her (`WorldView.footprint_tile_next_to`,
+## so a strike on the enemy holding him from beside him faces him), pays `heroine_attack_mana_cost` and deals
+## `heroine_attack_damage`, times `alerted_damage_multiplier` against an alerted target and her weakened multiplier.
+func strike(sim: CombatSim, target: Enemy) -> void:
+	var body: HeroineBody = sim.body
+	var at: Vector2i = sim.world.footprint_tile_next_to(sim.heroine.cell, target)
+	sim.heroine.face_target(at if at != Grid.NO_CELL else target.cell)
+	var damage: float = sim.balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
+	if target.is_alerted():
+		damage *= sim.balance.alerted_damage_multiplier
+	body.spend_mana(sim.balance.heroine_attack_mana_cost)
+	sim.damage_enemy(target, damage, sim.heroine)

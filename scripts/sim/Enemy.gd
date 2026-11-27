@@ -26,7 +26,6 @@ class VisionResult:
 	var target_is_heroine: bool = false
 
 
-var enemy_id: StringName = &"enemy"
 ## Its numbers (`data/enemies/`). Setting it refills its HP.
 var type: EnemyType = EnemyType.new():
 	set(value):
@@ -72,6 +71,11 @@ func is_active() -> bool:
 	return not is_incapacitated
 
 
+## Knocked out, it lies on its tile and others step over it.
+func is_standing() -> bool:
+	return is_active()
+
+
 func is_alerted() -> bool:
 	return is_active() and state == State.ALERT
 
@@ -104,17 +108,18 @@ func remember_sighting(target_cell: Vector2i, target_is_heroine: bool) -> void:
 		last_seen_protagonist_cell = target_cell
 
 
-## Target priority: the free heroine first, then the protagonist; only targets it has seen.
-func select_chase_target(heroine_is_pinned: bool) -> ChaseTarget:
-	if not heroine_is_pinned and last_seen_heroine_cell != Grid.NO_CELL:
+## Target priority: the free heroine first, then the protagonist; only targets it has seen. He is no target while
+## he is down, except for kinds that grab him then (`EnemyType.grabs_downed_protagonist`).
+func select_chase_target(world: WorldView) -> ChaseTarget:
+	if not world.pins.is_heroine_pinned() and last_seen_heroine_cell != Grid.NO_CELL:
 		return ChaseTarget.HEROINE
-	if last_seen_protagonist_cell != Grid.NO_CELL:
+	if last_seen_protagonist_cell != Grid.NO_CELL and (not world.protagonist.is_downed or type.grabs_downed_protagonist):
 		return ChaseTarget.PROTAGONIST
 	return ChaseTarget.NONE
 
 
-func get_chase_goal(heroine_is_pinned: bool) -> Vector2i:
-	match select_chase_target(heroine_is_pinned):
+func get_chase_goal(world: WorldView) -> Vector2i:
+	match select_chase_target(world):
 		ChaseTarget.HEROINE:
 			return last_seen_heroine_cell
 		ChaseTarget.PROTAGONIST:

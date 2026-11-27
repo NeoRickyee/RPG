@@ -23,7 +23,7 @@ func _init(
 	p_waypoints: Array[Vector2i] = [],
 	p_type: EnemyType = null
 ) -> void:
-	enemy_id = p_id
+	id = p_id
 	type = p_type if p_type != null else load(DEFAULT_TYPE_PATH) as EnemyType
 	cell = p_start_cell
 	facing = p_facing.normalized() if p_facing.length_squared() > 0.01 else Vector2.LEFT
@@ -46,12 +46,11 @@ func decide(world: WorldView) -> Action:
 	if world.is_engaged(self):
 		return WaitAction.new()
 	if blackboard != null:
-		blackboard.clear_post(enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
-	var heroine_is_pinned: bool = world.pins.is_heroine_pinned()
-	_goal = decide_goal(heroine_is_pinned, world.body.aura_scent_radius <= 0.01)
+		blackboard.clear_post(id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
+	_goal = decide_goal(world)
 	if _goal == Grid.NO_CELL:
 		return null
-	var chases_her: bool = state == State.ALERT and select_chase_target(heroine_is_pinned) == ChaseTarget.HEROINE
+	var chases_her: bool = state == State.ALERT and select_chase_target(world) == ChaseTarget.HEROINE
 	var solid: Dictionary[Vector2i, bool] = _blockers(world, chases_her)
 	var keep_in_view: bool = state == State.ALERT
 	var next: Vector2i = _step_toward(world, cell, _goal, solid, keep_in_view)
@@ -65,20 +64,20 @@ func decide(world: WorldView) -> Action:
 
 ## Picks this action's destination and applies the state changes that come with deciding.
 ## Returns `Grid.NO_CELL` when it should stay put (a frozen `?` enemy never moves).
-func decide_goal(heroine_is_pinned: bool, aura_is_suppressed: bool) -> Vector2i:
+func decide_goal(world: WorldView) -> Vector2i:
 	if not is_active() or state == State.SUSPICIOUS:
 		return Grid.NO_CELL
-	if state == State.SCENT_DRIFT and aura_is_suppressed:
+	if state == State.SCENT_DRIFT and world.body.aura_scent_radius <= 0.01:
 		state = State.PATROL # Aura at 0 (`[Hold Close]`): the trail is lost
 		investigate_target_cell = Grid.NO_CELL
 	if state == State.PATROL and patrol_waypoints.size() > 1:
 		if cell == patrol_waypoints[current_waypoint_index % patrol_waypoints.size()]:
 			current_waypoint_index = (current_waypoint_index + 1) % patrol_waypoints.size()
-	var goal: Vector2i = _goal_without_side_effects(heroine_is_pinned)
+	var goal: Vector2i = _goal_without_side_effects(world)
 	return goal if goal != cell else Grid.NO_CELL
 
 
-func _goal_without_side_effects(heroine_is_pinned: bool) -> Vector2i:
+func _goal_without_side_effects(world: WorldView) -> Vector2i:
 	match state:
 		State.PATROL:
 			if patrol_waypoints.is_empty():
@@ -90,7 +89,7 @@ func _goal_without_side_effects(heroine_is_pinned: bool) -> Vector2i:
 		State.SCENT_DRIFT:
 			return investigate_target_cell if investigate_target_cell != Grid.NO_CELL else cell
 		State.ALERT:
-			return get_chase_goal(heroine_is_pinned)
+			return get_chase_goal(world)
 	return cell
 
 
@@ -104,7 +103,7 @@ func _decide_fire_escape(world: WorldView) -> Action:
 	if path.is_empty():
 		return StepAction.new(cell, true)
 	if blackboard != null:
-		blackboard.post(enemy_id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, path[path.size() - 1])
+		blackboard.post(id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, path[path.size() - 1])
 	return StepAction.new(path[1], true)
 
 
@@ -165,7 +164,7 @@ func get_intent_preview_cells(world: WorldView, steps: int) -> Array[Vector2i]:
 	var preview: Array[Vector2i] = [cell]
 	if not is_active() or state == State.SUSPICIOUS or world.is_engaged(self):
 		return preview
-	var goal: Vector2i = _goal_without_side_effects(world.pins.is_heroine_pinned())
+	var goal: Vector2i = _goal_without_side_effects(world)
 	if goal == Grid.NO_CELL:
 		return preview
 	var path: Array[Vector2i] = world.map.get_grid_path(cell, goal)
@@ -205,7 +204,7 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 		return result
 
 	var heroine_is_pinned: bool = world.pins.is_heroine_pinned()
-	var chasing: ChaseTarget = select_chase_target(heroine_is_pinned) if state == State.ALERT else ChaseTarget.NONE
+	var chasing: ChaseTarget = select_chase_target(world) if state == State.ALERT else ChaseTarget.NONE
 	var protagonist_cell: Vector2i = world.protagonist.cell
 	var heroine_cell: Vector2i = world.heroine.cell
 	var sees_protagonist: bool = _sees_unit_on(world, protagonist_cell)
@@ -263,11 +262,13 @@ func look_mid_turn(world: WorldView, steps_left: int, first: bool) -> bool:
 	if not is_alerted() or world.is_engaged(self) or world.is_burning(cell):
 		return false
 	var heroine_is_pinned: bool = world.pins.is_heroine_pinned()
-	var chasing: ChaseTarget = select_chase_target(heroine_is_pinned)
+	var chasing: ChaseTarget = select_chase_target(world)
 	if chasing == ChaseTarget.NONE:
 		return false
 	var chases_her: bool = chasing == ChaseTarget.HEROINE
-	var chased: Unit = world.heroine if chases_her else world.protagonist
+	var chased: Unit = world.protagonist
+	if chases_her:
+		chased = world.heroine
 	var sees_heroine: bool = _sees_unit_on(world, world.heroine.cell)
 	var sees_protagonist: bool = _sees_unit_on(world, world.protagonist.cell)
 	var sees_chased: bool = sees_heroine if chases_her else sees_protagonist
@@ -334,7 +335,7 @@ func _last_seen_on_move(world: WorldView, unit: Unit) -> Vector2i:
 
 ## Whether, after the `steps` it has left this turn toward its chase goal, it would see `target_cell`.
 func _would_see_after(world: WorldView, target_cell: Vector2i, steps: int, chases_her: bool) -> bool:
-	var goal: Vector2i = get_chase_goal(world.pins.is_heroine_pinned())
+	var goal: Vector2i = get_chase_goal(world)
 	var solid: Dictionary[Vector2i, bool] = _blockers(world, chases_her)
 	var at: Vector2i = cell
 	var looking: Vector2 = facing

@@ -327,7 +327,7 @@ func test_encounter_markers_fill_the_combat() -> void:
 	assert_eq(sim.protagonist.facing, Vector2.RIGHT, "Facing the way the marker says")
 	assert_eq(sim.enemies.size(), 2, "One enemy per spawn marker")
 	var first := sim.enemies[0] as PatrolEnemy
-	assert_eq(first.enemy_id, &"enemy_01", "The marker's name is the enemy's id")
+	assert_eq(first.id, &"enemy_01", "The marker's name is the enemy's id")
 	assert_eq(first.cell, Vector2i(9, 5), "It starts on its marker")
 	assert_eq(first.patrol_waypoints, [Vector2i(9, 5), Vector2i(7, 5), Vector2i(7, 9), Vector2i(9, 9)] as Array[Vector2i], "Its route is its cell, then its child markers")
 	assert_eq(first.type, EnemyTypes.PATROL, "Its kind is the marker's EnemyType")
@@ -367,3 +367,13 @@ func test_events_play_without_changing_the_sim() -> void:
 	assert_eq(room.overlay._blooms.size(), 1, "Her Peak shows as a bloom")
 	room.overlay._process(RoomOverlay.BLOOM_SEC + 0.1)
 	assert_eq(room.overlay._blooms.size(), 0, "Which fades out")
+
+
+func test_a_unit_lying_on_the_floor_is_drawn_under_one_standing_on_its_tile() -> void:
+	var room: RoomView = _sandbox_with_sim()
+	var sim: CombatSim = room.sim
+	var knocked_out := PatrolEnemy.new(&"down", sim.heroine.cell, Vector2.LEFT, [sim.heroine.cell])
+	sim.add_enemy(knocked_out)
+	knocked_out.incapacitate()
+	room.refresh()
+	assert_lt(room.pawns[knocked_out].position.y, room.pawns[sim.heroine].position.y, "It sorts before her, so she is drawn over it")

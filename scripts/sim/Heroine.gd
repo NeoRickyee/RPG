@@ -19,8 +19,18 @@ var brain: CompanionController
 
 
 func _init(p_body: HeroineBody, p_brain: CompanionController) -> void:
+	id = &"heroine"
 	body = p_body
 	brain = p_brain
+
+
+func is_standing() -> bool:
+	return not body.is_heroine_collapsed()
+
+
+## Collapsed, she still blocks her tile.
+func blocks_its_tile() -> bool:
+	return true
 
 
 func decide(world: WorldView) -> Action:

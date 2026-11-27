@@ -4,7 +4,7 @@
 
 - One tile is 32x32 px. Movement is 4-directional (no diagonals).
 - Every human-sized character occupies one tile: a 32x32 collider, a 32x48 walk sprite and a 64x64 encounter sprite. Only the Shortcut Brute and the large bosses differ (see [bosses.md](bosses.md)).
-- "Next to" a unit means the 4 tiles that share an edge with its tile: movement, contact and attacks use those. A ring around a unit is a circle of 1.5 tiles, which covers all 8 neighbours under the quarter-tile rule (see Vision). The crystal hand-off uses those 8 tiles too.
+- "Next to" a unit means the 4 tiles that share an edge with its tile: movement, contact and attacks use those. A target that covers several tiles, such as an enemy together with the unit it holds, is next to every tile that shares an edge with one of them (6 for a pair). A ring around a unit is a circle of 1.5 tiles, which covers all 8 neighbours under the quarter-tile rule (see Vision). The crystal hand-off uses those 8 tiles too.
 - Rooms are 18x12 to 24x16 tiles, so a whole room fits on screen at 2x zoom.
 - Close-contact moves such as a lunge or `[Hold Close]` play a 0.15–0.25 s sprite tween of 10–14 px across the tile edge. Logical positions never leave the grid.
 

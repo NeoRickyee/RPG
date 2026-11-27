@@ -4,8 +4,8 @@ extends Node2D
 ## (`sync`). The graybox figures are drawn in code by the subclasses; final art replaces `_draw_figure` with
 ## sprites inside this node and nothing else changes.
 ##
-## The node's origin is its sort line, `SORT_BIAS_PX` south of the feet, so a pawn standing just north of a wall
-## or a cabinet is drawn behind it.
+## The node's origin is its sort line, `SORT_BIAS_PX` south of the feet for a standing unit, so a pawn standing
+## just north of a wall## or a cabinet is drawn behind it.
 
 const SORT_BIAS_PX: float = 7.0
 const STEP_SEC: float = 0.12
@@ -18,6 +18,7 @@ var unit: Unit
 var sim: CombatSim
 
 var _shown_cell: Vector2i = Grid.NO_CELL
+var _shown_bias: float = SORT_BIAS_PX
 var _shown_offset := Vector2.ZERO
 var _tween: Tween = null
 
@@ -30,7 +31,7 @@ func _init(p_unit: Unit, p_sim: CombatSim) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
-		RoomView.light_upright(self, position.y - SORT_BIAS_PX, 0.0)
+		RoomView.light_upright(self, position.y - _shown_bias, 0.0)
 
 
 ## Brings the pawn up to date with its unit: where it stands (snapping if it is somewhere else), how it leans,
@@ -40,7 +41,7 @@ func sync() -> void:
 	var offset: Vector2 = _pose_offset()
 	if unit.cell != _shown_cell:
 		_place(unit.cell, offset, false)
-	elif offset != _shown_offset:
+	elif offset != _shown_offset or _sort_bias() != _shown_bias:
 		_place(unit.cell, offset, true)
 	queue_redraw()
 
@@ -73,6 +74,12 @@ func _is_shown() -> bool:
 	return true
 
 
+## Where its sort line sits below its feet: a unit lying on the floor (knocked out, down, collapsed) sorts at its
+## feet, so anyone standing on or beside its tile is drawn over it.
+func _sort_bias() -> float:
+	return SORT_BIAS_PX if unit.is_standing() else 0.0
+
+
 ## Room px this pawn leans away from the centre of its cell (a grab, an embrace).
 func _pose_offset() -> Vector2:
 	return Vector2.ZERO
@@ -84,14 +91,15 @@ func _draw_figure(_font: Font) -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0.0, -SORT_BIAS_PX), 0.0, Vector2(DRAW_SCALE, DRAW_SCALE))
+	draw_set_transform(Vector2(0.0, -_shown_bias), 0.0, Vector2(DRAW_SCALE, DRAW_SCALE))
 	_draw_figure(ThemeDB.fallback_font)
 
 
 func _place(cell: Vector2i, offset: Vector2, animated: bool) -> void:
 	_shown_cell = cell
 	_shown_offset = offset
-	var target: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * float(Grid.TILE_PX) + offset + Vector2(0.0, SORT_BIAS_PX)
+	_shown_bias = _sort_bias()
+	var target: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * float(Grid.TILE_PX) + offset + Vector2(0.0, _shown_bias)
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	if animated and _can_animate():

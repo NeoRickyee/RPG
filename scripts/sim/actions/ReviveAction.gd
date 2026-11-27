@@ -11,4 +11,5 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 	actor.face_target(sim.protagonist.cell)
 	sim.body.spend_mana(sim.balance.protagonist_revive_mana_cost)
 	sim.protagonist.is_downed = false
+	sim.pins.protagonist_freed_from = null
 	sim.log.add(CombatEvents.ProtagonistRevived.new())

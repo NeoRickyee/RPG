@@ -60,7 +60,7 @@ Below 40 instability she can shrink her own scent ring by 70% at no cost. Above 
 
 ## Freeing the protagonist
 
-When he is pinned and she is free, she drops everything and runs the shortest path to his attacker at 1.5 tiles per tick. When she reaches it, it lets go of him and fights her as an ordinary enemy (see [combat.md](combat.md)). He stays down. Once the fight is over she goes to him and spends `protagonist_revive_mana_cost` (15) to bring him back.
+When he is pinned and she is free, she drops everything and runs at 1.5 tiles per tick by the shortest path to a tile next to his attacker or next to him: the two of them count as one target. She strikes, and it lets go of him and fights her as an ordinary enemy (see [combat.md](combat.md)). He stays down, and she holds her ground until it is down. Then she goes to him and spends `protagonist_revive_mana_cost` (15) to bring him back.
 
 ## Arriving late
 

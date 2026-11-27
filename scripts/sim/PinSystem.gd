@@ -27,6 +27,9 @@ var heroine_pin_ticks: int = 0
 var _protagonist_restrained: bool = false
 ## Enemy holding the protagonist, when known.
 var protagonist_pinner: Enemy = null
+## The enemy she freed him from while he is still down: she brings him back once it is out of it (combat.md, target
+## priority 4), so a holder she struck from beside him does not find her kneeling.
+var protagonist_freed_from: Enemy = null
 
 
 func is_heroine_pinned() -> bool:

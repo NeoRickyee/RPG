@@ -8,3 +8,12 @@ extends Unit
 var is_downed: bool = false
 ## What he carries (`GameState.inventory` in the game, a fresh one in tests).
 var inventory: Inventory
+
+
+func _init() -> void:
+	id = &"protagonist"
+
+
+## Down, he lies on his tile: anyone may step over him or stop on it, and nobody shoves him aside.
+func is_standing() -> bool:
+	return not is_downed

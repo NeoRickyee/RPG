@@ -367,18 +367,25 @@ func test_freed_from_a_trap_she_has_nobody_to_fight() -> void:
 
 func test_while_she_is_pinned_an_enemy_goes_for_him_and_holds_him() -> void:
 	var hunter: PatrolEnemy = _hunter_pins_him()
-	assert_eq(hunter.select_chase_target(true), Enemy.ChaseTarget.PROTAGONIST, "She is pinned: he is the target")
+	assert_eq(hunter.select_chase_target(sim.world), Enemy.ChaseTarget.PROTAGONIST, "She is pinned: he is the target")
 	assert_true(sim.pins.is_protagonist_restrained(), "Contact pins him")
 	assert_eq(sim.pins.protagonist_pinner, hunter, "PinSystem records who holds him")
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "He is spotted: no observation loop")
 
 
-func test_she_frees_him_by_reaching_his_attacker() -> void:
+func test_she_frees_him_by_striking_his_attacker_from_beside_him() -> void:
+	# He is between her and it: she reaches the tile next to him, which is next to the two of them.
 	var hunter: PatrolEnemy = _hunter_pins_him()
 	_she_comes_for_him()
-	assert_false(sim.pins.is_protagonist_restrained(), "When she reaches it, it lets him go")
-	assert_true(sim.fights.has(hunter), "And fights her")
+	assert_false(sim.pins.is_protagonist_restrained(), "Her strike makes it let him go")
+	assert_true(Grid.is_next_to(sim.heroine.cell, sim.protagonist.cell), "She struck from beside him")
+	assert_lt(hunter.hp, hunter.type.max_hp, "It took her hit")
 	assert_true(sim.protagonist.is_downed, "He stays down")
+	var his: Vector2i = sim.protagonist.cell
+	sim.command_wait()
+	assert_true(sim.fights.has(hunter), "It comes for her over him and fights her")
+	assert_eq(hunter.cell, his, "Standing on his tile")
+	assert_eq(sim.protagonist.cell, his, "Stepped over, not shoved aside")
 
 
 func test_downed_he_cannot_move_or_use_items_but_time_passes() -> void:
@@ -421,7 +428,44 @@ func test_his_holder_lets_him_go_for_a_tier_0_heroine() -> void:
 	body.trigger_peak() # Collapsed at TIER_0, inside its cone
 	sim.command_wait()
 	assert_false(sim.pins.is_protagonist_restrained(), "It lets him go when it sees her at TIER_0")
-	assert_eq(holder.select_chase_target(false), Enemy.ChaseTarget.HEROINE, "And goes for her")
+	assert_eq(holder.select_chase_target(sim.world), Enemy.ChaseTarget.HEROINE, "And goes for her")
 	tick_until(func() -> bool: return sim.pins.is_heroine_pinned(), 10)
 	assert_eq(sim.pins.heroine_pinner, holder, "It pins her during the collapse")
 	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_HARD_ESCALATION, "Which is the TIER_0 grab")
+
+
+func test_she_frees_him_from_its_side_and_fights_it_on_that_tick() -> void:
+	scene([
+		"##########",
+		"#&....a@.#",
+		"##########",
+		"##########",
+	], {"a": Vector2.RIGHT})
+	body.add_instability(TIER_2_INSTABILITY)
+	sim.pins.start_heroine_pin(null)
+	var holder: PatrolEnemy = enemy(&"a")
+	alert(holder, sim.protagonist)
+	sim.check_contact(holder)
+	assert_true(sim.pins.is_protagonist_restrained(), "It holds him")
+	_she_comes_for_him()
+	assert_true(Grid.is_next_to(sim.heroine.cell, holder.cell), "She reached it")
+	assert_true(sim.fights.has(holder), "It let him go and fights her at once")
+
+
+func test_only_kinds_that_say_so_grab_him_while_he_is_down() -> void:
+	var grabber := type_with_hp(EnemyTypes.PATROL.max_hp)
+	grabber.grabs_downed_protagonist = true
+	scene([
+		"########",
+		"#.ab@..#",
+		"########",
+		"#&######",
+		"########",
+	], {"a": Vector2.RIGHT, "b": Vector2.RIGHT}, {"b": grabber})
+	down_him()
+	for id: StringName in [&"a", &"b"]:
+		alert(enemy(id), sim.protagonist)
+	sim.check_contact(enemy(&"a"))
+	assert_false(sim.pins.is_protagonist_restrained(), "Not a kind that grabs him lying down")
+	sim.check_contact(enemy(&"b"))
+	assert_eq(sim.pins.protagonist_pinner, enemy(&"b"), "This kind does")

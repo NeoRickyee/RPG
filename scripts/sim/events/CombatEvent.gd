@@ -9,10 +9,4 @@ var tick: int = 0
 
 ## A short name for a unit in log lines.
 static func unit_name(unit: Unit) -> String:
-	if unit is Enemy:
-		return String((unit as Enemy).enemy_id)
-	if unit is Heroine:
-		return "heroine"
-	if unit is Protagonist:
-		return "protagonist"
-	return "nobody"
+	return "nobody" if unit == null else String(unit.id)

@@ -13,6 +13,8 @@ enum Side {
 	BACK = 3,
 }
 
+## Its name in the log and on the squad blackboard: an enemy's own id, `&"protagonist"`, `&"heroine"`.
+var id: StringName = &"unit"
 var cell: Vector2i = Vector2i.ZERO
 var facing: Vector2 = Vector2.RIGHT
 var energy: ActionEnergy = ActionEnergy.new()
@@ -31,6 +33,21 @@ func _init(p_cell: Vector2i = Vector2i.ZERO, p_facing: Vector2 = Vector2.RIGHT) 
 ## Energy one action costs in the unit's current state (its speed).
 func get_action_energy_cost(world: WorldView) -> int:
 	return world.balance.base_tick_energy_threshold
+
+
+## Up and able to act: not knocked out, down or collapsed.
+func is_standing() -> bool:
+	return true
+
+
+## Other units cannot step onto its tile. A unit lying on the floor that others may step over does not block.
+func blocks_its_tile() -> bool:
+	return is_standing()
+
+
+## The tiles it covers. One for every unit today; a 2x2 boss will cover four.
+func get_cells() -> Array[Vector2i]:
+	return [cell] as Array[Vector2i]
 
 
 ## What the unit does with its next action, or null to do nothing and keep its energy.
