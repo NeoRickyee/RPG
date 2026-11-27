@@ -41,7 +41,7 @@ func _init(
 func decide(world: WorldView) -> Action:
 	if not is_active():
 		return null
-	if world.is_burning(cell) and not world.pins.is_pinner(self):
+	if world.is_in_fire(self) and not world.pins.is_pinner(self):
 		return _decide_fire_escape(world)
 	if world.is_engaged(self):
 		return WaitAction.new()
@@ -259,7 +259,7 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 ## its turn: the free heroine while it is after him, or him once it has lost her, meaning it does not see her now
 ## and will not at the end of the steps it has left this turn.
 func look_mid_turn(world: WorldView, steps_left: int, first: bool) -> bool:
-	if not is_alerted() or world.is_engaged(self) or world.is_burning(cell):
+	if not is_alerted() or world.is_engaged(self) or world.is_in_fire(self):
 		return false
 	var heroine_is_pinned: bool = world.pins.is_heroine_pinned()
 	var chasing: ChaseTarget = select_chase_target(world)

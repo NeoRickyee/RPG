@@ -69,6 +69,27 @@ func side_of(other_cell: Vector2i) -> Unit.Side:
 	return Unit.Side.SIDE
 
 
+## The tile of this unit that shares an edge with a tile of `other`, or `Grid.NO_CELL` when none does. For a unit
+## of one tile it is that tile; a bigger unit touches others with one of its tiles.
+func cell_next_to(other: Unit) -> Vector2i:
+	for mine in get_cells():
+		for theirs in other.get_cells():
+			if Grid.is_next_to(mine, theirs):
+				return mine
+	return Grid.NO_CELL
+
+
+## A tile of this unit shares an edge with a tile of `other`: what contact, fights and attacks mean by "next to".
+func is_next_to(other: Unit) -> bool:
+	return cell_next_to(other) != Grid.NO_CELL
+
+
+## Which side of this unit `other` is on (`side_of`), read from the tile of `other` that touches it.
+func side_of_unit(other: Unit) -> Unit.Side:
+	var theirs: Vector2i = other.cell_next_to(self)
+	return Unit.Side.NONE if theirs == Grid.NO_CELL else side_of(theirs)
+
+
 ## Its move since the end of the last tick (`moved_through`), or just its tile when it has not moved.
 func get_moved_through() -> Array[Vector2i]:
 	if moved_through.is_empty():

@@ -110,6 +110,14 @@ func is_burning(cell: Vector2i) -> bool:
 	return fires.is_burning(cell)
 
 
+## True when any tile of `unit` burns.
+func is_in_fire(unit: Unit) -> bool:
+	for unit_cell in unit.get_cells():
+		if fires.is_burning(unit_cell):
+			return true
+	return false
+
+
 ## Lit by a wall camera or by fire.
 func is_cell_lit(cell: Vector2i) -> bool:
 	return map.is_cell_camera_lit(cell) or is_burning(cell)

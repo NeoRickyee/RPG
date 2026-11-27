@@ -37,7 +37,7 @@ func decide(world: WorldView) -> Action:
 		var foe: Enemy = world.pins.protagonist_freed_from
 		if foe != null and foe.is_alerted():
 			return WaitAction.new()
-		if heroine.cell == world.protagonist.cell or Grid.is_next_to(heroine.cell, world.protagonist.cell):
+		if world.protagonist.get_cells().has(heroine.cell) or heroine.is_next_to(world.protagonist):
 			return ReviveAction.new()
 		return _step_toward(world, world.protagonist)
 
@@ -269,7 +269,7 @@ func plan_escape_dash(world: WorldView) -> Action:
 	for enemy in world.enemies:
 		if world.fights.has(enemy):
 			engaged.append(enemy.cell)
-		elif enemy.is_alerted() and not world.is_engaged(enemy) and Grid.is_next_to(enemy.cell, heroine.cell):
+		elif enemy.is_alerted() and not world.is_engaged(enemy) and enemy.is_next_to(heroine):
 			engaged.append(enemy.cell)
 	if engaged.size() < 2 or not can_dash_now(world):
 		return null

@@ -187,3 +187,17 @@ func pin_resolutions() -> Array:
 
 func assert_approx(actual: float, expected: float, message: String, eps: float = 0.01) -> void:
 	assert_true(absf(actual - expected) <= eps, "%s (expected %.4f, got %.4f)" % [message, expected, actual])
+
+
+## An enemy two tiles wide (its anchor and the tile to its right), for rules that must hold for big units.
+class WideEnemy extends PatrolEnemy:
+	func get_cells() -> Array[Vector2i]:
+		return [cell, cell + Vector2i.RIGHT] as Array[Vector2i]
+
+
+## A `WideEnemy` with its anchor on `cell`, alerted on her.
+func wide_chaser(cell: Vector2i) -> PatrolEnemy:
+	var wide := WideEnemy.new(&"wide", cell, Vector2.LEFT, [cell])
+	sim.add_enemy(wide)
+	alert(wide, sim.heroine)
+	return wide

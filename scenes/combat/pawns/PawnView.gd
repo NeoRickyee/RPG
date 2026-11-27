@@ -74,6 +74,15 @@ func _is_shown() -> bool:
 	return true
 
 
+## The middle of all its tiles (`Unit.get_cells`), in tiles from its anchor cell's corner: (0.5, 0.5) for one tile.
+func _footprint_centre() -> Vector2:
+	var sum := Vector2.ZERO
+	var cells: Array[Vector2i] = unit.get_cells()
+	for unit_cell in cells:
+		sum += Vector2(unit_cell - unit.cell)
+	return sum / float(cells.size()) + Vector2(0.5, 0.5)
+
+
 ## Where its sort line sits below its feet: a unit lying on the floor (knocked out, down, collapsed) sorts at its
 ## feet, so anyone standing on or beside its tile is drawn over it.
 func _sort_bias() -> float:
@@ -99,7 +108,7 @@ func _place(cell: Vector2i, offset: Vector2, animated: bool) -> void:
 	_shown_cell = cell
 	_shown_offset = offset
 	_shown_bias = _sort_bias()
-	var target: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * float(Grid.TILE_PX) + offset + Vector2(0.0, _shown_bias)
+	var target: Vector2 = (Vector2(cell) + _footprint_centre()) * float(Grid.TILE_PX) + offset + Vector2(0.0, _shown_bias)
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	if animated and _can_animate():

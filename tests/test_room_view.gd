@@ -377,3 +377,19 @@ func test_a_unit_lying_on_the_floor_is_drawn_under_one_standing_on_its_tile() ->
 	knocked_out.incapacitate()
 	room.refresh()
 	assert_lt(room.pawns[knocked_out].position.y, room.pawns[sim.heroine].position.y, "It sorts before her, so she is drawn over it")
+
+
+class WideEnemy extends PatrolEnemy:
+	func get_cells() -> Array[Vector2i]:
+		return [cell, cell + Vector2i.RIGHT] as Array[Vector2i]
+
+
+func test_a_big_unit_stands_centred_on_all_its_tiles() -> void:
+	var room: RoomView = _sandbox_with_sim()
+	var sim: CombatSim = room.sim
+	var anchor := Vector2i(8, 9)
+	var wide := WideEnemy.new(&"wide", anchor, Vector2.LEFT, [anchor])
+	sim.add_enemy(wide)
+	room.refresh()
+	var unit: Unit = wide
+	assert_eq(room.pawns[unit].position.x, float((anchor.x + 1) * Grid.TILE_PX), "On the edge between its two tiles")

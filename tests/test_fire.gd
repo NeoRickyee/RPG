@@ -208,3 +208,9 @@ func test_fire_on_her_at_tier_0_is_the_only_game_over() -> void:
 	var tick: int = sim.tick_count
 	sim.command_wait()
 	assert_eq(sim.tick_count, tick, "Nothing advances after it")
+
+
+func test_a_big_enemy_is_in_fire_when_any_of_its_tiles_burns() -> void:
+	var wide: PatrolEnemy = wide_chaser(sim.heroine.cell + Vector2i(0, 3))
+	sim.ignite([wide.cell + Vector2i.RIGHT] as Array[Vector2i], 2)
+	assert_true(sim.world.is_in_fire(wide), "Only its right tile burns")

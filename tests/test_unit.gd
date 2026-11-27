@@ -49,3 +49,22 @@ func test_a_collapsed_heroine_is_not_standing_but_still_blocks_her_tile() -> voi
 	collapsed_body.add_instability(100.0)
 	assert_false(her.is_standing(), "Collapsed after a Peak")
 	assert_true(her.blocks_its_tile(), "Still in the way")
+
+
+## A unit two tiles wide: its anchor and the tile to its right.
+class WideUnit extends Unit:
+	func get_cells() -> Array[Vector2i]:
+		return [cell, cell + Vector2i.RIGHT] as Array[Vector2i]
+
+
+func test_a_unit_is_next_to_another_by_whichever_of_its_tiles_touches_it() -> void:
+	var wide := WideUnit.new(Vector2i(3, 5))
+	var beyond_its_far_tile := Unit.new(Vector2i(5, 5))
+	assert_true(wide.is_next_to(beyond_its_far_tile), "Its right tile touches it")
+	assert_eq(wide.cell_next_to(beyond_its_far_tile), Vector2i(4, 5), "Through that tile")
+	assert_false(wide.is_next_to(Unit.new(Vector2i(6, 5))), "One tile further it does not")
+
+
+func test_the_side_a_big_unit_is_on_is_read_from_the_tile_that_touches() -> void:
+	var her := Unit.new(Vector2i(5, 5), Vector2.LEFT)
+	assert_eq(her.side_of_unit(WideUnit.new(Vector2i(3, 5))), Unit.Side.FRONT, "Its right tile is on her front tile")

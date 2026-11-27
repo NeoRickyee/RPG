@@ -206,7 +206,7 @@ func advance_tick() -> Array[CombatEvent]:
 	heroine.energy.run_turn(grant, heroine.get_action_energy_cost(world), _take_action.bind(heroine))
 	var fled_fire: Array[Enemy] = []
 	for enemy in enemies.duplicate():
-		if world.is_burning(enemy.cell):
+		if world.is_in_fire(enemy):
 			fled_fire.append(enemy)
 		_take_enemy_turn(enemy, grant)
 	_log_awareness_changes()
@@ -333,7 +333,7 @@ func _engage_protagonist_holder() -> void:
 		return
 	if not world.is_next_to_footprint(heroine.cell, holder):
 		return
-	if Grid.is_next_to(holder.cell, heroine.cell):
+	if holder.is_next_to(heroine):
 		_release_protagonist(true)
 		start_fight(holder)
 	elif not world.is_heroine_fighting():
@@ -368,11 +368,10 @@ func _knock_aside_protagonist(enemy: Enemy) -> void:
 ## burning tile pays `molotov_heroine_burn_mana_per_tick` (Game Over at `TIER_0`), then fires age.
 func _burn_fires() -> void:
 	_release_pinners_in_fire()
-	var burning: Dictionary[Vector2i, bool] = world.get_burning_cells()
 	for enemy in enemies:
-		if enemy.is_active() and burning.has(enemy.cell):
+		if enemy.is_active() and world.is_in_fire(enemy):
 			damage_enemy(enemy, balance.molotov_fire_damage_per_tick)
-	if burning.has(heroine.cell):
+	if world.is_in_fire(heroine):
 		body.apply_fire_to_heroine(balance.molotov_heroine_burn_mana_per_tick)
 	fires.age()
 
@@ -444,9 +443,9 @@ func _log_awareness_changes() -> void:
 ## for an enemy already fighting her: one she has turned her back on pins her. An ALERT enemy going for the
 ## protagonist pins him on contact. Enemies standing in fire cannot grab anyone.
 func check_contact(enemy: Enemy) -> void:
-	if not enemy.is_alerted() or pins.is_pinner(enemy) or world.is_burning(enemy.cell):
+	if not enemy.is_alerted() or pins.is_pinner(enemy) or world.is_in_fire(enemy):
 		return
-	var side: Unit.Side = heroine.side_of(enemy.cell)
+	var side: Unit.Side = heroine.side_of_unit(enemy)
 	if not pins.is_heroine_pinned() and side != Unit.Side.NONE:
 		if body.is_heroine_collapsed() or side == Unit.Side.BACK:
 			_pin_heroine(enemy)
@@ -455,7 +454,7 @@ func check_contact(enemy: Enemy) -> void:
 		return
 	if fights.has(enemy) or pins.is_protagonist_restrained():
 		return
-	if enemy.cell != protagonist.cell and not Grid.is_next_to(enemy.cell, protagonist.cell):
+	if not enemy.get_cells().has(protagonist.cell) and not enemy.is_next_to(protagonist):
 		return
 	if enemy.select_chase_target(world) == Enemy.ChaseTarget.PROTAGONIST:
 		enemy.face_target(protagonist.cell)
@@ -516,7 +515,7 @@ func damage_enemy(enemy: Enemy, amount: float, attacker: Unit = null) -> bool:
 ## incapacitates nobody: the fighters let go and the contact rule pins her.
 func _resolve_fights() -> void:
 	for enemy in world.get_fighting_enemies():
-		if not Grid.is_next_to(enemy.cell, heroine.cell):
+		if not enemy.is_next_to(heroine):
 			_end_fight(enemy) # She is gone (dash, knock-back): chase again
 	if not world.heroine_can_act():
 		break_off_fights()
@@ -604,9 +603,9 @@ func _release_protagonist(leaves_him_down: bool = false) -> void:
 
 ## A pinning enemy standing in fire lets go.
 func _release_pinners_in_fire() -> void:
-	if pins.is_heroine_pinned() and pins.heroine_pinner != null and world.is_burning(pins.heroine_pinner.cell):
+	if pins.is_heroine_pinned() and pins.heroine_pinner != null and world.is_in_fire(pins.heroine_pinner):
 		_resolve_heroine_pin(PinSystem.Resolution.FIRE)
-	if pins.is_protagonist_restrained() and pins.protagonist_pinner != null and world.is_burning(pins.protagonist_pinner.cell):
+	if pins.is_protagonist_restrained() and pins.protagonist_pinner != null and world.is_in_fire(pins.protagonist_pinner):
 		_release_protagonist()
 
 

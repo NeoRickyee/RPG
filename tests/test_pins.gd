@@ -469,3 +469,15 @@ func test_only_kinds_that_say_so_grab_him_while_he_is_down() -> void:
 	assert_false(sim.pins.is_protagonist_restrained(), "Not a kind that grabs him lying down")
 	sim.check_contact(enemy(&"b"))
 	assert_eq(sim.pins.protagonist_pinner, enemy(&"b"), "This kind does")
+
+
+func test_a_big_enemy_makes_contact_with_whichever_tile_reaches_her() -> void:
+	scene([
+		"########",
+		"#.....&#",
+		"#..@...#",
+		"########",
+	], {"&": Vector2.LEFT})
+	var wide: PatrolEnemy = wide_chaser(Vector2i(4, 1)) # Its right tile is her front tile; its anchor is not next to her
+	sim.check_contact(wide)
+	assert_true(sim.fights.has(wide), "A fight, from her front")

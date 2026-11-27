@@ -39,7 +39,7 @@ func exchange_blows(sim: CombatSim) -> void:
 			break
 		if has(enemy):
 			var cost: float = enemy.type.attack_mana_cost
-			if sim.heroine.side_of(enemy.cell) == Unit.Side.FRONT:
+			if sim.heroine.side_of_unit(enemy) == Unit.Side.FRONT:
 				cost *= sim.balance.frontal_hit_mana_multiplier
 			sim.log.add(CombatEvents.Hit.new(enemy, sim.heroine, cost))
 			body.spend_mana(cost)

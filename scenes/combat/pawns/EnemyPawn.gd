@@ -17,8 +17,11 @@ func _is_shown() -> bool:
 func _pose_offset() -> Vector2:
 	if not sim.pins.is_pinner(enemy):
 		return Vector2.ZERO
-	var held: Vector2i = sim.heroine.cell if enemy == sim.pins.heroine_pinner else sim.protagonist.cell
-	return Vector2(held - enemy.cell) * float(Grid.TILE_PX) * GRAB_LEAN
+	var held: Unit = sim.heroine if enemy == sim.pins.heroine_pinner else sim.protagonist
+	var touching: Vector2i = enemy.cell_next_to(held)
+	if touching == Grid.NO_CELL:
+		return Vector2.ZERO
+	return Vector2(held.cell_next_to(enemy) - touching) * float(Grid.TILE_PX) * GRAB_LEAN
 
 
 func _draw_figure(font: Font) -> void:
