@@ -32,7 +32,7 @@ A tick adds 120 energy (`base_tick_energy_threshold`). The number is 120 so that
 
 A mover at 1.5 steps 1, 2, 1, 2 tiles on successive ticks.
 
-**Order inside a tick.** He acts, then every enemy, then she does, and enemy sight is checked once at the end. She chooses her step knowing where the enemies ended up, so she never walks into a cone she can see, and she can step out of one that has just moved onto her. Contact is different: an alerted enemy that ends its move next to its target makes contact at once (see [combat.md](combat.md)), so nobody escapes a chaser by moving after it. On screen everyone still slides at the same time.
+**Order inside a tick.** He acts, then she does, then every enemy. At the end of the tick enemy sight is checked, then contact (see [combat.md](combat.md)), both from where everyone ended up and the way they face. A chase is a race: a chaser no faster than its target keeps its distance while the target keeps moving, and a faster one closes in and makes contact on the tick it ends next to the target. On screen everyone still slides at the same time.
 
 **Turning.** A facing changes with the action that needs it: a step turns the mover to face it, an attack turns the attacker to face its target, and a Dash lets her choose her facing as she lands. A turn with no action attached takes the whole tick, for everyone.
 
@@ -69,7 +69,7 @@ Low cover is a desk, a crate or a half-wall. It blocks movement, and everyone se
 - **Their own sight** is not blocked by the cover they hide behind.
 - **Reading it.** Inside an enemy's cone, the tiles hidden from it this way are striped instead of filled. His tile shows a bar on each side that is covered, which also helps against enemies he cannot see.
 
-A chaser heads for the last tile where it saw its target, so it arrives beside the cover and sees behind it. Cover hides a body from one side only; one crate hides one of them, and a hiding spot for both needs cover two tiles long.
+A chaser that loses its target heads for the last tile where it saw it, so it arrives beside the cover and sees behind it. Cover hides a body from one side only; one crate hides one of them, and a hiding spot for both needs cover two tiles long.
 
 **3/4 view readability.** South walls are drawn as thin cutaways. Tall props fade to 45% when a detected character stands behind them. The camera looks ahead 2.5 tiles when you move north or south.
 
@@ -90,8 +90,9 @@ The ring is drawn as a static pink circle with pink highlights on the affected f
 Enemy states are `PATROL`, `SCENT_DRIFT` (`~`), `SUSPICIOUS` (`?`) and `ALERT` (`!`).
 
 - When a target enters an enemy's cone, the enemy freezes on `?` for one tick. Breaking line of sight within that tick drops the enemy back to a quiet check of a single cell. Staying in sight raises `!`, which alerts allies within 8 tiles; they go after the same target and learn nothing about the other one. A small pip beside the `?` or `!` shows who the enemy is after, with one shape and colour for him and another for her.
-- Chasing enemies move at their chase speed (see Time), pause one tick to snarl after every 6 ticks of chasing, and head for the last tile where they saw the target. They leave red footstep ripples only while chasing, so blind corners stay tense. The ripples are a noise she hears (see Noise).
-- **Tracking.** Enemies go to the last place they saw the heroine (who takes priority), the protagonist or the Inspector. The AI may read exact positions internally, as long as its visible behaviour only reacts to what it could see, smell or hear. An enemy forgets a last-seen tile only once it can see that tile and the target is gone; if it is facing away, it turns toward the tile first.
+- Chasing enemies move at their chase speed (see Time), pause one tick to snarl after every 6 ticks of chasing, and head for their target (see Tracking). Of the steps that bring it equally close, a chaser takes one after which its target is still in its cone. They leave red footstep ripples only while chasing, so blind corners stay tense. The ripples are a noise she hears (see Noise).
+- **Tracking.** A chasing enemy goes for the heroine (who takes priority), the protagonist or the Inspector. It looks for its target before its turn, after each of its steps and at the end of the tick, with the normal sight rules. These looks are not shown. While it sees its target it knows the tile the target stands on. When the target leaves its sight, it knows the tiles of the target's move that it saw, a Dash included, and the direction of that move: it heads for the last of those tiles, takes one more step in that direction, and so looks that way. It does not follow a Dash out of sight to where she landed. It forgets the target once it can see that tile and the target is gone; if it is facing away, it turns toward the tile first. The AI may read exact positions internally, as long as its visible behaviour only reacts to what it could see, smell or hear.
+- **A new target.** A chasing enemy that sees someone other than its target stops where it is and freezes on `?` for them, dropping the rest of its tick, in two cases: it is after him or the Inspector and sees the free heroine, who takes priority; or it has lost its target and sees someone else. Lost means it does not see its target now and will not see it at the end of the move it has planned for this tick, so a fast chaser whose first step looks to one side has not lost a target its second step faces. The freeze and the `!` that follows work as for a first sighting.
 
 ## Noise
 

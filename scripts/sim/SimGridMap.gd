@@ -243,16 +243,31 @@ func get_grid_path(
 ## so no wall or prop is in the way (units are not). Where the line passes exactly through a corner, it is
 ## stopped only when the tiles on both sides of that corner block.
 func has_clear_run(from_cell: Vector2i, to_cell: Vector2i) -> bool:
+	var cells: Array[Vector2i] = run_cells(from_cell, to_cell)
+	for i in range(1, cells.size()):
+		var cell: Vector2i = cells[i]
+		var step: Vector2i = cell - cells[i - 1]
+		if step.x != 0 and step.y != 0:
+			# Through a corner: stopped only when both tiles beside it block.
+			if not is_walkable(cells[i - 1] + Vector2i(step.x, 0)) and not is_walkable(cells[i - 1] + Vector2i(0, step.y)):
+				return false
+		if not is_walkable(cell):
+			return false
+	return true
+
+
+## The tiles the straight line between two cell centres crosses, in order, both ends included. Where the line
+## passes exactly through a corner it goes on diagonally, crossing neither tile beside the corner.
+func run_cells(from_cell: Vector2i, to_cell: Vector2i) -> Array[Vector2i]:
 	var span: Vector2i = (to_cell - from_cell).abs()
 	var step: Vector2i = (to_cell - from_cell).sign()
 	var cell: Vector2i = from_cell
+	var cells: Array[Vector2i] = [cell]
 	var done := Vector2i.ZERO
 	while done.x < span.x or done.y < span.y:
 		# Which tile edge the line reaches first: the next column (< 0), the next row (> 0), or both at a corner.
 		var side: int = (1 + 2 * done.x) * span.y - (1 + 2 * done.y) * span.x
 		if side == 0:
-			if not is_walkable(cell + Vector2i(step.x, 0)) and not is_walkable(cell + Vector2i(0, step.y)):
-				return false
 			cell += step
 			done += Vector2i.ONE
 		elif side < 0:
@@ -261,9 +276,8 @@ func has_clear_run(from_cell: Vector2i, to_cell: Vector2i) -> bool:
 		else:
 			cell.y += step.y
 			done.y += 1
-		if not is_walkable(cell):
-			return false
-	return true
+		cells.append(cell)
+	return cells
 
 
 ## Shortest path from `from_cell` to the nearest of `goals` (cells that can be stood on), never entering

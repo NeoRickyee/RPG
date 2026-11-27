@@ -236,3 +236,71 @@ func test_enemies_in_one_combat_share_a_blackboard() -> void:
 	])
 	assert_eq(enemy(&"a").blackboard, sim.blackboard, "The first")
 	assert_eq(enemy(&"b").blackboard, sim.blackboard, "And the second")
+
+
+func test_a_chaser_that_loses_him_heads_one_tile_past_where_it_last_saw_his_move() -> void:
+	# He runs out of its 5-tile sight in one go: it saw the run up to (6, 1), not where it ended.
+	scene([
+		"###########",
+		"#a..@.....#",
+		"###########",
+		"#&#########",
+		"###########",
+	])
+	var watcher: PatrolEnemy = enemy(&"a")
+	alert(watcher, sim.protagonist)
+	dash(sim.protagonist, Vector2i(9, 1))
+	sim.command_wait()
+	assert_eq(watcher.last_seen_protagonist_cell, Vector2i(7, 1), "The last tile of the run it saw, then one more")
+
+
+func test_a_chaser_after_him_that_sees_her_stops_and_freezes_on_her() -> void:
+	scene([
+		"############",
+		"#a.&......@#",
+		"############",
+		"############",
+	])
+	hold_her_still()
+	var watcher: PatrolEnemy = enemy(&"a")
+	alert(watcher, sim.protagonist)
+	var stood_on: Vector2i = watcher.cell
+	sim.command_wait()
+	assert_eq(watcher.cell, stood_on, "It drops its move")
+	assert_eq(watcher.state, PatrolEnemy.State.SUSPICIOUS, "And freezes on `?`")
+	sim.command_wait()
+	assert_eq(watcher.state, PatrolEnemy.State.ALERT, "Still in sight a tick later: `!`")
+	assert_eq(watcher.select_chase_target(false), Enemy.ChaseTarget.HEROINE, "After her, who takes priority")
+
+
+func test_a_chaser_that_has_lost_her_and_sees_him_freezes_on_him() -> void:
+	scene([
+		"##########",
+		"#a...@...#",
+		"##########",
+		"#&########",
+		"##########",
+	])
+	var watcher: PatrolEnemy = enemy(&"a")
+	alert(watcher, sim.heroine, Vector2i(3, 1))
+	var stood_on: Vector2i = watcher.cell
+	sim.command_wait()
+	assert_eq(watcher.cell, stood_on, "It drops its move")
+	assert_eq(watcher.state, PatrolEnemy.State.SUSPICIOUS, "And freezes on `?` for him")
+	assert_eq(watcher.last_seen_heroine_cell, Grid.NO_CELL, "Giving up on her")
+
+
+func test_a_fast_chaser_is_not_stopped_by_a_first_step_that_looks_away_from_her() -> void:
+	# Its first step faces up, where it sees him and not her; its second faces her again.
+	scene([
+		"########",
+		"#@######",
+		"#....&.#",
+		"#a######",
+		"########",
+	], {"a": Vector2.UP}, {"a": type_with_chase_speed(EnemyType.ChaseSpeed.TWO_TILES)})
+	hold_her_still()
+	var fast: PatrolEnemy = chaser(&"a")
+	sim.command_wait()
+	assert_eq(fast.cell, Vector2i(2, 2), "Both steps taken")
+	assert_eq(fast.state, PatrolEnemy.State.ALERT, "Still after her")

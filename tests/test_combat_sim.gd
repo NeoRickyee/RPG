@@ -174,7 +174,7 @@ func test_the_log_prints_as_a_readable_story() -> void:
 	assert_true(str(sim.log).contains("she is pinned by a"), "One line per event, in plain words")
 
 
-func test_in_a_tick_the_enemies_move_before_her() -> void:
+func test_in_a_tick_she_moves_before_the_enemies() -> void:
 	scene([
 		"##############",
 		"#&......@...a#",
@@ -188,4 +188,4 @@ func test_in_a_tick_the_enemies_move_before_her() -> void:
 		if event is CombatEvents.UnitMoved:
 			moves.append((event as CombatEvents.UnitMoved).unit)
 	assert_true(moves.has(enemy(&"a")) and moves.has(sim.heroine), "Both moved")
-	assert_lt(moves.find(enemy(&"a")), moves.find(sim.heroine), "The enemy first")
+	assert_lt(moves.find(sim.heroine), moves.find(enemy(&"a")), "Her first")

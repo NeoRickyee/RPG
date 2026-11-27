@@ -13,6 +13,9 @@ enum Side {
 var cell: Vector2i = Vector2i.ZERO
 var facing: Vector2 = Vector2.RIGHT
 var energy: ActionEnergy = ActionEnergy.new()
+## The tiles it has passed through since the end of the last tick, in order, starting where it stood then. What an
+## enemy that lost sight of it knows of its move is read from this (`PatrolEnemy`, stealth.md Tracking).
+var moved_through: Array[Vector2i] = []
 
 
 func _init(p_cell: Vector2i = Vector2i.ZERO, p_facing: Vector2 = Vector2.RIGHT) -> void:
@@ -42,6 +45,20 @@ func side_of(other_cell: Vector2i) -> Unit.Side:
 	if offset == -ahead:
 		return Unit.Side.BACK
 	return Unit.Side.SIDE
+
+
+## Its move since the end of the last tick (`moved_through`), or just its tile when it has not moved.
+func get_moved_through() -> Array[Vector2i]:
+	if moved_through.is_empty():
+		return [cell] as Array[Vector2i]
+	return moved_through
+
+
+## Records that it went from where it stood over `cells` (each tile after its current one).
+func record_move(cells: Array[Vector2i]) -> void:
+	if moved_through.is_empty():
+		moved_through.append(cell)
+	moved_through.append_array(cells)
 
 
 ## Walks onto the neighbouring `to_cell`, facing the step.

@@ -51,6 +51,13 @@ func receive_mana_scent_pulse(_world: WorldView) -> bool:
 	return false
 
 
+## A look for its target before one of its actions in its turn (`steps_left` counts that action), `first` before the
+## first. Not shown, and it changes what the enemy remembers only, except that it may freeze it on `?` for someone
+## new (stealth.md, A new target). Returns true when the rest of its turn is dropped.
+func look_mid_turn(_world: WorldView, _steps_left: int, _first: bool) -> bool:
+	return false
+
+
 ## One sight check at the end of a tick: updates what it remembers and how alert it is.
 func evaluate_vision(_world: WorldView) -> VisionResult:
 	return VisionResult.new()

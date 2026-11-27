@@ -139,6 +139,24 @@ func remember(watcher: Enemy, target: Unit) -> void:
 	watcher.remember_sighting(target.cell, target == sim.heroine)
 
 
+## Moves `unit` straight to `cell` in one go before the next tick, the way a Dash does (no cost, no cooldown), so
+## enemies see the whole run (`Unit.moved_through`).
+func dash(unit: Unit, cell: Vector2i) -> void:
+	sim.place_unit(unit, cell)
+
+
+## She stays on her tile unless something makes her act (`HOLD_COVER`).
+func hold_her_still() -> void:
+	sim.heroine.stance = Heroine.Stance.HOLD_COVER
+
+
+## The patrol type chasing at another of the three speeds.
+func type_with_chase_speed(speed: EnemyType.ChaseSpeed) -> EnemyType:
+	var type := EnemyTypes.PATROL.duplicate() as EnemyType
+	type.chase_speed = speed
+	return type
+
+
 ## The patrol type with different HP.
 func type_with_hp(max_hp: float) -> EnemyType:
 	var type := EnemyTypes.PATROL.duplicate() as EnemyType

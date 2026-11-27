@@ -21,14 +21,14 @@ Tuning target: against two enemies at once she wins at a clear mana cost. Agains
 
 ## Fight or pin: her facing decides
 
-An alerted enemy that ends its move on one of the 4 tiles that share an edge with hers turns to her and makes contact at once, before she acts in that tick (see the tick order in [stealth.md](stealth.md)). Which tile it stands on, relative to her facing, decides what happens:
+Contact is checked once, at the end of the tick, after the enemies look (see the tick order in [stealth.md](stealth.md)). An enemy on `!` that stands on one of the 4 tiles that share an edge with hers turns to her and makes contact, including one that went `!` in that look. Only `!` enemies make contact. Which tile it stands on, relative to her facing, decides what happens:
 
 - **Front tile.** A fight starts, and each of its hits costs her only `frontal_hit_mana_multiplier` of `enemy_attack_mana_cost`.
 - **Side tile.** A fight starts, and its hits cost the full amount.
-- **Back tile.** It pins her.
+- **Back tile.** It pins her. This holds for an enemy already fighting her too: if she turns her back on it, for example by striking an enemy on her other side, it pins her at the end of that tick.
 - While she is collapsed she cannot fight, so any contact pins her.
 
-The tile is read again every tick, so turning to face an enemy changes what its hits cost. Only an arrival pins: an enemy already fighting her that ends up behind her because she turned keeps fighting, at the full cost.
+The tile is read again every tick, so turning to face an enemy changes what its hits cost. A fight that starts at the end of a tick has its first exchange on the next one. Since she moves before the enemies, a chaser no faster than her never reaches her while she keeps moving; a faster one does, and as she is moving away from it, it arrives on her back tile.
 
 A fight holds the enemy too: while it is fighting her it does not move, so it cannot walk round to her back tile. Bosses are the exception (see [bosses.md](bosses.md)).
 
@@ -57,7 +57,7 @@ Monsters use this priority. The Bureau Inspector never goes for the protagonist 
   | `TIER_2` / `TIER_1` | `GRAB_EXPOSED_CONTACT` | L2 |
   | `TIER_0` | `GRAB_HARD_ESCALATION` | L3 |
 
-- **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to the attacker and breaks free (`PinSystem.Resolution.SELF_UNPIN`). The attacker, if it survives, is now in an ordinary fight with her (`HARD_FIGHT`). The crystal frees her in its own way, at any tier and at no mana cost (see [mana.md](mana.md)).
+- **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to the attacker and breaks free (`PinSystem.Resolution.SELF_UNPIN`). The attacker, if it survives, is now in an ordinary fight with her (`HARD_FIGHT`). On the same tick she turns to face it, or Dashes (see Escape dash below), so it is not left on her back tile. The crystal frees her in its own way, at any tier and at no mana cost (see [mana.md](mana.md)).
 - **Escape dash.** A common case: she is fighting one enemy face-on when a second pins her from behind. When she breaks free, her AI may Dash on the same tick unless affected by `heroine_dash_cooldown_ticks`. Her AI could choose to dash to a tile where all the engaged enemies are in front of her (after changing facing direction at the same tick after the dash). It is a normal Dash, with the normal mana cost and cooldown; the only special part is the timing. Her AI decides whether to Dash and how far (see [heroine.md](heroine.md)).
 - **Peak.** Below `TIER_3` she cannot break free. The pin climbs to a Peak (`PinSystem.Resolution.PEAK`), which hits every enemy holding her with the discharge (see [mana.md](mana.md)) and starts her collapse.
 - **Pinned during a collapse.** An enemy that survives the discharge, or one that reaches her while she is collapsed, keeps pinning her past the end of `peak_recovery_cooldown_ticks`: she cannot stand up and stays pinned. Her instability recovers while she remains pinned. Then normal rules apply: she self-unpins at `TIER_3` or better, and otherwise climbs to the next Peak. This is the only path to `TIER_0` grab content, so the player can always avoid it by preventing the second pin, or end it by getting a clean crystal to her.

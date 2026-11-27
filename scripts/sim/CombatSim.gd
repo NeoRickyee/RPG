@@ -12,14 +12,16 @@ extends RefCounted
 ##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, pin / hold / suppress
 ##      instability). A Peak resolves the pin at once (`_on_peak`).
 ##   2. Pin clock: count the pinned tick; she self-unpins if `HeroineBody.can_heroine_self_unpin` allows it,
-##      and may escape-dash on the same tick.
-##   3. Actions: every AI unit gets `base_tick_energy_threshold` energy. The enemies in list order, then the
-##      heroine, act while they can pay their current cost: each action is decided by the unit and applied here
-##      (`_take_action`). An enemy checks contact after each of its actions and at the end of its turn, whether or not
-##      it moved (`check_contact`: fight or pin by the tile it stands on), so she acts knowing where they ended up.
+##      and turns to the attacker or escape-dashes on the same tick.
+##   3. Actions: every AI unit gets `base_tick_energy_threshold` energy. The heroine, then the enemies in list
+##      order, act while they can pay their current cost: each action is decided by the unit and applied here
+##      (`_take_action`). A chasing enemy looks for its target before each of its actions (`Enemy.look_mid_turn`),
+##      which may stop its turn.
 ##   4. Resolution: fire burns (pinners let go, enemies take damage) and dies down, fog pings age, fights exchange
-##      blows, the scent pulse fires, enemies look (and remember), and alerts spread.
-##   5. `tick_completed` is emitted with the events logged since the last tick (his action included).
+##      blows, the scent pulse fires, enemies look (and remember), alerts spread, and then every enemy on `!` next
+##      to her or him makes contact (`check_contact`: fight or pin by the tile it stands on).
+##   5. `tick_completed` is emitted with the events logged since the last tick (his action included), and every
+##      unit's `moved_through` starts over.
 
 ## Presentation mode, derived from pin state (time controls are the same in both).
 enum TickMode {
@@ -194,11 +196,14 @@ func advance_tick() -> Array[CombatEvent]:
 	# 2. Pin clock.
 	_tick_heroine_pin()
 
-	# 3. Actions: the enemies, then her.
+	# 3. Actions: her, then the enemies.
 	var grant: int = balance.base_tick_energy_threshold
-	for enemy in enemies.duplicate():
-		_take_enemy_turn(enemy, grant)
 	heroine.energy.run_turn(grant, heroine.get_action_energy_cost(world), _take_action.bind(heroine))
+	var fled_fire: Array[Enemy] = []
+	for enemy in enemies.duplicate():
+		if world.is_burning(enemy.cell):
+			fled_fire.append(enemy)
+		_take_enemy_turn(enemy, grant)
 	_log_awareness_changes()
 
 	# 4. Resolution.
@@ -207,11 +212,16 @@ func advance_tick() -> Array[CombatEvent]:
 	_resolve_fights()
 	_emit_scent_pulse()
 	_evaluate_enemy_vision()
+	for enemy in enemies:
+		if not fled_fire.has(enemy):
+			check_contact(enemy)
 	_log_awareness_changes()
 	_update_tick_mode()
 
 	# 5. Views.
 	var events: Array[CombatEvent] = log.take_new()
+	for unit: Unit in [protagonist, heroine] + enemies:
+		unit.moved_through.clear()
 	tick_completed.emit(tick_count, events)
 	return events
 
@@ -221,32 +231,36 @@ func _tick_heroine_pin() -> void:
 		return
 	var pinned_ticks: int = pins.count_pinned_tick()
 	if body.can_heroine_self_unpin(pinned_ticks) and body.perform_self_unpin():
-		_resolve_heroine_pin(PinSystem.Resolution.SELF_UNPIN)
-		_escape_dash()
+		_break_free()
 	# A spend that triggers Peak has already resolved the pin through `_on_peak`.
 
 
-## One enemy's turn. It checks contact after each action and once more at the end, so an enemy that did not move
-## this tick still makes contact. An enemy that started its turn in fire spends it getting out and grabs nobody.
+## One enemy's turn. Before each action a chasing enemy looks for its target; if that look stops its turn
+## (it freezes on `?` for someone new), the rest of the turn is dropped. Contact comes at the end of the tick,
+## except for an enemy that started its turn in fire: it spends the tick getting out and grabs nobody.
 func _take_enemy_turn(enemy: Enemy, grant: int) -> void:
-	var started_in_fire: bool = world.is_burning(enemy.cell)
-	enemy.energy.run_turn(grant, enemy.get_action_energy_cost(world), _take_action.bind(enemy, started_in_fire))
-	if not started_in_fire:
-		check_contact(enemy)
+	var cost: int = enemy.get_action_energy_cost(world)
+	var turn := {"first": true}
+	enemy.energy.run_turn(grant, cost, func() -> void:
+		var steps_left: int = 1 + enemy.energy.value / maxi(1, cost)
+		var stops: bool = enemy.look_mid_turn(world, steps_left, turn.first)
+		turn.first = false
+		if stops:
+			enemy.energy.clear()
+			return
+		_take_action(enemy)
+	)
 
 
-## One action of an AI unit: the unit decides, the sim applies. Afterwards an enemy checks contact (unless its
-## turn started in fire), and the heroine engages the enemy holding him if she is now next to it.
-func _take_action(unit: Unit, started_in_fire: bool = false) -> void:
+## One action of an AI unit: the unit decides, the sim applies. Afterwards the heroine engages the enemy holding
+## him if she is now next to it.
+func _take_action(unit: Unit) -> void:
 	var action: Action = unit.decide(world)
 	if action != null:
 		action.apply(self, unit)
 		if action.ends_turn:
 			unit.energy.clear()
-	if unit is Enemy:
-		if not started_in_fire:
-			check_contact(unit as Enemy)
-	elif unit == heroine:
+	if unit == heroine:
 		_engage_protagonist_holder()
 
 
@@ -264,6 +278,7 @@ func move_unit(unit: Unit, to_cell: Vector2i) -> bool:
 	if world.is_occupied(to_cell, unit):
 		return false
 	var from_cell: Vector2i = unit.cell
+	unit.record_move([to_cell])
 	unit.step_to(to_cell)
 	log.add(CombatEvents.UnitMoved.new(unit, from_cell, to_cell, true))
 	_on_unit_entered(unit)
@@ -276,6 +291,7 @@ func place_unit(unit: Unit, to_cell: Vector2i) -> void:
 	if to_cell == unit.cell:
 		return
 	var from_cell: Vector2i = unit.cell
+	unit.record_move(map.run_cells(from_cell, to_cell).slice(1))
 	unit.cell = to_cell
 	log.add(CombatEvents.UnitMoved.new(unit, from_cell, to_cell, false))
 	_on_unit_entered(unit)
@@ -396,21 +412,22 @@ func _log_awareness_changes() -> void:
 # Contact, fights and pins
 # ==============================================================================
 
-## An ALERT enemy on one of the 4 tiles that share an edge with the free heroine turns to her and makes contact. The
-## tile decides, from her facing (`Unit.side_of`): on her back tile, or on any while she is collapsed, it pins her;
-## on her front or side tile a fight starts. An ALERT enemy going for the protagonist pins him on contact. Enemies
-## standing in fire cannot grab anyone, and an enemy already fighting her stays in the fight wherever it stands.
+## Contact, checked for every enemy at the end of the tick. An ALERT enemy on one of the 4 tiles that share an edge
+## with the free heroine turns to her and makes contact. The tile decides, from her facing (`Unit.side_of`): on her
+## back tile, or on any while she is collapsed, it pins her; on her front or side tile a fight starts. That holds
+## for an enemy already fighting her: one she has turned her back on pins her. An ALERT enemy going for the
+## protagonist pins him on contact. Enemies standing in fire cannot grab anyone.
 func check_contact(enemy: Enemy) -> void:
-	if not enemy.is_alerted() or world.is_engaged(enemy) or world.is_burning(enemy.cell):
+	if not enemy.is_alerted() or pins.is_pinner(enemy) or world.is_burning(enemy.cell):
 		return
 	var side: Unit.Side = heroine.side_of(enemy.cell)
 	if not pins.is_heroine_pinned() and side != Unit.Side.NONE:
 		if body.is_heroine_collapsed() or side == Unit.Side.BACK:
 			_pin_heroine(enemy)
-		else:
+		elif not fights.has(enemy):
 			start_fight(enemy)
 		return
-	if pins.is_protagonist_restrained() or not Grid.is_next_to(enemy.cell, protagonist.cell):
+	if fights.has(enemy) or pins.is_protagonist_restrained() or not Grid.is_next_to(enemy.cell, protagonist.cell):
 		return
 	if enemy.select_chase_target(pins.is_heroine_pinned()) == Enemy.ChaseTarget.PROTAGONIST:
 		enemy.face_toward_cell(protagonist.cell)
@@ -521,17 +538,21 @@ func try_self_unpin_now() -> bool:
 	if not pins.is_heroine_pinned() or not body.can_heroine_self_unpin(pins.heroine_pin_ticks):
 		return false
 	if body.perform_self_unpin():
-		_resolve_heroine_pin(PinSystem.Resolution.SELF_UNPIN)
-		_escape_dash()
+		_break_free()
 	return true
 
 
-## Right after a self-unpin her AI may turn or dash so every engaged enemy is in front of her
-## (`CompanionController.plan_escape_dash`, `docs/design/heroine.md`).
-func _escape_dash() -> void:
+## A self-unpin, with what she does on the same tick: her AI may turn or dash so every engaged enemy is in front of
+## her (`CompanionController.plan_escape_dash`, `docs/design/heroine.md`); otherwise she turns to face the enemy she
+## broke free from, so it is not left on her back tile when contact is checked.
+func _break_free() -> void:
+	var attacker: Enemy = pins.heroine_pinner
+	_resolve_heroine_pin(PinSystem.Resolution.SELF_UNPIN)
 	var action: Action = companion.plan_escape_dash(world)
 	if action != null:
 		action.apply(self, heroine)
+	elif attacker != null and attacker.is_active():
+		heroine.face_toward_cell(attacker.cell)
 
 
 ## Ends his pin. `leaves_him_down` (she fought his attacker off) keeps him incapacitated until she revives him.

@@ -10,17 +10,16 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| A. Clear the ground | 2 | New code of the shapes the later steps remove is flagged as it is written |
 | B. Rule changes that delete or move code | 7 | "Move, then attack" changes the lines the later steps would otherwise move twice |
 | C. Who is in the room | 8–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back. Noise is built here, as a system |
-| E. Units, brains and actions | 16–20 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
-| F. Light | 21–22 | Before the first new light item |
-| G. Scene, input and views | 23–28 | Before a second room, the HUD and hold-to-move |
-| H. Data and campaign | 29–34 | Independent of each other; before Phase 4 items and Phase 5 |
-| I. Folders | 35 | Last, when files have stopped moving |
+| E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
+| F. Light | 22–23 | Before the first new light item |
+| G. Scene, input and views | 24–29 | Before a second room, the HUD and hold-to-move |
+| H. Data and campaign | 30–35 | Independent of each other; before Phase 4 items and Phase 5 |
+| I. Folders | 36 | Last, when files have stopped moving |
 
-Stages C and D are the core. A and B are short and make C and D smaller. G and H can be taken in any order once D is done.
+Stages C and D are the core. B is short and makes C and D smaller. G and H can be taken in any order once D is done.
 
 ## B. Rule changes that delete or move code
 
@@ -35,8 +34,8 @@ A design to-do, placed here because it reorders something the refactors after it
 **Do.**
 - [ ] `TurnAction` (sets the actor's facing, takes a tick), through `CombatSim.perform`. Her brain and the enemies' return the same action, and it is their whole turn.
 - [ ] Find every other write to `facing` outside `Unit.step_to`, `TurnAction`, an attack and a Dash landing, and route it through one of the four. The turns an enemy makes today when it pins or starts a fight become the attack's own turn.
-- [ ] A unit's turn is one move, then at most one attack: the loop that runs a brain's actions allows exactly that (and for her a Dash on either side of the attack, step 20).
-- [ ] Input: four `turn_*` actions, or `Alt` read as a modifier on the move actions. It maps in `StealthSandboxController` for now and moves to `CombatInput` in step 24.
+- [ ] A unit's turn is one move, then at most one attack: the loop that runs a brain's actions allows exactly that (and for her a Dash on either side of the attack, step 21).
+- [ ] Input: four `turn_*` actions, or `Alt` read as a modifier on the move actions. It maps in `StealthSandboxController` for now and moves to `CombatInput` in step 25.
 
 ## C. Who is in the room
 
@@ -74,10 +73,10 @@ The largest change in this file. The code is written around `protagonist`, `hero
 - [ ] Move into `PinSystem`: `_pin_heroine`, `_resolve_heroine_pin`, `_release_protagonist`, `_release_pinners_in_fire`, `_tick_heroine_pin`, `try_self_unpin_now`. It takes the sim in `_init` and has a `tick()`.
 - [ ] One `release(hold, resolution)`. Once a unit has no hold left on it, its brain is asked once for a reaction (today `_escape_dash`, after a self-unpin only). This fixes bug 2.
 - [ ] One `burst(held, damage)`: `damage_enemy` on every holder. The Peak calls it with `peak_discharge_damage`, the self-unpin with `self_unpin_damage`, the crystal with `crystal_unpin_damage` or `contaminated_crystal_unpin_damage`. A holder that drops releases its hold; one that survives a Peak keeps it. The Peak no longer calls `attacker.incapacitate()` itself.
-- [ ] A trap's hold has no holder and reads its numbers from the kind of trap: a duration after which it releases itself, an instability rate, and no self-unpin. "Can she break free" is asked of the holds on her, not of her tier alone. His release is a free `Order` (step 20), valid while he is next to her. While a trap holds her, contact pins from any side, the same branch as a collapse. The enemy's hold is its own entry in the list and outlasts the trap's. Undecided: what a Peak does to a trap's hold; `burst` finds no holder, so as written it stays.
+- [ ] A trap's hold has no holder and reads its numbers from the kind of trap: a duration after which it releases itself, an instability rate, and no self-unpin. "Can she break free" is asked of the holds on her, not of her tier alone. His release is a free `Order` (step 21), valid while he is next to her. While a trap holds her, contact pins from any side, the same branch as a collapse. The enemy's hold is its own entry in the list and outlasts the trap's. Undecided: what a Peak does to a trap's hold; `burst` finds no holder, so as written it stays.
 - [ ] The crystal's release is its own `Resolution` (`CRYSTAL`): any tier, no mana, every hold on her including a trap's.
 - [ ] The instability a pin adds per tick is asked of `PinSystem` once per tick for all holds on her, so it does not stack. The rate rule for several holds is open question 5.
-- [ ] `HeroineBody` no longer reads the pin state through a weak reference; see step 32.
+- [ ] `HeroineBody` no longer reads the pin state through a weak reference; see step 33.
 
 ### 11. Every unit keeps a record of who it knows about
 
@@ -90,7 +89,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 - [ ] Surprise damage asks `is_aware_of(heroine)`, and nothing else does: combat.md makes it the only thing her attack's damage depends on. `is_alerted()` stays for "is chasing someone". Whether `?` counts as aware (open question 2) is decided inside `is_aware_of` and nowhere else.
 - [ ] `_broadcast_alert(source, target)` gives allies that target only. `is_protagonist_spotted` passes a unit.
 - [ ] `select_chase_target` follows the five rules of combat.md, among them the enemy that waits: she is pinned, `PinSystem.can_join` (step 10) says no, so it stands next to her and faces her, looks toward the last tile it saw him on until it sees that tile empty, and chases him if it sees him. This is a choice over the record, not a new state.
-- [ ] The record belongs to `Unit`, not `Enemy`: she keeps one for every enemy she has seen or heard. An entry says how she knows (seen or heard). A heard enemy has a tile and no known type, and becomes a seen one when it enters her cone. Her brain, the fight forecast (step 19) and her own Dashes read only this record, never the enemy list.
+- [ ] The record belongs to `Unit`, not `Enemy`: she keeps one for every enemy she has seen or heard. An entry says how she knows (seen or heard). A heard enemy has a tile and no known type, and becomes a seen one when it enters her cone. Her brain, the fight forecast (step 20) and her own Dashes read only this record, never the enemy list.
 
 ## D. Break up `CombatSim`
 
@@ -109,14 +108,14 @@ The largest change in this file. The code is written around `protagonist`, `hero
 - [ ] `TrapSystem` (new): `RoomTrap`, `add_room_trap`, `_spring_trap_under_heroine`. Restraint Traps will share it. What differs per kind of trap (its duration, its instability per tick, the radius of its spring noise) is a `TrapType` resource (`@tool`, like `EnemyType`), and the basic trap is one file. Springing emits the noise and starts the hold (step 10).
 - [ ] `DetectionSystem` (new): `_emit_scent_pulse`, `_evaluate_enemy_vision`, `_broadcast_alert`, `check_contact`.
 - [ ] `NoiseSystem` (new): a `Noise` is a tile, a radius, a lifetime in ticks and a kind, and `emit(noise)` is the one way to make one. The sources and radii are the table in stealth.md; each radius is read from where that source's numbers live (`BalanceConfig`, the item, the kind of trap). The kind says who hears it: chase steps reach her record (step 11) and no enemy; the rest reach enemies, and the newest replaces the one an enemy is investigating. `STATE_INVESTIGATE_NOISE` is a goal in the enemy's brain that ends like a last-seen tile. Stones and the Doorbell are two more `emit` calls when those items are built.
-- [ ] `FightSystem` exposes what one hit costs her and what one strike deals as functions of the units and tiles involved, with no side effects, so the forecast in step 19 calls the real rules.
+- [ ] `FightSystem` exposes what one hit costs her and what one strike deals as functions of the units and tiles involved, with no side effects, so the forecast in step 20 calls the real rules.
 - [ ] Each takes the sim in `_init` and has a `tick()`. `damage_enemy` and `move_unit` stay on the sim as the one way to do each.
 
 ### 13. Move "what the player sees" out
 
 **Why.** `get_player_cone_polygon`, `get_player_halo_polygon`, `get_player_seen_cells`, `is_cell_visible_to_player`, `is_enemy_visible_to_player`, `is_enemy_detected_by_player`, `fog_pings` and `has_fog_ping_at` are one topic, fog of war, with one cache.
 
-**Gain.** One class to read for "why can I see that". It is the home for the Inspector's tracker blip and the camera tag, and the source for step 26.
+**Gain.** One class to read for "why can I see that". It is the home for the Inspector's tracker blip and the camera tag, and the source for step 27.
 
 **Do.**
 - [ ] `PlayerSight`, held as `sim.player_sight`. Views and `VisionMask` call it.
@@ -134,7 +133,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 
 **Why.** Two gaps in the log. Brains change `enemy.state` silently, so `CombatSim` keeps `_logged_states` and calls `_log_awareness_changes()` in three places to find out afterwards. Orders (stance, `[Hold Close]`) change state with no event, so the controller calls `room.refresh()` by hand after every key.
 
-**Gain.** The log is complete, which lets the view follow one signal (step 27) and hold-to-move read its stop conditions from events (step 25).
+**Gain.** The log is complete, which lets the view follow one signal (step 28) and hold-to-move read its stop conditions from events (step 26).
 
 **Do.**
 - [ ] `Enemy.set_state()` reports the change into the log the sim hands it in `add_enemy` (as it already hands over the blackboard). Delete `_logged_states` and the three calls.
@@ -161,9 +160,24 @@ The largest change in this file. The code is written around `protagonist`, `hero
 
 **Do.**
 - [ ] Move those changes into the action's `apply` or the arrival hook (`step_to`). Delete `_goal_without_side_effects`.
-- [ ] `WorldView.cells_reached_next_tick(enemy)`: `energy.actions_after_grant` steps of its real decision. Drawn for chasers he can see (step 26) and read by her brain (step 19), where the forecast also uses it for the tick each enemy arrives.
+- [ ] `WorldView.cells_reached_next_tick(enemy)`: `energy.actions_after_grant` steps of its real decision. Drawn for chasers he can see (step 27) and read by her brain (step 20), where the forecast also uses it for the tick each enemy arrives. A chaser's move depends on where he and she step first, so the drawn preview assumes they stand still, and her brain asks it once for each step she considers.
+- [ ] Her cone check (heroine.md) reads it: she never steps onto a tile that a cone she sees will cover after its enemy's next move, given that step of hers.
 
-### 18. Every AI unit has a brain; a kind of enemy is data
+### 18. Enemies move by distance maps and one resolver
+
+**Why.** Each enemy decides and steps before the next one decides, so the order of the enemy list leaks into outcomes. In a corridor the rear enemy of a line loses its step when it comes first in the list; a group running out of fire through one door burns an extra tick by list order (open question 4); two patrols meeting head-on in a corridor one tile wide block each other for good. Goals are also sets of tiles: a chaser wants any of the 4 tiles next to its target, an enemy in fire any tile that does not burn.
+
+**Gain.** No outcome depends on list order. Chasers surround her instead of queueing. The fire escape is one more goal. The chase preview (step 17) runs the same code as the real move, so what is shown is what happens.
+
+**Do.**
+- [ ] `DistanceMap`: one breadth-first search from a set of goal tiles, shared by every enemy with the same goal and the same blockers. Moving enemies are passable and standing ones (fighting, pinning, waiting) are walls; he is passable to a chaser of her (knock-aside) and the goal of a chaser of him.
+- [ ] The enemy pass runs in rounds: round 1 is every enemy's first action, round 2 the second action of those that have one. In a round each enemy ranks its choices from the positions at the start of the round: every neighbouring tile that lowers its distance, best first, and among equals one after which its target is in its cone (stealth.md). The looks between steps (stealth.md, Tracking) run between rounds.
+- [ ] Enemies take their turn in a round closest to their goal first, then by id. Each takes its best choice that is empty at that moment; nobody swaps places. Whoever is left gets one more sweep, then waits, and its action is spent.
+- [ ] Head-on: a blocked enemy rebuilds its map with the blocker as a wall and takes another route if there is one; a patrol blocked for `patrol_blocked_ticks` turns back to its previous waypoint.
+- [ ] The fire escape is the goal set "every tile that does not burn". Write the answer to open question 4 into its doc, and delete the `SquadBlackboard` post if nothing else reads it.
+- [ ] `cells_reached_next_tick` (step 17) runs the same resolver. Delete `PatrolEnemy.next_step_toward` and the per-enemy path calls the maps replace.
+
+### 19. Every AI unit has a brain; a kind of enemy is data
 
 **Why.** `Heroine` has a `brain`. `PatrolEnemy` is instead a 220-line subclass mixing behaviour (`decide`), senses (`evaluate_vision`, `receive_mana_scent_pulse`) and its route, and `EnemyType.behaviour` is a `Script` that must accept `(id, cell, facing, waypoints, type)`. The Brute, the Inspector and the bosses each differ from a patrol in one of those three parts, not in all of them.
 
@@ -173,9 +187,9 @@ The largest change in this file. The code is written around `protagonist`, `hero
 - [ ] `Brain` with `decide(unit, world) -> Action` and `pace(unit, world) -> int` (the energy per action; this is where her run at 80 lives).
 - [ ] `PatrolEnemy` becomes `PatrolBrain` plus a `Senses` object (sight, scent, hearing); `Enemy` keeps HP, state and memory. She has senses of the same shape: her cone, and hearing for chase steps.
 - [ ] `EnemyType` names the brain and the senses. `create` no longer depends on a constructor signature.
-- [ ] Two things combat.md leaves to the kind of enemy are data on `EnemyType`, read by the brain: whether a fight holds it in place (every kind but bosses), and whether it paths to her back tile or takes the shortest route (special kinds only). The fight forecast (step 19) reads the same two.
+- [ ] Two things combat.md leaves to the kind of enemy are data on `EnemyType`, read by the brain: whether a fight holds it in place (every kind but bosses), and whether it paths to her back tile or takes the shortest route (special kinds only). The fight forecast (step 20) reads the same two.
 
-### 19. `CompanionController` is her brain only
+### 20. `CompanionController` is her brain only
 
 **Why.** Half of it is rule checks that actions reach through two hops (`sim.companion.can_hold_close(sim.world)`): `can_toggle_stance`, `can_hold_close`, `joins_protagonist_step`, `can_dash_now`, `can_dash_to`, `pay_for_dash`. The last one spends mana through `WorldView`, which is documented as changing nothing. heroine.md meanwhile gives the brain itself more to decide: no step into a cone she sees, a protective Dash-Strike, what a chaser behind her changes in each stance, and when to Dash out of a fight, which she judges by rolling the fight forward. All three Dashes choose where to land and which way to face, and only the escape dash has that scoring today (`plan_escape_dash`).
 
@@ -187,13 +201,13 @@ The largest change in this file. The code is written around `protagonist`, `hero
 - [ ] `StandScore`: one scoring of a tile and a facing. It counts the enemies that can reach her there, whether any of them can step onto her back tile, and whether the enemy she fights is on her front tile (`Unit.side_of`). The escape dash, the Dash out of a fight (only to a tile that scores better than where she stands) and the protective landing all pick by it. The weights are in `BalanceConfig`.
 - [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with the functions of step 12, over the enemies in her awareness record (step 11) that are after her or inside the fight's noise radius, each joining on the tick it can arrive. It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
 - [ ] An enemy she has only heard enters the forecast with the default enemy numbers times `unknown_enemy_caution_multiplier`, at the fastest chase speed.
-- [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 26).
+- [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 27).
 - [ ] What a known chaser behind her changes, by stance: in `PASSIVE_FOLLOW` nothing (she keeps following, and the `[F]` mark on the chaser is the player's answer); in `HOLD_COVER` she holds her tile and turns to it; in `AUTONOMOUS_PURGE` her brain decides. Her ambush from cover is a step and an attack on one tick (step 7).
-- [ ] Her turn stops when a spend Peaks her: whatever else she planned for the tick is dropped and costs nothing (mana.md, "Spending to zero"). The loop that runs her actions checks what `spend_mana` returns (step 32).
-- [ ] The follow step refuses a tile inside a cone she sees, for every step. This replaces the `step_index` brake in `plan_follow_step`.
-- [ ] The protective Dash-Strike is the first thing `decide` checks, in every stance: a chaser whose next tick reaches him (step 17) and that she could Dash-Strike (step 20).
+- [ ] Her turn stops when a spend Peaks her: whatever else she planned for the tick is dropped and costs nothing (mana.md, "Spending to zero"). The loop that runs her actions checks what `spend_mana` returns (step 33).
+- [ ] The follow step refuses a tile that a cone she sees will cover after its enemy's next move (step 17), for every step. This replaces the `step_index` brake in `plan_follow_step`.
+- [ ] The protective Dash-Strike is the first thing `decide` checks, in every stance: a chaser whose next tick reaches him (step 17) and that she could Dash-Strike (step 21).
 
-### 20. Orders, actions, and one validity rule
+### 21. Orders, actions, and one validity rule
 
 **Why.** `DashStrikeAction`, `ToggleStanceAction` and `HoldCloseAction` run with the protagonist as `actor` and act on the heroine. `can_apply` is checked for the player only; a brain's action is applied unchecked. heroine.md now splits the Dash from the attack: she can do one of each on a tick, in either order, and the Dash-Strike is the first order. It has four users of "could she Dash-Strike this enemy": the player's `[F]`, the mark on every enemy she could strike, her protective Dash and later `AUTONOMOUS_PURGE`. The answer is no longer "unaware, lit, in range" but "detected, and within reach of a Dash". Today `DashStrikeAction` is one action that picks the first valid target itself and refuses an aware one.
 
@@ -209,7 +223,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 
 ## F. Light
 
-### 21. Light is its own system
+### 22. Light is its own system
 
 **Why.** `SimGridMap` holds the wall cameras, their lit cells and a copy of `vision_tile_min_coverage`. `WorldView.is_cell_lit` adds fire. `VisionMask` separately collects his cone, his halo, cameras and fire. Three places know the list of things that give light, and items.md and bosses.md add three more: placed Wall Cameras, the Spinning Camera's ten-tick cone and arena floodlights.
 
@@ -221,7 +235,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 - [ ] `VisionMask` draws `get_shapes()` plus `PlayerSight`.
 - [ ] `Sight` takes the coverage threshold as an argument, and owns its shape cache per map.
 
-### 22. Wall cameras are placed like everything else
+### 23. Wall cameras are placed like everything else
 
 **Why.** Enemies, traps and starts are marker nodes; cameras are an `Array[Vector2i]` typed into the Inspector (`RoomView.wall_camera_cells`), and the two authoring docs disagree about which node it is on.
 
@@ -232,7 +246,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 
 ## G. Scene, input and views
 
-### 23. A combat scene that loads a room
+### 24. A combat scene that loads a room
 
 **Why.** `StealthSandbox.tscn` is the room, the encounter, the camera and the HUD in one file, and `StealthSandboxController` finds autoloads by name and binds the sim to `TickManager`, `EventDirector`, the room, the camera and the HUD one by one. Chapters need many rooms.
 
@@ -243,7 +257,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 - [ ] `CombatScene` takes a room and an encounter, creates the sim, and owns everything that follows one combat.
 - [ ] `TickManager` becomes a child of it instead of an autoload: it holds no state, matters only during a combat, and tests already create their own. `bind_sim` and `reset_tick_manager` go.
 
-### 24. Input in one place
+### 25. Input in one place
 
 **Why.** Input is an `if` chain in the sandbox controller, and `CombatSim` has seven `command_*` wrappers, six of which are `perform(XAction.new())`. The seventh, `command_move`, hides a rule (a direction key while he is held passes a tick) that is input policy.
 
@@ -254,7 +268,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 - [ ] Delete the `command_*` wrappers; tests call `sim.perform(...)`.
 - [ ] The scene keeps the debug toggles.
 
-### 25. Hold to move
+### 26. Hold to move
 
 A feature, not a refactor: holding a direction key keeps him walking. It is a convenience and does not change how long a step takes. The plan is a draft to agree on before any code.
 
@@ -284,7 +298,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 - [ ] Whether held `Space` should use the same repeater instead of its own timer in `TickManager`.
 - [ ] Whether `Alt` + a held direction repeats (suggested: no; a turn is a single decision).
 
-### 26. One snapshot of what the player knows
+### 27. One snapshot of what the player knows
 
 **Why.** `RoomOverlay.refresh` works out which enemies are visible, their cones, intent paths, her next steps and the dash target. `HeroinePawn` then reads `overlay.heroine_intent_cells`, the wall cutaway reads `overlay.get_intent_waypoints()`, and `RoomView.get_known_cells` works out the visible enemies again. The new rules add more of the same: striped cone tiles and side shields for low cover, a target pip beside `?` and `!`, an `[F]` mark on every enemy she could strike (not one target) in one of three looks, and the circle of an enemy holding him.
 
@@ -294,7 +308,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 - [ ] `TacticalReadout`, built once per refresh from `PlayerSight`: visible enemies with their cones (or circles) and who each is after, watched tiles, the tiles in each cone that low cover hides (striped), his covered sides (shields), intent paths, the chase preview and chase ripples, her next steps, the enemies she could Dash-Strike with the look of each mark (a normal hit, surprise damage, or a Dash that would Peak her), known cells.
 - [ ] The overlay, pawns, cutaway and HUD take it as their only input.
 
-### 27. `RoomView` in three parts, refreshed on change
+### 28. `RoomView` in three parts, refreshed on change
 
 **Why.** `RoomView` (347 lines) builds the room from painted nodes, owns the pawns, plays events and computes the cutaway. It is refreshed by hand after every key, and `SandboxHud`, `RoomOverlay`, `FloorMarks` and `WallCameraView` redraw every frame whether or not anything changed.
 
@@ -305,7 +319,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 - [ ] The view refreshes on `tick_completed` and on `changed` (step 15). Delete the manual `room.refresh()`.
 - [ ] Ripples and pulses run from the shader's `TIME` or an `AnimationPlayer`, not `_process`.
 
-### 28. Pixel helpers and the screen layout
+### 29. Pixel helpers and the screen layout
 
 **Why.** `const TILE: float = Grid.TILE_PX` is redeclared in five files and `_cell_center` and `_cell_rect` are written out in three. The size of the tactical view is written twice (`RoomCamera.VIEW_SIZE_PX`, `SandboxHud.DOCK_RECT`).
 
@@ -317,7 +331,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 
 ## H. Data and campaign
 
-### 29. An item's numbers live in its file
+### 30. An item's numbers live in its file
 
 **Why.** A new item today is a script, a `.tres`, a line in `Items.ALL` and a group of fields in `BalanceConfig`. items.md specifies five more.
 
@@ -327,7 +341,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 - [ ] Move `molotov_*` and `crystal_*` onto `MolotovItem` and `CrystalItem` as `@export`s, the new `crystal_unpin_damage` and `contaminated_crystal_unpin_damage` among them. `BalanceConfig` keeps what is global.
 - [ ] The crystal transfer is one function of a charge, whether it is contaminated, and her: refill, end the collapse, release every hold with the burst, then the contamination. `CrystalItem` calls it with his charge. The Inspector's shard (campaign.md) calls the same function, so it must not read his inventory or assume he is the giver.
 
-### 30. One way to find content
+### 31. One way to find content
 
 **Why.** Events are found by scanning `data/events/`, items are `static var`s loaded one by one, and enemy types are a `const preload`. Each explains its own load-order workaround.
 
@@ -336,16 +350,16 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 **Do.**
 - [ ] A `Catalog` that scans a folder and indexes by id, used for all three. Named constants stay only where code needs a specific one.
 
-### 31. Group `BalanceConfig`
+### 32. Group `BalanceConfig`
 
 **Why.** About 100 flat fields whose names carry the group (`peak_*`, `aura_*`). Every system receives all of them.
 
 **Gain.** A system takes only its own group, and a test swaps one group.
 
 **Do.**
-- [ ] After step 29, split what is left into sub-resources: `balance.mana`, `balance.vision`, `balance.noise`, `balance.pace`, `balance.calendar`.
+- [ ] After step 30, split what is left into sub-resources: `balance.mana`, `balance.vision`, `balance.noise`, `balance.pace`, `balance.calendar`.
 
-### 32. `HeroineBody` is what lasts; a fight adds the rest
+### 33. `HeroineBody` is what lasts; a fight adds the rest
 
 **Why.** Its 413 lines hold the mana model (kept across days, saved) together with per-combat condition (`recovery_cooldown`, `weakened_ticks`, `heroine_dash_cd`, `is_holding_close`), and it reaches back into the combat through two weak references to ask whether she is pinned and to write to the log.
 
@@ -356,7 +370,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 - [ ] `try_absorb_crystal` splits along the same line: the body takes the charge, the condition ends the collapse without the Peak reset and clears the weakened ticks, and `PinSystem` releases her (step 10).
 - [ ] Drop the type name from members (`is_collapsed()`, `damage_multiplier()`), and `spend_mana` returns whether it caused a Peak, replacing the `peak_count` comparison.
 
-### 33. Split `GameState`
+### 34. Split `GameState`
 
 **Why.** It is the calendar, the campaign's variables, the balance holder and the save files (paths, versions, upgrades, atomic writes). Phase 5 grows all four.
 
@@ -366,7 +380,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 - [ ] `Calendar` and `SaveStore` as plain classes it owns. `SaveStore` saves anything with `to_save_dictionary` and keeps upgrade steps as a list of callables, not `call("_upgrade_save_from_v%d")`.
 - [ ] `SimTest` takes a `BalanceConfig` and a `HeroineBody` directly.
 
-### 34. Story events: a new name and separate sources
+### 35. Story events: a new name and separate sources
 
 **Why.** Two things are called events. `CombatEvent` is a log entry; `GameEvent` is a story beat; they meet in `EventDirector._on_event_logged(event)`, which fires an event whose context holds an event. The director also reads the combat log itself, so a trigger outside combat (an SLG phase, entering a room) has no way in.
 
@@ -379,7 +393,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 
 ## I. Folders
 
-### 35. Sort the folders
+### 36. Sort the folders
 
 **Why.** `scripts/sim/` has nineteen files flat beside three subfolders. Resource scripts are in `data/` (`BalanceConfig.gd`, `EnemyType.gd`, `GameEvent.gd`) or under `scripts/` (`Item.gd`, the conditions) with no rule. `scenes/combat/` holds one scene and over twenty scripts.
 
@@ -394,11 +408,11 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 
 Not steps: each lands with the feature that needs it.
 
-- **Targeting.** Hotkeys aim an item with `Item.default_target`. items.md now has him aim the Molotov at any tile in range that is not a wall, a pillar or a full-height prop, with a preview of the 3x3 footprint. That is an aim mode in `CombatInput` (after step 24) that asks the item `can_target(sim, cell)` and `get_area(sim, cell)`, and a footprint in the readout (step 26); `default_target` goes. The readout also says what the fire would do to her tile (shielded or injured), which is a question the item answers without throwing.
+- **Targeting.** Hotkeys aim an item with `Item.default_target`. items.md now has him aim the Molotov at any tile in range that is not a wall, a pillar or a full-height prop, with a preview of the 3x3 footprint. That is an aim mode in `CombatInput` (after step 25) that asks the item `can_target(sim, cell)` and `get_area(sim, cell)`, and a footprint in the readout (step 27); `default_target` goes. The readout also says what the fire would do to her tile (shielded or injured), which is a question the item answers without throwing.
 - **Several pinners at once.** Deferred with the enemy types that do it. Step 10's list of holds and `can_join` are what they need; the per-tick rate is open question 5.
 - **Shouting enemies.** Open question 9. If it lands as suggested, a shout is `_broadcast_alert` (step 11) over a noise radius to enemies of the caller's kind, and needs no follower state.
 - **Sprint.** Two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so every key press stays one tick and he still needs no accumulator.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
-- **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 34); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.
+- **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 35); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.
 - **Fire escape coordination.** The `SquadBlackboard` post is written and not read until open question 4 is answered.

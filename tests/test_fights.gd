@@ -34,6 +34,22 @@ func test_a_self_unpin_turns_the_pin_into_a_fight() -> void:
 	assert_true(sim.world.is_heroine_fighting(), "And she it")
 
 
+func test_breaking_free_she_turns_to_face_her_attacker() -> void:
+	scene([
+		"#######",
+		"#.....#",
+		"#..a..#",
+		"#..&@.#",
+		"#.....#",
+		"#######",
+	], {"&": Vector2.DOWN})
+	var pinner: PatrolEnemy = chaser(&"a")
+	sim.check_contact(pinner)
+	sim.command_wait()
+	assert_eq(sim.heroine.side_of(pinner.cell), Unit.Side.FRONT, "It is on her front tile")
+	assert_false(sim.pins.is_heroine_pinned(), "So it does not pin her again at the end of the tick")
+
+
 func test_each_exchange_deals_her_attack_damage_scaled_for_an_alerted_target() -> void:
 	var enemy: PatrolEnemy = _fighter()
 	sim.command_wait()
@@ -89,19 +105,22 @@ func _hits(events: Array[CombatEvent]) -> Array:
 	return result
 
 
-func test_an_enemy_that_arrives_hits_once_that_tick_after_her_strike() -> void:
+func test_a_fight_that_starts_at_the_end_of_a_tick_has_its_first_exchange_on_the_next() -> void:
 	scene([
 		"#######",
 		"#.&.a.#",
-		"#.....#",
 		"#.@...#",
 		"#######",
 	], {"a": Vector2.LEFT})
+	hold_her_still()
 	var arriving: PatrolEnemy = chaser(&"a")
 	var events: Array[CombatEvent] = []
 	sim.tick_completed.connect(func(_tick: int, logged: Array[CombatEvent]) -> void: events.append_array(logged))
 	sim.command_wait()
 	assert_true(sim.fights.has(arriving), "It reached her front tile and fights her")
+	assert_eq(_hits(events).size(), 0, "No blows on the tick it arrives")
+	events.clear()
+	sim.command_wait()
 	var hits: Array = _hits(events)
 	assert_eq(hits.size(), 2, "One strike each")
 	assert_eq(hits[0][0], sim.heroine, "Hers first")
@@ -133,7 +152,7 @@ func test_a_hit_from_her_front_tile_costs_her_less_than_one_from_her_side_or_bac
 	assert_approx(cost_by[enemy(&"c")], full, "From her back: the full cost")
 
 
-func test_a_fighter_that_ends_up_behind_her_keeps_fighting() -> void:
+func test_a_fighter_she_turns_her_back_on_pins_her() -> void:
 	scene([
 		"######",
 		"#..b.#",
@@ -145,6 +164,5 @@ func test_a_fighter_that_ends_up_behind_her_keeps_fighting() -> void:
 	for id: StringName in [&"b", &"a", &"c"]:
 		sim.check_contact(chaser(id))
 	sim.command_wait()
-	assert_eq(sim.heroine.side_of(enemy(&"c").cell), Unit.Side.BACK, "She turned her back to it")
-	assert_true(sim.fights.has(enemy(&"c")), "It fights on")
-	assert_false(sim.pins.is_heroine_pinned(), "Only an arrival pins")
+	assert_eq(sim.heroine.side_of(enemy(&"c").cell), Unit.Side.BACK, "Striking b turned her back to c")
+	assert_eq(sim.pins.heroine_pinner, enemy(&"c"), "At the end of the tick c pins her")

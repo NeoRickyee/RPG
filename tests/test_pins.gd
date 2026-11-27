@@ -117,19 +117,48 @@ func test_contact_on_her_side_tile_starts_a_fight() -> void:
 	assert_eq(beside.facing, Vector2.DOWN, "It turns to her")
 
 
-func test_an_alerted_enemy_on_her_back_tile_pins_her_before_she_can_step_away() -> void:
-	# She is far from him and would step toward him, but the enemies act first in a tick.
+## A chaser at `speed` three tiles behind her, with him leading her down a long corridor.
+func _chased_down_a_corridor(speed: EnemyType.ChaseSpeed) -> PatrolEnemy:
 	scene([
-		"###########",
-		"#a&......@#",
-		"#.........#",
-		"###########",
-	])
-	var hers: Vector2i = sim.heroine.cell
-	var behind: PatrolEnemy = chaser(&"a")
+		"####################",
+		"#a..&@.............#",
+		"####################",
+		"####################",
+	], {}, {"a": type_with_chase_speed(speed)})
+	return chaser(&"a")
+
+
+func test_a_chaser_no_faster_than_her_never_catches_her_while_she_keeps_moving() -> void:
+	var behind: PatrolEnemy = _chased_down_a_corridor(EnemyType.ChaseSpeed.ONE_TILE)
+	for _i in range(8):
+		sim.command_move(Vector2i.RIGHT)
+	assert_false(sim.pins.is_heroine_pinned(), "Never caught")
+	assert_eq(sim.heroine.cell.x - behind.cell.x, 3, "It is as far behind as it started")
+
+
+func test_a_faster_chaser_catches_her_and_pins_her_from_behind() -> void:
+	var behind: PatrolEnemy = _chased_down_a_corridor(EnemyType.ChaseSpeed.TWO_TILES)
+	for _i in range(6):
+		if sim.pins.is_heroine_pinned():
+			break
+		sim.command_move(Vector2i.RIGHT)
+	assert_eq(sim.pins.heroine_pinner, behind, "It closed the gap while she walked away from it")
+	assert_eq(sim.heroine.side_of(behind.cell), Unit.Side.BACK, "And reached her back tile")
+
+
+func test_an_enemy_that_goes_alert_next_to_her_grabs_her_on_that_tick() -> void:
+	scene([
+		"#######",
+		"#.a&@.#",
+		"#.....#",
+		"#######",
+	], {"a": Vector2.RIGHT})
+	hold_her_still()
+	var noticing: PatrolEnemy = enemy(&"a")
+	noticing.evaluate_vision(sim.world) # Its first sighting: `?`
 	sim.command_wait()
-	assert_eq(sim.pins.heroine_pinner, behind, "It makes contact on its turn without moving")
-	assert_eq(sim.heroine.cell, hers, "She never took her step")
+	assert_eq(noticing.state, PatrolEnemy.State.ALERT, "Still in sight at the end of the tick: `!`")
+	assert_eq(sim.pins.heroine_pinner, noticing, "And it grabs her from her back tile at once")
 
 
 func test_collapsed_she_is_pinned_even_from_the_front() -> void:
