@@ -131,12 +131,12 @@ func chaser(id: StringName) -> PatrolEnemy:
 
 ## `chaser` is alerted and after `target`, which it last saw on `seen_cell` (where the target stands, unless given).
 func alert(chaser: Enemy, target: Unit, seen_cell := Grid.NO_CELL) -> void:
-	chaser.alert_on(target.cell if seen_cell == Grid.NO_CELL else seen_cell, target == sim.heroine)
+	chaser.alert_on(target, target.cell if seen_cell == Grid.NO_CELL else seen_cell)
 
 
 ## `watcher` remembers seeing `target` where it stands, without being alerted by it.
 func remember(watcher: Enemy, target: Unit) -> void:
-	watcher.remember_sighting(target.cell, target == sim.heroine)
+	watcher.remember(target, target.cell)
 
 
 ## Moves `unit` straight to `cell` in one go before the next tick, the way a Dash does (no cost, no cooldown), so

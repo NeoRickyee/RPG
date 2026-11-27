@@ -83,7 +83,7 @@ func is_held_by_trap(unit: Unit) -> bool:
 ## as the kind of trap allows (`TrapType.allows_joining`).
 func can_join(enemy: Enemy, held: Unit) -> bool:
 	for hold in holds_on(held):
-		if hold.trap == null or not hold.trap.allows_joining(enemy.type):
+		if hold.trap == null or not hold.trap.allows_joining(enemy.type.type_id):
 			return false
 	return true
 
@@ -122,6 +122,7 @@ func can_break_free(held: Unit) -> bool:
 ## `[Hold Close]`.
 func grab(holder: Enemy, held: Unit) -> void:
 	if holder != null:
+		holder.alert_on(held, held.cell)
 		holder.face_target(held.cell)
 	_start(Hold.new(holder, held))
 
@@ -224,7 +225,7 @@ func free_with_crystal(held: Unit, damage: float) -> void:
 	burst(held, damage, Resolution.CRYSTAL)
 	for holder in holders_of(held):
 		if holder.is_active():
-			holder.alert_on(held.cell, held == sim.heroine)
+			holder.alert_on(held, held.cell)
 	_release_all(held, Resolution.CRYSTAL)
 
 
@@ -233,7 +234,7 @@ func release_holders_in_fire() -> void:
 	for hold in holds.duplicate():
 		if hold.holder != null and sim.world.is_in_fire(hold.holder) and holds.has(hold):
 			if hold.held == sim.heroine:
-				hold.holder.alert_on(sim.heroine.cell, true)
+				hold.holder.alert_on(sim.heroine, sim.heroine.cell)
 			release(hold, Resolution.FIRE)
 
 
@@ -256,7 +257,7 @@ func release(hold: Hold, resolution: Resolution) -> void:
 		if leaves_him_down:
 			protagonist_freed_from = holder
 		if holder != null and holder.is_active():
-			holder.alert_on(sim.protagonist.cell, false)
+			holder.alert_on(sim.protagonist, sim.protagonist.cell)
 		sim.log.add(CombatEvents.ProtagonistReleased.new(holder, leaves_him_down))
 	else:
 		sim.log.add(CombatEvents.PinEnded.new(resolution, holder))

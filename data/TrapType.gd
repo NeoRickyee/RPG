@@ -28,11 +28,12 @@ enum Joining {
 @export var instability_with_enemy_per_tick: float = 0.0
 
 
-## Whether an enemy of `kind` may hold her while this trap holds her.
-func allows_joining(kind: EnemyType) -> bool:
+## Whether an enemy of the kind `kind_id` (`EnemyType.type_id`) may hold her while this trap holds her. It takes the
+## id, not the type, so this file depends on nothing in the combat (`CombatSim` loads the basic trap).
+func allows_joining(kind_id: StringName) -> bool:
 	match joining:
 		Joining.ANY:
 			return true
 		Joining.LISTED_KINDS:
-			return joining_kinds.has(kind.type_id)
+			return joining_kinds.has(kind_id)
 	return false

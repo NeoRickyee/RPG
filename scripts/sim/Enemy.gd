@@ -5,8 +5,9 @@ extends Unit
 ## behaves is a subclass that overrides `decide` (from `Unit`), `evaluate_vision`, `receive_mana_scent_pulse` and
 ## `get_intent_preview_cells`, as `PatrolEnemy` does. Contact, fights and pins are applied by `CombatSim`.
 
-## What it knows. Whether it is holding someone or fighting her is not stored here: ask `PinSystem` and
-## `FightSystem` (an enemy doing either stays `ALERT`).
+## What it is doing. Who it knows about, and how alert it is to each, is its `awareness` (`Unit`). Whether it is
+## holding someone or fighting her is not stored here: ask `PinSystem` and `FightSystem` (an enemy doing either stays
+## `ALERT`).
 enum State {
 	PATROL = 0,
 	SCENT_DRIFT = 1, ## `~` drifts at half speed toward a scent origin
@@ -14,16 +15,13 @@ enum State {
 	ALERT = 3, ## `!` chases the last place it saw a target; alerts allies in range
 }
 
-## Who an alerted enemy is going for (`docs/design/combat.md`, target priority).
-enum ChaseTarget { NONE, HEROINE, PROTAGONIST }
-
-
 ## Result of one sight check.
 class VisionResult:
 	var spotted: bool = false
 	var transitioned_to_alert: bool = false
 	var target_cell: Vector2i = Grid.NO_CELL
-	var target_is_heroine: bool = false
+	## Who it saw (him or her).
+	var target: Unit = null
 
 
 ## Its numbers (`data/enemies/`). Setting it refills its HP.
@@ -37,9 +35,6 @@ var state: State = State.PATROL
 var is_incapacitated: bool = false
 ## Cell a drifting enemy is heading to.
 var investigate_target_cell: Vector2i = Grid.NO_CELL
-## Last cells where it saw each target (`Grid.NO_CELL` = no memory). The chase only reacts to these.
-var last_seen_heroine_cell: Vector2i = Grid.NO_CELL
-var last_seen_protagonist_cell: Vector2i = Grid.NO_CELL
 
 ## Board shared by every enemy in the combat (set by `CombatSim.add_enemy`).
 var blackboard: SquadBlackboard = null
@@ -95,36 +90,56 @@ func take_damage(amount: float) -> bool:
 	return false
 
 
-## Raises `!` with a memory of where the target was seen.
-func alert_on(target_cell: Vector2i, target_is_heroine: bool) -> void:
+## Raises `!` on `target`, which it saw on `target_cell`, and chases.
+func alert_on(target: Unit, target_cell: Vector2i) -> void:
 	state = State.ALERT
-	remember_sighting(target_cell, target_is_heroine)
+	remember(target, target_cell, Awareness.Level.ALERT)
 
 
-func remember_sighting(target_cell: Vector2i, target_is_heroine: bool) -> void:
-	if target_is_heroine:
-		last_seen_heroine_cell = target_cell
-	else:
-		last_seen_protagonist_cell = target_cell
+## Target priority (combat.md), over the units it remembers. Null when it has no one to go for.
+## 1. Her, if it can hold her: she is free, or the holds on her let it join (`PinSystem.can_join`).
+## 3. Her held by others: it waits next to her (`is_waiting_by_her`), unless it is on `!` for him (4): seeing him
+##    while it waits puts it there.
+## 4. Him, unless he is down, for kinds that grab him then (`EnemyType.grabs_downed_protagonist`).
+## (Rule 2, shoving him aside, and rule 5, letting go of him for her, are in `CombatSim`.)
+func select_chase_target(world: WorldView) -> Unit:
+	var her: Heroine = world.heroine
+	var him: Protagonist = world.protagonist
+	var held: bool = world.pins.is_held(her)
+	if knows_of(her) and (not held or world.pins.can_join(self, her)):
+		return her
+	var goes_for_him: bool = knows_of(him) and (not him.is_downed or type.grabs_downed_protagonist)
+	if knows_of(her) and held and not (goes_for_him and is_aware_of(him)):
+		return her
+	return him if goes_for_him else null
 
 
-## Target priority: the free heroine first, then the protagonist; only targets it has seen. He is no target while
-## he is down, except for kinds that grab him then (`EnemyType.grabs_downed_protagonist`).
-func select_chase_target(world: WorldView) -> ChaseTarget:
-	if not world.pins.is_held(world.heroine) and last_seen_heroine_cell != Grid.NO_CELL:
-		return ChaseTarget.HEROINE
-	if last_seen_protagonist_cell != Grid.NO_CELL and (not world.protagonist.is_downed or type.grabs_downed_protagonist):
-		return ChaseTarget.PROTAGONIST
-	return ChaseTarget.NONE
+## It is after her while others hold her and it cannot join them (combat.md, target priority 3): it stands next to
+## her and faces her, and looks toward the last tile it saw him on until it sees that tile empty.
+func is_waiting_by_her(world: WorldView) -> bool:
+	return (
+		state == State.ALERT
+		and select_chase_target(world) == world.heroine
+		and world.pins.is_held(world.heroine)
+		and not world.pins.can_join(self, world.heroine)
+	)
 
 
+
+## The tile it heads for while chasing: the last tile it saw its target on.
 func get_chase_goal(world: WorldView) -> Vector2i:
-	match select_chase_target(world):
-		ChaseTarget.HEROINE:
-			return last_seen_heroine_cell
-		ChaseTarget.PROTAGONIST:
-			return last_seen_protagonist_cell
-	return Grid.NO_CELL
+	var target: Unit = select_chase_target(world)
+	return last_seen_cell(target) if target != null else Grid.NO_CELL
+
+
+## Whether, from where it stands, it would see `target_cell` all around itself: within its sight range, with a clear
+## line, and not hidden behind low cover. An enemy holding him watches like this (stealth.md, Vision).
+func sees_all_round(world: WorldView, target_cell: Vector2i) -> bool:
+	return (
+		Grid.within(cell, target_cell, type.vision_tiles)
+		and Sight.has_line_of_sight(world.map, cell, target_cell)
+		and not Sight.is_hidden_behind_low_cover(world.map, cell, target_cell)
+	)
 
 
 ## Energy cost per action for the accumulator, derived from the current state.

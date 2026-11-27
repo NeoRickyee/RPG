@@ -368,7 +368,7 @@ func test_freed_from_a_trap_she_has_nobody_to_fight() -> void:
 
 func test_while_she_is_pinned_an_enemy_goes_for_him_and_holds_him() -> void:
 	var hunter: PatrolEnemy = _hunter_pins_him()
-	assert_eq(hunter.select_chase_target(sim.world), Enemy.ChaseTarget.PROTAGONIST, "She is pinned: he is the target")
+	assert_eq(hunter.select_chase_target(sim.world), sim.protagonist, "She is pinned: he is the target")
 	assert_true(sim.pins.is_held(sim.protagonist), "Contact pins him")
 	assert_eq(his_holder(), hunter, "PinSystem records who holds him")
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "He is spotted: no observation loop")
@@ -429,7 +429,7 @@ func test_his_holder_lets_him_go_for_a_tier_0_heroine() -> void:
 	body.trigger_peak() # Collapsed at TIER_0, inside its cone
 	sim.command_wait()
 	assert_false(sim.pins.is_held(sim.protagonist), "It lets him go when it sees her at TIER_0")
-	assert_eq(holder.select_chase_target(sim.world), Enemy.ChaseTarget.HEROINE, "And goes for her")
+	assert_eq(holder.select_chase_target(sim.world), sim.heroine, "And goes for her")
 	tick_until(func() -> bool: return sim.pins.is_held(sim.heroine), 10)
 	assert_eq(her_holder(), holder, "It pins her during the collapse")
 	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_HARD_ESCALATION, "Which is the TIER_0 grab")
@@ -615,3 +615,71 @@ func test_a_contaminated_crystal_bursts_for_contaminated_crystal_unpin_damage() 
 	var burst := sim.log.of_kind(CombatEvents.Hit)[0] as CombatEvents.Hit
 	assert_eq(burst.target, holder, "The burst hits its holder")
 	assert_approx(burst.amount, gs.balance.contaminated_crystal_unpin_damage, "For contaminated_crystal_unpin_damage")
+
+
+func test_an_enemy_holding_him_notices_her_all_round_a_step_at_a_time() -> void:
+	scene([
+		"#########",
+		"#.......#",
+		"#.&..a@.#",
+		"#.......#",
+		"#########",
+	], {"a": Vector2.RIGHT, "&": Vector2.RIGHT}) # It looks at him, away from her
+	hold_her_still()
+	var holder: PatrolEnemy = enemy(&"a")
+	alert(holder, sim.protagonist)
+	sim.check_contact(holder)
+	assert_eq(his_holder(), holder, "It holds him")
+	sim.command_wait()
+	assert_eq(holder.awareness_level(sim.heroine), Awareness.Level.SUSPICIOUS, "Behind it, she is seen: `?`")
+	sim.command_wait()
+	assert_true(holder.is_aware_of(sim.heroine), "Then `!`")
+
+
+# ==============================================================================
+# An enemy that cannot join the hold on her
+# ==============================================================================
+
+## A trap that lets no enemy join holds her; b is after her and cannot join. He stands at `him_at`.
+func _held_with_a_chaser_that_cannot_join(him_at: Vector2i) -> PatrolEnemy:
+	var rows: Array[String] = [
+		"#########",
+		"#.......#",
+		"#.......#",
+		"#..&...b#",
+		"#.......#",
+		"#.......#",
+		"#########",
+	]
+	rows[him_at.y] = rows[him_at.y].substr(0, him_at.x) + "@" + rows[him_at.y].substr(him_at.x + 1)
+	scene(rows, {"b": Vector2.LEFT})
+	var lonely := TrapTypes.BASIC.duplicate() as TrapType
+	lonely.joining = TrapType.Joining.NONE
+	trap_her(lonely)
+	return chaser(&"b")
+
+
+func test_an_enemy_that_cannot_join_the_hold_waits_next_to_her_facing_her() -> void:
+	var waiting: PatrolEnemy = _held_with_a_chaser_that_cannot_join(Vector2i(7, 5)) # Behind it: out of its sight
+	tick_until(func() -> bool: return waiting.is_next_to(sim.heroine), 8)
+	sim.command_wait()
+	assert_true(waiting.is_next_to(sim.heroine), "It stands next to her")
+	assert_false(sim.pins.is_holding(waiting), "Without holding her")
+	assert_eq(waiting.cell + Vector2i(waiting.facing), sim.heroine.cell, "Facing her")
+
+
+func test_waiting_by_her_it_goes_for_him_when_it_sees_him() -> void:
+	var waiting: PatrolEnemy = _held_with_a_chaser_that_cannot_join(Vector2i(1, 4)) # In its sight once it reaches her
+	tick_until(func() -> bool: return his_holder() == waiting, 8)
+	assert_eq(his_holder(), waiting, "It saw him and went for him")
+
+
+func test_waiting_by_her_it_looks_where_it_last_saw_him_until_it_sees_he_is_gone() -> void:
+	var waiting: PatrolEnemy = _held_with_a_chaser_that_cannot_join(Vector2i(4, 5)) # Below it: out of its sight both ways it will face
+	put(waiting, sim.heroine.cell + Vector2i.RIGHT, Vector2.LEFT)
+	waiting.remember(sim.protagonist, Vector2i(6, 1)) # He is not there any more
+	sim.command_wait()
+	assert_eq(waiting.facing, Vector2.RIGHT, "It looks toward where it last saw him")
+	assert_false(waiting.knows_of(sim.protagonist), "Sees that tile empty and forgets him")
+	sim.command_wait()
+	assert_eq(waiting.facing, Vector2.LEFT, "Then it faces her again")

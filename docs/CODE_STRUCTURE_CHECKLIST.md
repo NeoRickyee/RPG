@@ -10,7 +10,6 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| C. Who is in the room | 11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back. Noise is built here, as a system |
 | E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 22–23 | Before the first new light item |
@@ -18,24 +17,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 | H. Data and campaign | 30–35 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 36 | Last, when files have stopped moving |
 
-Stages C and D are the core. G and H can be taken in any order once D is done.
-
-## C. Who is in the room
-
-The largest change in this file. Phase 4 adds the Inspector (a third kind of unit, who can be grabbed himself), 2x2 bosses and traps that hold enemies. `CombatSim.units` is the one list of units, `Unit.get_cells` what each covers, and `PinSystem` the list of who holds whom.
-
-### 11. Every unit keeps a record of who it knows about
-
-**Why.** `Enemy` has `last_seen_heroine_cell` and `last_seen_protagonist_cell`, `alert_on(cell, target_is_heroine: bool)`, `ChaseTarget { HEROINE, PROTAGONIST }` and `VisionResult.target_is_heroine`. stealth.md already lists the Inspector as a third target. combat.md now also needs awareness per target: an enemy chasing him is unaware of her, she can surprise it for `assassination_damage`, and alerted allies learn about the caller's target only. Today one `state` covers both, and `is_alerted()` decides the surprise damage (`FightSystem`) and the Dash-Strike target (`CompanionController`).
-
-**Gain.** "Aware of her" is one question asked of the enemy, not a reading of its state. Target priority is one ordered rule over what an enemy knows, which is where the Inspector's "goes only for her" and a boss's own priority plug in. She gets the same record of enemies, which lets her act on a chaser she has only heard and keeps her forecast to what she knows.
-
-**Do.**
-- [ ] `Enemy.awareness: Dictionary[Unit, Awareness]`, where an `Awareness` is a level (`?` or `!`) and the last tile it saw that unit on. `is_aware_of(unit)`, `alert_on(target, cell)`, `select_chase_target() -> Unit`, `VisionResult.target: Unit`. `state` keeps what the enemy is doing; the views read its target for the pip.
-- [ ] Surprise damage asks `is_aware_of(heroine)`, and nothing else does: combat.md makes it the only thing her attack's damage depends on. `is_alerted()` stays for "is chasing someone". Whether `?` counts as aware (open question 2) is decided inside `is_aware_of` and nowhere else.
-- [ ] `_broadcast_alert(source, target)` gives allies that target only. `is_protagonist_spotted` passes a unit.
-- [ ] `select_chase_target` follows the five rules of combat.md, among them the enemy that waits: she is pinned, `PinSystem.can_join` says no, so it stands next to her and faces her, looks toward the last tile it saw him on until it sees that tile empty, and chases him if it sees him. This is a choice over the record, not a new state.
-- [ ] The record belongs to `Unit`, not `Enemy`: she keeps one for every enemy she has seen or heard. An entry says how she knows (seen or heard). A heard enemy has a tile and no known type, and becomes a seen one when it enters her cone. Her brain, the fight forecast (step 20) and her own Dashes read only this record, never the enemy list.
+Stage D is the core. G and H can be taken in any order once D is done.
 
 ## D. Break up `CombatSim`
 
@@ -53,7 +35,7 @@ The largest change in this file. Phase 4 adds the Inspector (a third kind of uni
 - [ ] `FireSystem`: `ignite`, `_burn_fires`.
 - [ ] `TrapSystem` (new): `RoomTrap`, `add_room_trap`, `_spring_trap_under_heroine`. Restraint Traps will share it. What differs per kind of trap is its `TrapType` file (`data/traps/`); the radius of its spring noise joins it with the noise system. Springing emits the noise and starts the hold (`PinSystem.spring_trap`).
 - [ ] `DetectionSystem` (new): `_emit_scent_pulse`, `_evaluate_enemy_vision`, `_broadcast_alert`, `check_contact`.
-- [ ] `NoiseSystem` (new): a `Noise` is a tile, a radius, a lifetime in ticks and a kind, and `emit(noise)` is the one way to make one. The sources and radii are the table in stealth.md; each radius is read from where that source's numbers live (`BalanceConfig`, the item, the kind of trap). The kind says who hears it: chase steps reach her record (step 11) and no enemy; the rest reach enemies, and the newest replaces the one an enemy is investigating. `STATE_INVESTIGATE_NOISE` is a goal in the enemy's brain that ends like a last-seen tile. Stones and the Doorbell are two more `emit` calls when those items are built.
+- [ ] `NoiseSystem` (new): a `Noise` is a tile, a radius, a lifetime in ticks and a kind, and `emit(noise)` is the one way to make one. The sources and radii are the table in stealth.md; each radius is read from where that source's numbers live (`BalanceConfig`, the item, the kind of trap). The kind says who hears it: chase steps reach her record of enemies (`Unit.awareness`, step 20) and no enemy; the rest reach enemies, and the newest replaces the one an enemy is investigating. `STATE_INVESTIGATE_NOISE` is a goal in the enemy's brain that ends like a last-seen tile. Stones and the Doorbell are two more `emit` calls when those items are built.
 - [ ] `FightSystem` exposes what one hit costs her and what one strike deals as functions of the units and tiles involved, with no side effects, so the forecast in step 20 calls the real rules.
 - [ ] Each takes the sim in `_init` and has a `tick()`. `damage_enemy` and `move_unit` stay on the sim as the one way to do each.
 
@@ -111,7 +93,7 @@ The largest change in this file. Phase 4 adds the Inspector (a third kind of uni
 
 ### 18. Enemies move by distance maps and one resolver
 
-**Why.** Each enemy decides and steps before the next one decides, so the order of the enemy list leaks into outcomes. In a corridor the rear enemy of a line loses its step when it comes first in the list; a group running out of fire through one door burns an extra tick by list order (open question 4); two patrols meeting head-on in a corridor one tile wide block each other for good. Goals are also sets of tiles: a chaser wants any of the 4 tiles next to its target, an enemy in fire any tile that does not burn.
+**Why.** Each enemy decides and steps before the next one decides, so the order of the enemy list leaks into outcomes. In a corridor the rear enemy of a line loses its step when it comes first in the list; a group running out of fire through one door burns an extra tick by list order (open question 3); two patrols meeting head-on in a corridor one tile wide block each other for good. Goals are also sets of tiles: a chaser wants any of the 4 tiles next to its target, an enemy in fire any tile that does not burn.
 
 **Gain.** No outcome depends on list order. Chasers surround her instead of queueing. The fire escape is one more goal. The chase preview (step 17) runs the same code as the real move, so what is shown is what happens.
 
@@ -120,7 +102,7 @@ The largest change in this file. Phase 4 adds the Inspector (a third kind of uni
 - [ ] The enemy pass runs in rounds: round 1 is every enemy's first action, round 2 the second action of those that have one. In a round each enemy ranks its choices from the positions at the start of the round: every neighbouring tile that lowers its distance, best first, and among equals one after which its target is in its cone (stealth.md). The looks between steps (stealth.md, Tracking) run between rounds.
 - [ ] Enemies take their turn in a round closest to their goal first, then by id. Each takes its best choice that is empty at that moment; nobody swaps places. Whoever is left gets one more sweep, then waits, and its action is spent.
 - [ ] Head-on: a blocked enemy rebuilds its map with the blocker as a wall and takes another route if there is one; a patrol blocked for `patrol_blocked_ticks` turns back to its previous waypoint.
-- [ ] The fire escape is the goal set "every tile that does not burn". Write the answer to open question 4 into its doc, and delete the `SquadBlackboard` post if nothing else reads it.
+- [ ] The fire escape is the goal set "every tile that does not burn". Write the answer to open question 3 into its doc, and delete the `SquadBlackboard` post if nothing else reads it.
 - [ ] `cells_reached_next_tick` (step 17) runs the same resolver. Delete `PatrolEnemy.next_step_toward` and the per-enemy path calls the maps replace.
 
 ### 19. Every AI unit has a brain; a kind of enemy is data
@@ -144,8 +126,9 @@ The largest change in this file. Phase 4 adds the Inspector (a third kind of uni
 **Do.**
 - [ ] `HoldCloseAction.can_apply` holds the cover rule, `ToggleStanceAction` the sight rule, `MoveAction` the swap-and-follow rule and "a fight holds her", and a `DashAction` holds range, cost and cooldown.
 - [ ] The controller keeps `decide`, the follow step and the Dash plans.
+- [ ] Her record of enemies is her `Unit.awareness`, as theirs is of her: an entry for every enemy she has seen or heard, saying how she knows. A heard enemy has a tile and no known type, and becomes a seen one when it enters her cone. Her brain, the fight forecast and her own Dashes read only this record, never the enemy list.
 - [ ] `StandScore`: one scoring of a tile and a facing. It counts the enemies that can reach her there, whether any of them can step onto her back tile, and whether the enemy she fights is on her front tile (`Unit.side_of`). The escape dash, the Dash out of a fight (only to a tile that scores better than where she stands) and the protective landing all pick by it. The weights are in `BalanceConfig`.
-- [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with the functions of step 12, over the enemies in her awareness record (step 11) that are after her or inside the fight's noise radius, each joining on the tick it can arrive. It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
+- [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with the functions of step 12, over the enemies in her awareness record that are after her or inside the fight's noise radius, each joining on the tick it can arrive. It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
 - [ ] An enemy she has only heard enters the forecast with the default enemy numbers times `unknown_enemy_caution_multiplier`, at the fastest chase speed.
 - [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 27).
 - [ ] What a known chaser behind her changes, by stance: in `PASSIVE_FOLLOW` nothing (she keeps following, and the `[F]` mark on the chaser is the player's answer); in `HOLD_COVER` she holds her tile and turns to it; in `AUTONOMOUS_PURGE` her brain decides. Her ambush from cover is a step and an attack on one tick (step 7).
@@ -356,10 +339,10 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 Not steps: each lands with the feature that needs it.
 
 - **Targeting.** Hotkeys aim an item with `Item.default_target`. items.md now has him aim the Molotov at any tile in range that is not a wall, a pillar or a full-height prop, with a preview of the 3x3 footprint. That is an aim mode in `CombatInput` (after step 25) that asks the item `can_target(sim, cell)` and `get_area(sim, cell)`, and a footprint in the readout (step 27); `default_target` goes. The readout also says what the fire would do to her tile (shielded or injured), which is a question the item answers without throwing.
-- **Several pinners at once.** Deferred with the enemy types that do it. `PinSystem`'s list of holds and `can_join` are what they need; the per-tick rate is open question 5.
-- **Shouting enemies.** Open question 9. If it lands as suggested, a shout is `_broadcast_alert` (step 11) over a noise radius to enemies of the caller's kind, and needs no follower state.
+- **Several pinners at once.** Deferred with the enemy types that do it. `PinSystem`'s list of holds and `can_join` are what they need; the per-tick rate is open question 4.
+- **Shouting enemies.** Open question 8. If it lands as suggested, a shout is `_broadcast_alert` over a noise radius to enemies of the caller's kind, and needs no follower state.
 - **Sprint.** Two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so every key press stays one tick and he still needs no accumulator.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
 - **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 35); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.
-- **Fire escape coordination.** The `SquadBlackboard` post is written and not read until open question 4 is answered.
+- **Fire escape coordination.** The `SquadBlackboard` post is written and not read until open question 3 is answered.

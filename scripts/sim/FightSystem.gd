@@ -46,14 +46,17 @@ func exchange_blows(sim: CombatSim) -> void:
 
 
 ## Her one attack, on `target`: she faces the tile of its footprint next to her (`WorldView.footprint_tile_next_to`,
-## so a strike on the enemy holding him from beside him faces him), pays `heroine_attack_mana_cost` and deals
-## `heroine_attack_damage`, times `alerted_damage_multiplier` against an alerted target and her weakened multiplier.
+## so a strike on the enemy holding him from beside him faces him) and pays `heroine_attack_mana_cost`. Its damage
+## depends only on whether the target is aware of her (`Unit.is_aware_of`, combat.md): `assassination_damage` on
+## one that is not, `heroine_attack_damage` times `alerted_damage_multiplier` on one that is, both times her
+## weakened multiplier.
 func strike(sim: CombatSim, target: Enemy) -> void:
 	var body: HeroineBody = sim.body
 	var at: Vector2i = sim.world.footprint_tile_next_to(sim.heroine.cell, target)
 	sim.heroine.face_target(at if at != Grid.NO_CELL else target.cell)
-	var damage: float = sim.balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
-	if target.is_alerted():
-		damage *= sim.balance.alerted_damage_multiplier
+	var damage: float = sim.balance.assassination_damage
+	if target.is_aware_of(sim.heroine):
+		damage = sim.balance.heroine_attack_damage * sim.balance.alerted_damage_multiplier
+	damage *= body.get_heroine_damage_multiplier()
 	body.spend_mana(sim.balance.heroine_attack_mana_cost)
 	sim.damage_enemy(target, damage, sim.heroine)

@@ -129,7 +129,7 @@ func test_a_chaser_gives_up_when_she_is_not_where_it_saw_her() -> void:
 	var stale: PatrolEnemy = _a_chaser_after_a_stale_sighting()
 	for _i in range(9):
 		sim.command_wait()
-	assert_eq(stale.last_seen_heroine_cell, Grid.NO_CELL, "Reaching the spot without seeing her clears its memory")
+	assert_false(stale.knows_of(sim.heroine), "Reaching the spot without seeing her clears its memory")
 	assert_ne(stale.state, PatrolEnemy.State.ALERT, "With nothing left to chase it stops")
 
 
@@ -251,7 +251,7 @@ func test_a_chaser_that_loses_him_heads_one_tile_past_where_it_last_saw_his_move
 	alert(watcher, sim.protagonist)
 	dash(sim.protagonist, Vector2i(9, 1))
 	sim.command_wait()
-	assert_eq(watcher.last_seen_protagonist_cell, Vector2i(7, 1), "The last tile of the run it saw, then one more")
+	assert_eq(watcher.last_seen_cell(sim.protagonist), Vector2i(7, 1), "The last tile of the run it saw, then one more")
 
 
 func test_a_chaser_after_him_that_sees_her_stops_and_freezes_on_her() -> void:
@@ -270,7 +270,7 @@ func test_a_chaser_after_him_that_sees_her_stops_and_freezes_on_her() -> void:
 	assert_eq(watcher.state, PatrolEnemy.State.SUSPICIOUS, "And freezes on `?`")
 	sim.command_wait()
 	assert_eq(watcher.state, PatrolEnemy.State.ALERT, "Still in sight a tick later: `!`")
-	assert_eq(watcher.select_chase_target(sim.world), Enemy.ChaseTarget.HEROINE, "After her, who takes priority")
+	assert_eq(watcher.select_chase_target(sim.world), sim.heroine, "After her, who takes priority")
 
 
 func test_a_chaser_that_has_lost_her_and_sees_him_freezes_on_him() -> void:
@@ -287,7 +287,7 @@ func test_a_chaser_that_has_lost_her_and_sees_him_freezes_on_him() -> void:
 	sim.command_wait()
 	assert_eq(watcher.cell, stood_on, "It drops its move")
 	assert_eq(watcher.state, PatrolEnemy.State.SUSPICIOUS, "And freezes on `?` for him")
-	assert_eq(watcher.last_seen_heroine_cell, Grid.NO_CELL, "Giving up on her")
+	assert_false(watcher.knows_of(sim.heroine), "Giving up on her")
 
 
 func test_a_fast_chaser_is_not_stopped_by_a_first_step_that_looks_away_from_her() -> void:
@@ -304,3 +304,22 @@ func test_a_fast_chaser_is_not_stopped_by_a_first_step_that_looks_away_from_her(
 	sim.command_wait()
 	assert_eq(fast.cell, Vector2i(2, 2), "Both steps taken")
 	assert_eq(fast.state, PatrolEnemy.State.ALERT, "Still after her")
+
+
+func test_an_alert_tells_allies_about_the_callers_target_only() -> void:
+	scene([
+		"############",
+		"#..........#",
+		"#....@...ab#",
+		"#..........#",
+		"#&.........#",
+		"############",
+	], {"a": Vector2.LEFT, "b": Vector2.LEFT})
+	hold_her_still()
+	var caller: PatrolEnemy = enemy(&"a")
+	var ally: PatrolEnemy = enemy(&"b")
+	remember(caller, sim.heroine) # It knows of her too, but raises the alarm about him
+	sim.command_wait() # `?` on him
+	sim.command_wait() # `!` on him: it alerts its allies
+	assert_true(ally.is_aware_of(sim.protagonist), "The ally is after him")
+	assert_false(ally.knows_of(sim.heroine), "And learns nothing about her")

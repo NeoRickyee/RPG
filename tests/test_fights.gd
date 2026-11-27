@@ -163,3 +163,37 @@ func test_a_fighter_she_turns_her_back_on_pins_her() -> void:
 	sim.command_wait()
 	assert_eq(sim.heroine.side_of(enemy(&"c").cell), Unit.Side.BACK, "Striking b turned her back to c")
 	assert_eq(her_holder(), enemy(&"c"), "At the end of the tick c pins her")
+
+
+## An enemy next to her (on her front tile), for her strike: `aware_of_her` is how alert it is to her.
+func _next_to_her(level: Awareness.Level) -> PatrolEnemy:
+	scene([
+		"#######",
+		"#.&a..#",
+		"#.....#",
+		"#.@...#",
+		"#######",
+	], {}, {"a": type_with_hp(200.0)})
+	var target: PatrolEnemy = enemy(&"a")
+	alert(target, sim.protagonist) # It chases him
+	if level != Awareness.Level.NONE:
+		target.remember(sim.heroine, sim.heroine.cell, level)
+	return target
+
+
+func test_her_strike_on_an_enemy_unaware_of_her_deals_assassination_damage() -> void:
+	var target: PatrolEnemy = _next_to_her(Awareness.Level.NONE)
+	sim.fights.strike(sim, target)
+	assert_approx(200.0 - target.hp, gs.balance.assassination_damage, "Chasing him, it never noticed her")
+
+
+func test_an_enemy_on_question_mark_for_her_still_takes_surprise_damage() -> void:
+	var target: PatrolEnemy = _next_to_her(Awareness.Level.SUSPICIOUS)
+	sim.fights.strike(sim, target)
+	assert_approx(200.0 - target.hp, gs.balance.assassination_damage, "Only `!` is aware of her")
+
+
+func test_her_strike_on_an_enemy_aware_of_her_is_a_normal_hit() -> void:
+	var target: PatrolEnemy = _next_to_her(Awareness.Level.ALERT)
+	sim.fights.strike(sim, target)
+	assert_approx(200.0 - target.hp, gs.balance.heroine_attack_damage * gs.balance.alerted_damage_multiplier, "On `!` for her")

@@ -154,7 +154,7 @@ func is_protagonist_spotted() -> bool:
 		return true
 	for enemy in enemies:
 		if enemy.is_alerted() and not world.is_engaged(enemy):
-			if enemy.select_chase_target(world) == Enemy.ChaseTarget.PROTAGONIST:
+			if enemy.select_chase_target(world) == protagonist:
 				return true
 	return false
 
@@ -335,7 +335,7 @@ func _engage_protagonist_holder() -> void:
 			fights.strike(self, holder)
 			pins.release(hold, PinSystem.Resolution.STRUCK)
 			if holder.is_active():
-				holder.alert_on(heroine.cell, true)
+				holder.alert_on(heroine, heroine.cell)
 		return
 
 
@@ -392,32 +392,34 @@ func _emit_scent_pulse() -> void:
 func _evaluate_enemy_vision() -> void:
 	for enemy in enemies:
 		if enemy.is_active() and pins.is_holding_unit(enemy, protagonist):
-			_check_release_protagonist_for_heroine(enemy)
+			_look_while_holding_him(enemy)
 			continue
 		var seen: Enemy.VisionResult = enemy.evaluate_vision(world)
 		if seen.transitioned_to_alert:
-			_broadcast_alert(enemy, seen.target_cell, seen.target_is_heroine)
+			_broadcast_alert(enemy, seen.target, seen.target_cell)
 
 
-## Target priority rule 4: an enemy holding him lets go as soon as it sees her at `TIER_0_DEPLETED`.
-func _check_release_protagonist_for_heroine(enemy: Enemy) -> void:
-	if pins.is_held(heroine) or body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
+## An enemy holding him watches all around (stealth.md, Vision). Seeing her, it notices her a step at a time (`?`,
+## then `!`), so she can only surprise it when it has not seen her coming; and it lets go of him for her as soon
+## as it sees her at `TIER_0_DEPLETED` (target priority rule 5).
+func _look_while_holding_him(enemy: Enemy) -> void:
+	if pins.is_held(heroine) or not enemy.sees_all_round(world, heroine.cell):
 		return
-	if not Sight.is_cell_in_cone(map, enemy.cell, enemy.facing, heroine.cell, enemy.type.vision_tiles, balance.vision_cone_angle_deg):
-		return
-	if Sight.is_hidden_behind_low_cover(map, enemy.cell, heroine.cell):
+	enemy.notice(heroine, heroine.cell)
+	if body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
 		return
 	for hold in pins.held_by(enemy):
 		pins.release(hold, PinSystem.Resolution.LET_GO)
-	enemy.alert_on(heroine.cell, true)
+	enemy.alert_on(heroine, heroine.cell)
 
 
-func _broadcast_alert(source: Enemy, target_cell: Vector2i, target_is_heroine: bool) -> void:
+## An enemy that raised `!` on `target` alerts its allies in range, about that target only.
+func _broadcast_alert(source: Enemy, target: Unit, target_cell: Vector2i) -> void:
 	for other in enemies:
 		if other == source or not other.is_active() or world.is_engaged(other):
 			continue
 		if Grid.within(source.cell, other.cell, balance.enemy_alert_broadcast_tiles):
-			other.alert_on(target_cell, target_is_heroine)
+			other.alert_on(target, target_cell)
 
 
 ## Logs every enemy whose `State` changed since the last call (it noticed someone, raised the alarm, lost the
@@ -458,13 +460,13 @@ func check_contact(enemy: Enemy) -> void:
 		return
 	if not enemy.get_cells().has(protagonist.cell) and not enemy.is_next_to(protagonist):
 		return
-	if enemy.select_chase_target(world) == Enemy.ChaseTarget.PROTAGONIST:
+	if enemy.select_chase_target(world) == protagonist:
 		pins.grab(enemy, protagonist)
 
 
-## `enemy` is now in an ordinary fight with her. A fighter is always `ALERT`.
+## `enemy` is now in an ordinary fight with her. A fighter is always `ALERT`, and aware of her.
 func start_fight(enemy: Enemy) -> void:
-	enemy.state = Enemy.State.ALERT
+	enemy.alert_on(heroine, heroine.cell)
 	enemy.face_target(heroine.cell)
 	if not fights.has(enemy):
 		fights.start(enemy)
@@ -487,7 +489,7 @@ func break_off_fights() -> void:
 
 func _end_fight(enemy: Enemy) -> void:
 	fights.end(enemy)
-	enemy.alert_on(heroine.cell, true)
+	enemy.alert_on(heroine, heroine.cell)
 	log.add(CombatEvents.FightEnded.new(enemy))
 
 

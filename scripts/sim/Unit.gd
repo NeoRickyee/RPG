@@ -21,6 +21,8 @@ var energy: ActionEnergy = ActionEnergy.new()
 ## The tiles it has passed through since the end of the last tick, in order, starting where it stood then. What an
 ## enemy that lost sight of it knows of its move is read from this (`PatrolEnemy`, stealth.md Tracking).
 var moved_through: Array[Vector2i] = []
+## Who it knows about, and how (`Awareness`): an enemy's memory of him and her, and later her record of enemies.
+var awareness: Dictionary[Unit, Awareness] = {}
 ## It has turned in place (`TurnAction`) this tick, so it may not again until the next one (stealth.md, Turning).
 var turned_in_place: bool = false
 
@@ -67,6 +69,54 @@ func side_of(other_cell: Vector2i) -> Unit.Side:
 	if offset == -ahead:
 		return Unit.Side.BACK
 	return Unit.Side.SIDE
+
+
+# ==============================================================================
+# Who it knows about
+# ==============================================================================
+
+## It remembers a tile it saw `other` on.
+func knows_of(other: Unit) -> bool:
+	return awareness.has(other)
+
+
+## The last tile it saw `other` on, or `Grid.NO_CELL` when it knows nothing of it.
+func last_seen_cell(other: Unit) -> Vector2i:
+	return awareness[other].last_cell if awareness.has(other) else Grid.NO_CELL
+
+
+## It is on `!` because of `other`. The only reading of "aware" (combat.md, Damage); `?` is not.
+func is_aware_of(other: Unit) -> bool:
+	return awareness.has(other) and awareness[other].level == Awareness.Level.ALERT
+
+
+func awareness_level(other: Unit) -> Awareness.Level:
+	return awareness[other].level if awareness.has(other) else Awareness.Level.NONE
+
+
+## It saw `other` on `seen_cell`. Its level toward `other` stays as it was unless `level` raises it.
+func remember(other: Unit, seen_cell: Vector2i, level: Awareness.Level = Awareness.Level.NONE) -> void:
+	if awareness.has(other):
+		awareness[other].last_cell = seen_cell
+		awareness[other].level = maxi(awareness[other].level, level) as Awareness.Level
+	else:
+		awareness[other] = Awareness.new(level, seen_cell)
+
+
+## Sets its level toward `other`, which it must already know of.
+func set_awareness_level(other: Unit, level: Awareness.Level) -> void:
+	if awareness.has(other):
+		awareness[other].level = level
+
+
+## It noticed `other` on `seen_cell`: one step up, from nothing to `?` and from `?` to `!`.
+func notice(other: Unit, seen_cell: Vector2i) -> void:
+	var raised: int = mini(awareness_level(other) + 1, Awareness.Level.ALERT)
+	remember(other, seen_cell, raised as Awareness.Level)
+
+
+func forget(other: Unit) -> void:
+	awareness.erase(other)
 
 
 ## The tile of this unit that shares an edge with a tile of `other`, or `Grid.NO_CELL` when none does. For a unit

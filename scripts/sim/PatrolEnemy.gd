@@ -50,12 +50,15 @@ func decide(world: WorldView) -> Action:
 	_goal = decide_goal(world)
 	if _goal == Grid.NO_CELL:
 		return null
-	var chases_her: bool = state == State.ALERT and select_chase_target(world) == ChaseTarget.HEROINE
+	var chases_her: bool = state == State.ALERT and select_chase_target(world) == world.heroine
 	var solid: Dictionary[Vector2i, bool] = _blockers(world, chases_her)
 	var keep_in_view: bool = state == State.ALERT
 	var next: Vector2i = _step_toward(world, cell, _goal, solid, keep_in_view)
 	var shoves_him: bool = next == world.protagonist.cell and chases_her
 	if next == cell or (world.is_occupied(next, self) and not shoves_him):
+		var his_tile: Vector2i = last_seen_cell(world.protagonist)
+		if is_waiting_by_her(world) and his_tile != Grid.NO_CELL and not _sees(world, his_tile):
+			return TurnAction.new(snap_cardinal(Vector2(his_tile - cell))) # Waiting by her, it looks where it last saw him
 		if state == State.ALERT and Grid.is_next_to(cell, _goal) and not _sees(world, _goal):
 			return TurnAction.new(Vector2(_goal - cell)) # Next to the tile it is after, looking away: it turns
 		return null
@@ -193,64 +196,73 @@ func receive_mana_scent_pulse(world: WorldView) -> bool:
 	return false
 
 
-## Sight check: first sighting freezes for one tick (`?`); still in sight next check -> `!` ALERT.
-## Breaking sight during the grace tick downgrades to a quiet scent drift toward the last seen cell.
-## Every sighting updates the enemy's memory; reaching a remembered cell and not seeing the target there
-## forgets it, and an ALERT enemy with nothing left to chase returns to its patrol. A chaser that sees someone new
-## freezes on `?` for them (`_new_target`).
+## Sight check: first sighting freezes for one tick (`?` toward who it saw); still in sight next check -> `!` ALERT
+## on them. Breaking sight during the grace tick downgrades to a quiet scent drift toward the last seen cell.
+## Every sighting updates what it remembers of that unit (`Unit.awareness`); reaching a remembered cell and not
+## seeing the target there forgets it, and an ALERT enemy with nothing left to chase returns to its patrol. A chaser
+## that sees someone new freezes on `?` for them (`_new_target`).
 func evaluate_vision(world: WorldView) -> VisionResult:
 	var result := VisionResult.new()
 	if not is_active() or world.is_engaged(self):
 		return result
 
-	var heroine_is_pinned: bool = world.pins.is_held(world.heroine)
-	var chasing: ChaseTarget = select_chase_target(world) if state == State.ALERT else ChaseTarget.NONE
-	var protagonist_cell: Vector2i = world.protagonist.cell
-	var heroine_cell: Vector2i = world.heroine.cell
-	var sees_protagonist: bool = _sees_unit_on(world, protagonist_cell)
-	var sees_heroine: bool = _sees_unit_on(world, heroine_cell)
-	if sees_heroine:
-		last_seen_heroine_cell = heroine_cell
-	else:
-		last_seen_heroine_cell = _check_remembered_cell(world, last_seen_heroine_cell)
-	if sees_protagonist:
-		last_seen_protagonist_cell = protagonist_cell
-	else:
-		last_seen_protagonist_cell = _check_remembered_cell(world, last_seen_protagonist_cell)
+	var her: Heroine = world.heroine
+	var him: Protagonist = world.protagonist
+	var chasing: Unit = select_chase_target(world) if state == State.ALERT else null
+	var sees_heroine: bool = _sees_unit_on(world, her.cell)
+	var sees_protagonist: bool = _sees_unit_on(world, him.cell)
+	_update_memory(world, her, sees_heroine)
+	_update_memory(world, him, sees_protagonist)
+	_look_for_him_while_waiting(world, sees_protagonist)
 
 	if _froze_mid_tick:
 		_froze_mid_tick = false # The freeze it began during its turn holds through the next tick
 		return result
 
-	var lost: bool = not (sees_heroine if chasing == ChaseTarget.HEROINE else sees_protagonist)
-	var noticed: ChaseTarget = _new_target(chasing, sees_heroine, sees_protagonist, heroine_is_pinned, lost)
-	if noticed != ChaseTarget.NONE:
+	var lost: bool = not (sees_heroine if chasing == her else sees_protagonist)
+	var noticed: Unit = _new_target(world, chasing, sees_heroine, sees_protagonist, lost)
+	if noticed != null:
 		_freeze_on(world, noticed)
 		result.spotted = true
-		result.target_is_heroine = noticed == ChaseTarget.HEROINE
-		result.target_cell = heroine_cell if result.target_is_heroine else protagonist_cell
+		result.target = noticed
+		result.target_cell = noticed.cell
 		return result
 
 	if sees_heroine or sees_protagonist:
+		var seen: Unit = her if sees_heroine else him
 		result.spotted = true
-		result.target_is_heroine = sees_heroine
-		result.target_cell = heroine_cell if sees_heroine else protagonist_cell
-		investigate_target_cell = result.target_cell
+		result.target = seen
+		result.target_cell = seen.cell
+		investigate_target_cell = seen.cell
 		if state == State.SUSPICIOUS:
 			state = State.ALERT
+			set_awareness_level(seen, Awareness.Level.ALERT)
 			result.transitioned_to_alert = true
 		elif state != State.ALERT:
 			state = State.SUSPICIOUS
+			set_awareness_level(seen, Awareness.Level.SUSPICIOUS)
 			suspicious_grace_ticks = 1
 		return result
 
 	if state == State.SUSPICIOUS:
 		state = State.SCENT_DRIFT
 		suspicious_grace_ticks = 0
-	elif state == State.ALERT and last_seen_heroine_cell == Grid.NO_CELL and last_seen_protagonist_cell == Grid.NO_CELL:
+		for unit: Unit in [her, him]:
+			if awareness_level(unit) == Awareness.Level.SUSPICIOUS:
+				set_awareness_level(unit, Awareness.Level.NONE) # It lost them during the grace tick
+	elif state == State.ALERT and not knows_of(her) and not knows_of(him):
 		state = State.PATROL
 		investigate_target_cell = Grid.NO_CELL
 	return result
+
+
+## Seeing `unit`, it remembers the tile; not seeing it, it forgets it once it is next to the remembered tile and sees
+## it empty (`_check_remembered_cell`).
+func _update_memory(world: WorldView, unit: Unit, sees: bool) -> void:
+	if sees:
+		remember(unit, unit.cell)
+	elif knows_of(unit) and _check_remembered_cell(world, last_seen_cell(unit)) == Grid.NO_CELL:
+		forget(unit)
 
 
 ## A look for its target before one of its actions (`Enemy.look_mid_turn`). Seeing its target, it knows where the
@@ -261,57 +273,63 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 func look_mid_turn(world: WorldView, steps_left: int, first: bool) -> bool:
 	if not is_alerted() or world.is_engaged(self) or world.is_in_fire(self):
 		return false
-	var heroine_is_pinned: bool = world.pins.is_held(world.heroine)
-	var chasing: ChaseTarget = select_chase_target(world)
-	if chasing == ChaseTarget.NONE:
+	var chased: Unit = select_chase_target(world)
+	if chased == null:
 		return false
-	var chases_her: bool = chasing == ChaseTarget.HEROINE
-	var chased: Unit = world.protagonist
-	if chases_her:
-		chased = world.heroine
+	var chases_her: bool = chased == world.heroine
 	var sees_heroine: bool = _sees_unit_on(world, world.heroine.cell)
 	var sees_protagonist: bool = _sees_unit_on(world, world.protagonist.cell)
 	var sees_chased: bool = sees_heroine if chases_her else sees_protagonist
+	_look_for_him_while_waiting(world, sees_protagonist)
 	if sees_chased:
-		remember_sighting(chased.cell, chases_her)
+		remember(chased, chased.cell)
 	elif first:
 		var known: Vector2i = _last_seen_on_move(world, chased)
 		if known != Grid.NO_CELL:
-			remember_sighting(known, chases_her)
+			remember(chased, known)
 	var lost: bool = (
 		not sees_chased
 		and chases_her
 		and sees_protagonist
 		and not _would_see_after(world, chased.cell, steps_left, chases_her)
 	)
-	var noticed: ChaseTarget = _new_target(chasing, sees_heroine, sees_protagonist, heroine_is_pinned, lost)
-	if noticed == ChaseTarget.NONE:
+	var noticed: Unit = _new_target(world, chased, sees_heroine, sees_protagonist, lost)
+	if noticed == null:
 		return false
 	_freeze_on(world, noticed)
 	_froze_mid_tick = true
 	return true
 
 
-## Who a chaser freezes on `?` for (stealth.md, A new target): the free heroine when it is after him, since she
-## takes priority; him when it has `lost` her.
-static func _new_target(
-	chasing: ChaseTarget, sees_heroine: bool, sees_protagonist: bool, heroine_is_pinned: bool, lost: bool
-) -> ChaseTarget:
-	if chasing == ChaseTarget.PROTAGONIST and sees_heroine and not heroine_is_pinned:
-		return ChaseTarget.HEROINE
-	if chasing == ChaseTarget.HEROINE and lost and sees_protagonist:
-		return ChaseTarget.PROTAGONIST
-	return ChaseTarget.NONE
+## Waiting by her (`Enemy.is_waiting_by_her`): seeing him puts it on `!` for him, so it goes for him; seeing the tile
+## where it last saw him empty, at any distance, it forgets him and stays with her.
+func _look_for_him_while_waiting(world: WorldView, sees_protagonist: bool) -> void:
+	if not is_waiting_by_her(world):
+		return
+	var him: Protagonist = world.protagonist
+	if sees_protagonist:
+		remember(him, him.cell, Awareness.Level.ALERT)
+	elif knows_of(him) and _sees(world, last_seen_cell(him)):
+		forget(him)
+
+
+## Who a chaser (after `chasing`) freezes on `?` for (stealth.md, A new target): the free heroine when it is after
+## him, since she takes priority; him when it has `lost` her. Null for nobody.
+func _new_target(world: WorldView, chasing: Unit, sees_heroine: bool, sees_protagonist: bool, lost: bool) -> Unit:
+	if chasing == world.protagonist and sees_heroine and not world.pins.is_held(world.heroine):
+		return world.heroine
+	if chasing == world.heroine and lost and sees_protagonist:
+		return world.protagonist
+	return null
 
 
 ## Freezes on `?` for `who`, remembering where they stand. Turning to him means it has given up on her.
-func _freeze_on(world: WorldView, who: ChaseTarget) -> void:
-	var on_heroine: bool = who == ChaseTarget.HEROINE
-	var seen_cell: Vector2i = world.heroine.cell if on_heroine else world.protagonist.cell
-	remember_sighting(seen_cell, on_heroine)
-	if not on_heroine:
-		last_seen_heroine_cell = Grid.NO_CELL
-	investigate_target_cell = seen_cell
+func _freeze_on(world: WorldView, who: Unit) -> void:
+	remember(who, who.cell)
+	set_awareness_level(who, Awareness.Level.SUSPICIOUS)
+	if who == world.protagonist:
+		forget(world.heroine)
+	investigate_target_cell = who.cell
 	state = State.SUSPICIOUS
 	suspicious_grace_ticks = 1
 
