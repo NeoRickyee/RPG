@@ -280,6 +280,7 @@ func test_pawns_follow_their_units_and_hide_in_the_fog() -> void:
 	assert_true(room.pawns[in_light].visible, "An enemy in camera light is")
 
 	assert_true(sim.command_move(Vector2i.RIGHT), "He steps right")
+	await wait_seconds(PawnView.STEP_SEC + 0.05) # Steps slide
 	assert_eq(_pawn_cell(room.pawns[sim.protagonist]), sim.protagonist.cell, "His pawn is where he is")
 	assert_eq(_pawn_cell(room.pawns[sim.heroine]), sim.heroine.cell, "Hers followed her")
 	sim.protagonist.cell = Vector2i(9, 2)

@@ -117,17 +117,29 @@ func _handle_action_input(event: InputEvent) -> bool:
 		_use_carried_item(0)
 	elif event.is_action_pressed("item_slot_2"):
 		_use_carried_item(1)
-	elif event.is_action_pressed("move_up"):
-		sim.command_move(Vector2i.UP)
-	elif event.is_action_pressed("move_down"):
-		sim.command_move(Vector2i.DOWN)
-	elif event.is_action_pressed("move_left"):
-		sim.command_move(Vector2i.LEFT)
-	elif event.is_action_pressed("move_right"):
-		sim.command_move(Vector2i.RIGHT)
 	else:
-		return false
+		var direction: Vector2i = _direction_pressed(event)
+		if direction == Vector2i.ZERO:
+			return false
+		var turns: bool = event is InputEventWithModifiers and (event as InputEventWithModifiers).alt_pressed
+		if turns and not sim.pins.is_protagonist_restrained() and not sim.protagonist.is_downed:
+			sim.perform(TurnAction.new(Vector2(direction))) # `Alt` + a direction: turn in place, one tick
+		else:
+			sim.command_move(direction) # While he is held or down this passes a tick, with or without `Alt`
 	return true
+
+
+## The direction of a move key pressed in `event`, or zero.
+func _direction_pressed(event: InputEvent) -> Vector2i:
+	if event.is_action_pressed("move_up"):
+		return Vector2i.UP
+	if event.is_action_pressed("move_down"):
+		return Vector2i.DOWN
+	if event.is_action_pressed("move_left"):
+		return Vector2i.LEFT
+	if event.is_action_pressed("move_right"):
+		return Vector2i.RIGHT
+	return Vector2i.ZERO
 
 
 ## Uses the item on hotkey `index` (the order he picked them up), aimed where the item says by default.

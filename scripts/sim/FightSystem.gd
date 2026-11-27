@@ -34,7 +34,7 @@ func exchange_blows(sim: CombatSim) -> void:
 		return
 	var body: HeroineBody = sim.body
 	var target: Enemy = fighters[0]
-	sim.heroine.face_cell(target.cell)
+	sim.heroine.face_target(target.cell)
 	var damage: float = sim.balance.heroine_attack_damage * body.get_heroine_damage_multiplier()
 	if target.is_alerted():
 		damage *= sim.balance.alerted_damage_multiplier

@@ -15,7 +15,7 @@ func apply(sim: CombatSim, _actor: Unit) -> void:
 	var landing: Vector2i = sim.companion.dash_strike_landing(sim.world, target)
 	sim.companion.pay_for_dash(sim.world)
 	sim.place_unit(heroine, landing)
-	heroine.face_toward_cell(target.cell)
+	heroine.face_target(target.cell)
 	if not sim.damage_enemy(target, sim.balance.assassination_damage, heroine):
 		sim.start_fight(target)
 	# The dash is her turn on this tick: she does not also walk.

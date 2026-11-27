@@ -10,7 +10,6 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| B. Rule changes that delete or move code | 7 | "Move, then attack" changes the lines the later steps would otherwise move twice |
 | C. Who is in the room | 8–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back. Noise is built here, as a system |
 | E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
@@ -19,23 +18,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 | H. Data and campaign | 30–35 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 36 | Last, when files have stopped moving |
 
-Stages C and D are the core. B is short and makes C and D smaller. G and H can be taken in any order once D is done.
-
-## B. Rule changes that delete or move code
-
-A design to-do, placed here because it reorders something the refactors after it would otherwise have to carry.
-
-### 7. Turn in place
-
-**Why.** stealth.md: `Alt` + a direction turns him to look that way and takes one tick. A facing otherwise changes with the action that needs it: a step, an attack (which turns the attacker to its target) or a Dash landing. A turn with no action attached takes the tick, for everyone. A unit may attack once on the same tick as its move, after it.
-
-**Gain.** The first action added under the one-tick rule, which checks that adding an action is as cheap as it should be. A facing changes in four named places and nowhere else.
-
-**Do.**
-- [ ] `TurnAction` (sets the actor's facing, takes a tick), through `CombatSim.perform`. Her brain and the enemies' return the same action, and it is their whole turn.
-- [ ] Find every other write to `facing` outside `Unit.step_to`, `TurnAction`, an attack and a Dash landing, and route it through one of the four. The turns an enemy makes today when it pins or starts a fight become the attack's own turn.
-- [ ] A unit's turn is one move, then at most one attack: the loop that runs a brain's actions allows exactly that (and for her a Dash on either side of the attack, step 21).
-- [ ] Input: four `turn_*` actions, or `Alt` read as a modifier on the move actions. It maps in `StealthSandboxController` for now and moves to `CombatInput` in step 25.
+Stages C and D are the core. G and H can be taken in any order once D is done.
 
 ## C. Who is in the room
 
@@ -216,7 +199,8 @@ The largest change in this file. The code is written around `protagonist`, `hero
 **Do.**
 - [ ] `Order`: what the player does that takes no tick (her stance, hold, a dash target, freeing her from a trap he stands next to). Free, logged, applied through `perform`.
 - [ ] `DashAction(to_cell, facing)` and `AttackAction(target)` are two `Action`s her unit performs, from an order or from her brain. She lands facing any way she likes, on any tile a straight run allows, lit or not. `heroine_dash_range_tiles` to 4. Delete `DashStrikeAction`.
-- [ ] Her turn may hold one move (a step or a Dash) and one attack, and `AttackAction` turns her to its target. The `[F]` order is Dash, then attack. Attack first is allowed only before a Dash, and only her brain plans it.
+- [ ] Her turn may hold one move (a step or a Dash) and one attack, and `AttackAction` turns her to its target (`Unit.face_target`). The `[F]` order is Dash, then attack. Attack first is allowed only before a Dash, and only her brain plans it.
+- [ ] Every unit's turn is one move, then at most one attack after it (stealth.md, Move, then attack): the loop that runs a brain's actions allows exactly that. Today an attack is not an action: a grab is contact at the end of the tick and a strike is the fight exchange right after it, which already gives move-then-attack inside a fight. `AttackAction` brings it to her strike on an enemy that is not fighting her (an ambush).
 - [ ] `can_dash_strike(enemy, for_player)` is one function, asked by all four users: the enemy is detected and a Dash can land next to it. Detected is `PlayerSight.is_detected(enemy)` (step 13: he sees it, it stands in light, or it leaves chase ripples); for a Dash she chooses herself, her own cone counts too. Awareness is not part of it: it only decides the damage (step 12).
 - [ ] A mana cost never refuses an action while `mana_current` is above 0 (mana.md, "Spending to zero"). `would_peak(cost)` is a question on her body, which the `[F]` mark reads for its warning.
 - [ ] `can_apply` is checked for every actor in one place; a refused AI action is a wait.
@@ -264,7 +248,7 @@ The largest change in this file. The code is written around `protagonist`, `hero
 **Gain.** One table says which key does what. The sim's public surface is `perform`.
 
 **Do.**
-- [ ] `CombatInput` node: a table from input action to `Action` or `Order`, the held-passes-a-tick rule, and "moving stops auto-play".
+- [ ] `CombatInput` node: a table from input action to `Action` or `Order`, the held-passes-a-tick rule, "moving stops auto-play", and `Alt` + a direction as `TurnAction` (read as a modifier in `StealthSandboxController._handle_action_input` today).
 - [ ] Delete the `command_*` wrappers; tests call `sim.perform(...)`.
 - [ ] The scene keeps the debug toggles.
 

@@ -28,7 +28,7 @@ Contact is checked once, at the end of the tick, after the enemies look (see the
 - **Back tile.** It pins her. This holds for an enemy already fighting her too: if she turns her back on it, for example by striking an enemy on her other side, it pins her at the end of that tick.
 - While she is collapsed she cannot fight, so any contact pins her.
 
-The tile is read again every tick, so turning to face an enemy changes what its hits cost. A fight that starts at the end of a tick has its first exchange on the next one. Since she moves before the enemies, a chaser no faster than her never reaches her while she keeps moving; a faster one does, and as she is moving away from it, it arrives on her back tile.
+The tile is read again every tick, so turning to face an enemy changes what its hits cost. A fight starts on the tick the enemy arrives, and that tick's exchange includes it: every unit that can attack may move and attack on the same tick. Since she moves before the enemies, a chaser no faster than her never reaches her while she keeps moving; a faster one does, and as she is moving away from it, it arrives on her back tile.
 
 A fight holds the enemy too: while it is fighting her it does not move, so it cannot walk round to her back tile. Bosses are the exception (see [bosses.md](bosses.md)).
 

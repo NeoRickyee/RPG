@@ -13,10 +13,9 @@ func _init(p_to_cell: Vector2i, p_facing: Vector2) -> void:
 
 
 func apply(sim: CombatSim, actor: Unit) -> void:
+	actor.turn_to(facing)
 	if to_cell == actor.cell:
-		actor.facing = facing # Turning is enough; no dash needed
-		return
+		return # Turning is enough; no dash needed
 	sim.companion.pay_for_dash(sim.world)
-	actor.facing = facing
 	sim.place_unit(actor, to_cell)
 	sim.break_off_fights()

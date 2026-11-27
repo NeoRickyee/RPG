@@ -105,7 +105,7 @@ func _hits(events: Array[CombatEvent]) -> Array:
 	return result
 
 
-func test_a_fight_that_starts_at_the_end_of_a_tick_has_its_first_exchange_on_the_next() -> void:
+func test_an_enemy_that_arrives_hits_once_that_tick_after_her_strike() -> void:
 	scene([
 		"#######",
 		"#.&.a.#",
@@ -118,9 +118,6 @@ func test_a_fight_that_starts_at_the_end_of_a_tick_has_its_first_exchange_on_the
 	sim.tick_completed.connect(func(_tick: int, logged: Array[CombatEvent]) -> void: events.append_array(logged))
 	sim.command_wait()
 	assert_true(sim.fights.has(arriving), "It reached her front tile and fights her")
-	assert_eq(_hits(events).size(), 0, "No blows on the tick it arrives")
-	events.clear()
-	sim.command_wait()
 	var hits: Array = _hits(events)
 	assert_eq(hits.size(), 2, "One strike each")
 	assert_eq(hits[0][0], sim.heroine, "Hers first")

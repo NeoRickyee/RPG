@@ -55,9 +55,10 @@ func decide(world: WorldView) -> Action:
 	var solid: Dictionary[Vector2i, bool] = _blockers(world, chases_her)
 	var keep_in_view: bool = state == State.ALERT
 	var next: Vector2i = _step_toward(world, cell, _goal, solid, keep_in_view)
-	if next == cell or next == world.heroine.cell:
-		return null
-	if next == world.protagonist.cell and not chases_her:
+	var shoves_him: bool = next == world.protagonist.cell and chases_her
+	if next == cell or (world.is_occupied(next, self) and not shoves_him):
+		if state == State.ALERT and Grid.is_next_to(cell, _goal) and not _sees(world, _goal):
+			return TurnAction.new(Vector2(_goal - cell)) # Next to the tile it is after, looking away: it turns
 		return null
 	return StepAction.new(next)
 
@@ -146,7 +147,7 @@ func _faces_into_view(world: WorldView, from_cell: Vector2i, to_cell: Vector2i, 
 	)
 
 
-## The step, then the arrival bookkeeping: a patrol turns to its next waypoint, a drift that reached the
+## The step, then the arrival bookkeeping: a patrol moves on to its next waypoint, a drift that reached the
 ## scent origin goes back to patrolling.
 func step_to(to_cell: Vector2i) -> void:
 	super(to_cell)
@@ -154,9 +155,6 @@ func step_to(to_cell: Vector2i) -> void:
 		return
 	if state == State.PATROL and patrol_waypoints.size() > 1:
 		current_waypoint_index = (current_waypoint_index + 1) % patrol_waypoints.size()
-		var next_wp: Vector2i = patrol_waypoints[current_waypoint_index]
-		if next_wp != cell:
-			facing = snap_cardinal(Vector2(next_wp - cell))
 	elif state == State.SCENT_DRIFT:
 		state = State.PATROL
 		investigate_target_cell = Grid.NO_CELL
@@ -232,7 +230,6 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 		result.spotted = true
 		result.target_is_heroine = noticed == ChaseTarget.HEROINE
 		result.target_cell = heroine_cell if result.target_is_heroine else protagonist_cell
-		facing = snap_cardinal(Vector2(result.target_cell - cell))
 		return result
 
 	if sees_heroine or sees_protagonist:
@@ -240,7 +237,6 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 		result.target_is_heroine = sees_heroine
 		result.target_cell = heroine_cell if sees_heroine else protagonist_cell
 		investigate_target_cell = result.target_cell
-		facing = snap_cardinal(Vector2(result.target_cell - cell))
 		if state == State.SUSPICIOUS:
 			state = State.ALERT
 			result.transitioned_to_alert = true
@@ -365,11 +361,10 @@ func _sees_unit_on(world: WorldView, target_cell: Vector2i) -> bool:
 
 
 ## Next to a remembered cell where the target is not seen: if it can see that cell, the target is gone and the
-## memory clears; if it is looking the other way, it turns toward the cell and checks again next tick.
+## memory clears; if it is looking the other way, it keeps it, and its next turn is a turn toward the cell (`decide`).
 func _check_remembered_cell(world: WorldView, remembered: Vector2i) -> Vector2i:
 	if remembered == Grid.NO_CELL or (remembered != cell and not Grid.is_next_to(cell, remembered)):
 		return remembered
 	if remembered == cell or _sees(world, remembered):
 		return Grid.NO_CELL
-	face_toward_cell(remembered)
 	return remembered

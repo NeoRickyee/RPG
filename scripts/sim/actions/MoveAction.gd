@@ -27,9 +27,7 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 	var heroine_joins: bool = sim.companion.joins_protagonist_step(sim.world, to_cell)
 	if sim.body.is_holding_close:
 		sim.body.set_holding_close(false)
-	actor.facing = Vector2(delta)
-	sim.place_unit(actor, to_cell)
+	sim.step_unit(actor, to_cell)
 	if heroine_joins:
-		sim.heroine.face_toward_cell(from_cell)
-		sim.place_unit(sim.heroine, from_cell)
+		sim.step_unit(sim.heroine, from_cell)
 		sim.heroine.energy.skip_next_turn()

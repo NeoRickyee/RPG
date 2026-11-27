@@ -32,9 +32,7 @@ In priority order. Answer each before the matching code is written.
 - Bugs 1–2 above.
 - Low cover (stealth.md): the striped cone tiles for what an enemy's cone cannot see behind cover.
 - A chaser's preview of the tiles it reaches on its next tick, read from its `ActionEnergy` (stealth.md).
-- `Alt` + a direction turns him in place for one tick (a new action through `CombatSim.perform`).
-- Her rules (heroine.md): no step into a cone she sees; a fight holds her; `heroine_dash_range_tiles` to 4 with a free facing on landing; turning in place costs her a tick.
-- Turning (stealth.md): an attack turns the attacker to its target and may follow a move on the same tick; a turn with no action attached takes the tick.
+- Her rules (heroine.md): no step into a cone she sees; a fight holds her; `heroine_dash_range_tiles` to 4 with a free facing on landing; her AI turns her in place (free, once a tick).
 - Noise (stealth.md): chase steps she hears, enemy attacks, the Molotov impact, his sprint, the Peak bloom, `STATE_INVESTIGATE_NOISE` with the newest noise winning; `heroine_run_noise_radius_tiles` at 0.
 - What she knows and the fight forecast (heroine.md): her record of enemies seen or heard, `unknown_enemy_caution_multiplier`, `fight_mana_reserve`; the Dash out of a fight chooses by the forecast; `HOLD_COVER` turns her to a chaser she sees or hears.
 - An enemy that cannot join a pin waits next to her (combat.md, target priority).
