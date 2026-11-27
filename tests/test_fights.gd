@@ -24,12 +24,12 @@ func test_a_self_unpin_turns_the_pin_into_a_fight() -> void:
 		"#..&@.#",
 		"#.....#",
 		"#######",
-	], {"&": Vector2.DOWN})
+	], {"&": Vector2.DOWN}, {"a": type_with_hp(60.0)}) # Sturdy enough to survive the self-unpin damage and her strike
 	var pinner: PatrolEnemy = chaser(&"a") # Above her while she faces down: her back tile
 	sim.check_contact(pinner)
-	assert_true(sim.pins.is_heroine_pinned(), "Pinned from behind")
+	assert_true(sim.pins.is_held(sim.heroine), "Pinned from behind")
 	sim.command_wait()
-	assert_false(sim.pins.is_heroine_pinned(), "At TIER_4 she breaks free")
+	assert_false(sim.pins.is_held(sim.heroine), "At TIER_4 she breaks free")
 	assert_true(sim.fights.has(pinner), "Her attacker is now fighting her")
 	assert_true(sim.world.is_heroine_fighting(), "And she it")
 
@@ -47,7 +47,7 @@ func test_breaking_free_she_turns_to_face_her_attacker() -> void:
 	sim.check_contact(pinner)
 	sim.command_wait()
 	assert_eq(sim.heroine.side_of(pinner.cell), Unit.Side.FRONT, "It is on her front tile")
-	assert_false(sim.pins.is_heroine_pinned(), "So it does not pin her again at the end of the tick")
+	assert_false(sim.pins.is_held(sim.heroine), "So it does not pin her again at the end of the tick")
 
 
 func test_each_exchange_deals_her_attack_damage_scaled_for_an_alerted_target() -> void:
@@ -92,7 +92,7 @@ func test_a_long_fight_drains_her_to_a_peak_that_drops_nobody() -> void:
 	assert_true(brute.is_active(), "A Peak from hits has no discharge")
 	assert_false(sim.world.is_heroine_fighting(), "The fight breaks off")
 	sim.command_wait()
-	assert_eq(sim.pins.heroine_pinner, brute, "On its next turn it makes contact and, as she is collapsed, pins her")
+	assert_eq(her_holder(), brute, "On its next turn it makes contact and, as she is collapsed, pins her")
 
 
 ## Her Hits of `events`, as [attacker, cost] pairs in order, the enemies' and hers.
@@ -162,4 +162,4 @@ func test_a_fighter_she_turns_her_back_on_pins_her() -> void:
 		sim.check_contact(chaser(id))
 	sim.command_wait()
 	assert_eq(sim.heroine.side_of(enemy(&"c").cell), Unit.Side.BACK, "Striking b turned her back to c")
-	assert_eq(sim.pins.heroine_pinner, enemy(&"c"), "At the end of the tick c pins her")
+	assert_eq(her_holder(), enemy(&"c"), "At the end of the tick c pins her")

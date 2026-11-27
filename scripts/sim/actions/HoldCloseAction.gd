@@ -12,7 +12,7 @@ func _init(p_enabled: bool) -> void:
 
 
 func can_apply(sim: CombatSim, _actor: Unit) -> bool:
-	return not sim.pins.is_heroine_pinned() and not sim.protagonist.is_downed
+	return not sim.pins.is_held(sim.heroine) and not sim.protagonist.is_downed
 
 
 func apply(sim: CombatSim, _actor: Unit) -> void:

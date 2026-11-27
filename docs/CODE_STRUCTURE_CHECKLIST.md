@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| C. Who is in the room | 10–11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
+| C. Who is in the room | 11 | The code assumes two heroes and one kind of enemy; Phase 4 breaks that, and awareness per target, her own record of enemies and traps that hold her already do |
 | D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back. Noise is built here, as a system |
 | E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 22–23 | Before the first new light item |
@@ -22,23 +22,7 @@ Stages C and D are the core. G and H can be taken in any order once D is done.
 
 ## C. Who is in the room
 
-The largest change in this file. Phase 4 adds the Inspector (a third kind of unit, who can be grabbed himself), 2x2 bosses and traps that hold enemies. `CombatSim.units` is the one list of units and `Unit.get_cells` what each covers; steps 10 and 11 belong together.
-
-### 10. A pin is a record of who holds whom, and `PinSystem` owns its rules
-
-**Why.** `PinSystem` keeps one set of fields for her and another for him, and every caller picks a set (`MolotovItem.default_target`, `_release_pinners_in_fire`, `EnemyPawn._pose_offset` each have both branches). The rules about pins are not in it at all: starting, resolving and releasing are six functions in `CombatSim`. Bug 2 in DESIGN_CHECKLIST.md is a symptom: her reaction after breaking free is called from two of the ways a pin ends and missing from the others. The rules have also moved past one pinner: the Peak discharge and the crystal's burst each damage every enemy holding her, a strong enemy survives the discharge and keeps holding her, and special enemy types or a trap can hold her together with another pinner (mana.md, combat.md).
-
-**Gain.** One path by which any hold ends, so "she may turn and dash on the tick she is freed, whatever freed her" is one call. "Every enemy holding her" is a loop over a list that has one entry today. A monster grabbing the Inspector, a Restraint Trap holding an enemy and a boss pin need no new fields.
-
-**Do.**
-- [ ] `Hold` (`holder: Unit` or null, `held: Unit`, `trap_id`, `ticks`) and a list of them. Questions take a unit: `holds_on(unit)`, `held_by(unit)`, `is_held(unit)`. Nothing assumes one hold per unit. `can_join(enemy, held)` is the one place that says whether another holder fits: never for an ordinary kind today, and by a number on `EnemyType` when multi-pin kinds are built.
-- [ ] Move into `PinSystem`: `_pin_heroine`, `_resolve_heroine_pin`, `_release_protagonist`, `_release_pinners_in_fire`, `_tick_heroine_pin`, `try_self_unpin_now`. It takes the sim in `_init` and has a `tick()`.
-- [ ] One `release(hold, resolution)`. Once a unit has no hold left on it, its brain is asked once for a reaction (today `_escape_dash`, after a self-unpin only). This fixes bug 2.
-- [ ] One `burst(held, damage)`: `damage_enemy` on every holder. The Peak calls it with `peak_discharge_damage`, the self-unpin with `self_unpin_damage`, the crystal with `crystal_unpin_damage` or `contaminated_crystal_unpin_damage`. A holder that drops releases its hold; one that survives a Peak keeps it. The Peak no longer calls `attacker.incapacitate()` itself.
-- [ ] A trap's hold has no holder and reads its numbers from the kind of trap: a duration after which it releases itself, an instability rate, and no self-unpin. "Can she break free" is asked of the holds on her, not of her tier alone. His release is a free `Order` (step 21), valid while he is next to her. While a trap holds her, contact pins from any side, the same branch as a collapse. The enemy's hold is its own entry in the list and outlasts the trap's. Undecided: what a Peak does to a trap's hold; `burst` finds no holder, so as written it stays.
-- [ ] The crystal's release is its own `Resolution` (`CRYSTAL`): any tier, no mana, every hold on her including a trap's.
-- [ ] The instability a pin adds per tick is asked of `PinSystem` once per tick for all holds on her, so it does not stack. The rate rule for several holds is open question 5.
-- [ ] `HeroineBody` no longer reads the pin state through a weak reference; see step 33.
+The largest change in this file. Phase 4 adds the Inspector (a third kind of unit, who can be grabbed himself), 2x2 bosses and traps that hold enemies. `CombatSim.units` is the one list of units, `Unit.get_cells` what each covers, and `PinSystem` the list of who holds whom.
 
 ### 11. Every unit keeps a record of who it knows about
 
@@ -50,7 +34,7 @@ The largest change in this file. Phase 4 adds the Inspector (a third kind of uni
 - [ ] `Enemy.awareness: Dictionary[Unit, Awareness]`, where an `Awareness` is a level (`?` or `!`) and the last tile it saw that unit on. `is_aware_of(unit)`, `alert_on(target, cell)`, `select_chase_target() -> Unit`, `VisionResult.target: Unit`. `state` keeps what the enemy is doing; the views read its target for the pip.
 - [ ] Surprise damage asks `is_aware_of(heroine)`, and nothing else does: combat.md makes it the only thing her attack's damage depends on. `is_alerted()` stays for "is chasing someone". Whether `?` counts as aware (open question 2) is decided inside `is_aware_of` and nowhere else.
 - [ ] `_broadcast_alert(source, target)` gives allies that target only. `is_protagonist_spotted` passes a unit.
-- [ ] `select_chase_target` follows the five rules of combat.md, among them the enemy that waits: she is pinned, `PinSystem.can_join` (step 10) says no, so it stands next to her and faces her, looks toward the last tile it saw him on until it sees that tile empty, and chases him if it sees him. This is a choice over the record, not a new state.
+- [ ] `select_chase_target` follows the five rules of combat.md, among them the enemy that waits: she is pinned, `PinSystem.can_join` says no, so it stands next to her and faces her, looks toward the last tile it saw him on until it sees that tile empty, and chases him if it sees him. This is a choice over the record, not a new state.
 - [ ] The record belongs to `Unit`, not `Enemy`: she keeps one for every enemy she has seen or heard. An entry says how she knows (seen or heard). A heard enemy has a tile and no known type, and becomes a seen one when it enters her cone. Her brain, the fight forecast (step 20) and her own Dashes read only this record, never the enemy list.
 
 ## D. Break up `CombatSim`
@@ -59,7 +43,7 @@ The largest change in this file. Phase 4 adds the Inspector (a third kind of uni
 
 ### 12. Systems own their rules
 
-**Why.** `FightSystem` and `FireSystem` are called systems but only keep records, as `PinSystem` did before step 10. Noise, which stealth.md now puts in the demo, Restraint Traps and boss arena switches would each add another block to `CombatSim`.
+**Why.** `FightSystem` and `FireSystem` are called systems but only keep records, where `PinSystem` now owns the pin rules. Noise, which stealth.md now puts in the demo, Restraint Traps and boss arena switches would each add another block to `CombatSim`.
 
 **Gain.** `CombatSim` is the unit list, `perform`, `move_unit` and `advance_tick` as a list of about ten calls in the documented order. A new mechanic is a new system and one line in that list.
 
@@ -67,7 +51,7 @@ The largest change in this file. Phase 4 adds the Inspector (a third kind of uni
 - [ ] `FightSystem`: `start_fight`, `leave_fight`, `break_off_fights`, `_end_fight`, `_resolve_fights`, `_engage_protagonist_holder`.
 - [ ] `FightSystem.strike(enemy)` is her one attack: `heroine_attack_damage` or `assassination_damage` by whether the enemy is aware of her, times the weakened multiplier. The fight exchange, an ambush and a Dash-Strike all call it, at most once a tick between them.
 - [ ] `FireSystem`: `ignite`, `_burn_fires`.
-- [ ] `TrapSystem` (new): `RoomTrap`, `add_room_trap`, `_spring_trap_under_heroine`. Restraint Traps will share it. What differs per kind of trap (its duration, its instability per tick, the radius of its spring noise) is a `TrapType` resource (`@tool`, like `EnemyType`), and the basic trap is one file. Springing emits the noise and starts the hold (step 10).
+- [ ] `TrapSystem` (new): `RoomTrap`, `add_room_trap`, `_spring_trap_under_heroine`. Restraint Traps will share it. What differs per kind of trap is its `TrapType` file (`data/traps/`); the radius of its spring noise joins it with the noise system. Springing emits the noise and starts the hold (`PinSystem.spring_trap`).
 - [ ] `DetectionSystem` (new): `_emit_scent_pulse`, `_evaluate_enemy_vision`, `_broadcast_alert`, `check_contact`.
 - [ ] `NoiseSystem` (new): a `Noise` is a tile, a radius, a lifetime in ticks and a kind, and `emit(noise)` is the one way to make one. The sources and radii are the table in stealth.md; each radius is read from where that source's numbers live (`BalanceConfig`, the item, the kind of trap). The kind says who hears it: chase steps reach her record (step 11) and no enemy; the rest reach enemies, and the newest replaces the one an enemy is investigating. `STATE_INVESTIGATE_NOISE` is a goal in the enemy's brain that ends like a last-seen tile. Stones and the Doorbell are two more `emit` calls when those items are built.
 - [ ] `FightSystem` exposes what one hit costs her and what one strike deals as functions of the units and tiles involved, with no side effects, so the forecast in step 20 calls the real rules.
@@ -176,7 +160,7 @@ The largest change in this file. Phase 4 adds the Inspector (a third kind of uni
 **Gain.** The player's `[F]` and her own AI use the same Dash and the same attack, and hit-and-run (attack, then Dash) is those two actions in the other order. An action that is not possible is refused the same way for everyone.
 
 **Do.**
-- [ ] `Order`: what the player does that takes no tick (her stance, hold, a dash target, freeing her from a trap he stands next to). Free, logged, applied through `perform`.
+- [ ] `Order`: what the player does that takes no tick (her stance, hold, a dash target, freeing her from a trap he stands next to). Free, logged, applied through `perform`. Freeing her from a trap releases that hold (`PinSystem.release`), valid while he is next to her.
 - [ ] `DashAction(to_cell, facing)` and `AttackAction(target)` are two `Action`s her unit performs, from an order or from her brain. She lands facing any way she likes, on any tile a straight run allows, lit or not. `heroine_dash_range_tiles` to 4. Delete `DashStrikeAction`.
 - [ ] Her turn may hold one move (a step or a Dash) and one attack, and `AttackAction` turns her to its target (`Unit.face_target`). The `[F]` order is Dash, then attack. Attack first is allowed only before a Dash, and only her brain plans it.
 - [ ] Every unit's turn is one move, then at most one attack after it (stealth.md, Move, then attack): the loop that runs a brain's actions allows exactly that. Today an attack is not an action: a grab is contact at the end of the tick and a strike is the fight exchange right after it, which already gives move-then-attack inside a fight. `AttackAction` brings it to her strike on an enemy that is not fighting her (an ambush).
@@ -301,8 +285,8 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 **Gain.** A new item is a script and a file, as `Item.gd` already claims.
 
 **Do.**
-- [ ] Move `molotov_*` and `crystal_*` onto `MolotovItem` and `CrystalItem` as `@export`s, the new `crystal_unpin_damage` and `contaminated_crystal_unpin_damage` among them. `BalanceConfig` keeps what is global.
-- [ ] The crystal transfer is one function of a charge, whether it is contaminated, and her: refill, end the collapse, release every hold with the burst, then the contamination. `CrystalItem` calls it with his charge. The Inspector's shard (campaign.md) calls the same function, so it must not read his inventory or assume he is the giver.
+- [ ] Move `molotov_*` and `crystal_*` onto `MolotovItem` and `CrystalItem` as `@export`s, `crystal_unpin_damage` and `contaminated_crystal_unpin_damage` among them. `BalanceConfig` keeps what is global.
+- [ ] The crystal transfer is one function of a charge, whether it is contaminated, and her: refill, end the collapse, release every hold with the burst (`PinSystem.free_with_crystal`), then the contamination. `CrystalItem` calls it with his charge. The Inspector's shard (campaign.md) calls the same function, so it must not read his inventory or assume he is the giver.
 
 ### 31. One way to find content
 
@@ -330,7 +314,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 
 **Do.**
 - [ ] `HeroineBody`: mana, instability, tier and Peak. `CombatCondition`: the rest, created by the sim per encounter and told the pin state (`tick(is_pinned)`).
-- [ ] `try_absorb_crystal` splits along the same line: the body takes the charge, the condition ends the collapse without the Peak reset and clears the weakened ticks, and `PinSystem` releases her (step 10).
+- [ ] `try_absorb_crystal` splits along the same line: the body takes the charge, the condition ends the collapse without the Peak reset and clears the weakened ticks, and `PinSystem` releases her.
 - [ ] Drop the type name from members (`is_collapsed()`, `damage_multiplier()`), and `spend_mana` returns whether it caused a Peak, replacing the `peak_count` comparison.
 
 ### 34. Split `GameState`
@@ -372,7 +356,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 Not steps: each lands with the feature that needs it.
 
 - **Targeting.** Hotkeys aim an item with `Item.default_target`. items.md now has him aim the Molotov at any tile in range that is not a wall, a pillar or a full-height prop, with a preview of the 3x3 footprint. That is an aim mode in `CombatInput` (after step 25) that asks the item `can_target(sim, cell)` and `get_area(sim, cell)`, and a footprint in the readout (step 27); `default_target` goes. The readout also says what the fire would do to her tile (shielded or injured), which is a question the item answers without throwing.
-- **Several pinners at once.** Deferred with the enemy types that do it. Step 10's list of holds and `can_join` are what they need; the per-tick rate is open question 5.
+- **Several pinners at once.** Deferred with the enemy types that do it. `PinSystem`'s list of holds and `can_join` are what they need; the per-tick rate is open question 5.
 - **Shouting enemies.** Open question 9. If it lands as suggested, a shout is `_broadcast_alert` (step 11) over a noise radius to enemies of the caller's kind, and needs no follower state.
 - **Sprint.** Two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so every key press stays one tick and he still needs no accumulator.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.

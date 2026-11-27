@@ -15,12 +15,12 @@ func _is_shown() -> bool:
 
 
 func _pose_offset() -> Vector2:
-	return PINNED_OFFSET if sim.pins.is_heroine_pinned() else Vector2.ZERO
+	return PINNED_OFFSET if sim.pins.is_held(sim.heroine) else Vector2.ZERO
 
 
 func _draw_figure(font: Font) -> void:
 	var body: HeroineBody = sim.body
-	var is_pinned: bool = sim.pins.is_heroine_pinned()
+	var is_pinned: bool = sim.pins.is_held(sim.heroine)
 	var is_low: bool = sim.map.is_adjacent_to_low_cover(unit.cell) or is_pinned or body.is_heroine_collapsed()
 	_draw_ellipse(Vector2(0, 10), Vector2(18, 7), Color(0, 0, 0, 0.50))
 

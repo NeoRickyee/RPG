@@ -122,7 +122,7 @@ func _handle_action_input(event: InputEvent) -> bool:
 		if direction == Vector2i.ZERO:
 			return false
 		var turns: bool = event is InputEventWithModifiers and (event as InputEventWithModifiers).alt_pressed
-		if turns and not sim.pins.is_protagonist_restrained() and not sim.protagonist.is_downed:
+		if turns and not sim.pins.is_held(sim.protagonist) and not sim.protagonist.is_downed:
 			sim.perform(TurnAction.new(Vector2(direction))) # `Alt` + a direction: turn in place, one tick
 		else:
 			sim.command_move(direction) # While he is held or down this passes a tick, with or without `Alt`

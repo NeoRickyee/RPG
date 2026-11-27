@@ -28,8 +28,9 @@ func decide(world: WorldView) -> Action:
 		return WaitAction.new()
 
 	# He is held: she drops everything and goes for his attacker; reaching it turns it into a fight.
-	if world.pins.is_protagonist_restrained() and world.pins.protagonist_pinner != null:
-		return _step_toward(world, world.pins.protagonist_pinner)
+	var his_holders: Array[Enemy] = world.pins.holders_of(world.protagonist)
+	if not his_holders.is_empty():
+		return _step_toward(world, his_holders[0])
 
 	# He is down: once the enemy she freed him from is out of it, she goes to him and brings him back, from his
 	# tile or one next to it. Until then she holds her ground and lets it come to her.
@@ -106,7 +107,7 @@ func choose_regroup_cell(world: WorldView, from_cell: Vector2i) -> Vector2i:
 ## (`step_index >= 1`) she brakes if step 1 ended inside a cone or step 2 would enter one, so she never
 ## stumbles two tiles into enemy sight in one tick. Changes nothing, so the preview can ask too.
 func plan_follow_step(world: WorldView, from_cell: Vector2i, step_index: int) -> Vector2i:
-	if world.pins.is_heroine_pinned() or world.body.is_heroine_collapsed() or not _is_regrouping(world, from_cell):
+	if world.pins.is_held(world.heroine) or world.body.is_heroine_collapsed() or not _is_regrouping(world, from_cell):
 		return from_cell
 	var danger: Dictionary[Vector2i, bool] = world.get_enemy_vision_cells()
 	if step_index >= 1 and danger.has(from_cell):
@@ -140,7 +141,7 @@ func plan_follow_step(world: WorldView, from_cell: Vector2i, step_index: int) ->
 ## not regroup).
 func get_preview_cells(world: WorldView) -> Array[Vector2i]:
 	var preview: Array[Vector2i] = []
-	if world.is_heroine_fighting() or world.pins.is_protagonist_restrained() or world.protagonist.is_downed:
+	if world.is_heroine_fighting() or world.pins.is_held(world.protagonist) or world.protagonist.is_downed:
 		return preview
 	var heroine: Heroine = world.heroine
 	var actions: int = heroine.energy.actions_after_grant(
@@ -229,7 +230,7 @@ func can_dash_to(world: WorldView, to_cell: Vector2i) -> bool:
 ## `[F]` Dash-Strike needs an unalerted, lit target (camera or fire light) with a tile next to it she can Dash to
 ## (`dash_strike_landing`), enough usable mana, no cooldown, and a free, standing heroine.
 func can_dash_strike(world: WorldView, enemy: Enemy) -> bool:
-	if not enemy.is_active() or enemy.is_alerted() or world.pins.is_heroine_pinned() or not world.is_cell_lit(enemy.cell):
+	if not enemy.is_active() or enemy.is_alerted() or world.pins.is_held(world.heroine) or not world.is_cell_lit(enemy.cell):
 		return false
 	return can_dash_now(world) and dash_strike_landing(world, enemy) != Grid.NO_CELL
 
@@ -259,7 +260,19 @@ func pay_for_dash(world: WorldView) -> void:
 	world.body.start_dash_cooldown()
 
 
-## Escape dash, right after a self-unpin: if an engaged enemy is outside her front cone, she turns, or fires a
+## What she does on the tick nothing holds her any more, whatever freed her (`CombatSim.on_heroine_freed`): the
+## escape dash if she needs one, or else a turn to face the enemy that held her last, if it is still up and next to
+## her, so it is not left on her back tile. Null when she needs neither.
+func plan_when_freed(world: WorldView, last_holder: Enemy) -> Action:
+	var dash: Action = plan_escape_dash(world)
+	if dash != null:
+		return dash
+	if last_holder != null and last_holder.is_active() and last_holder.is_next_to(world.heroine):
+		return TurnAction.new(Vector2(last_holder.cell_next_to(world.heroine) - world.heroine.cell))
+	return null
+
+
+## Escape dash, once she is freed: if an engaged enemy is outside her front cone, she turns, or fires a
 ## normal Dash (mana, cooldown, range, a clear run) to the nearest free tile from which every engaged enemy is in front of
 ## her. Engaged = fighting her, or alerted and next to her. Null when there is nothing to do.
 func plan_escape_dash(world: WorldView) -> Action:

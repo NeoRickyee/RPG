@@ -41,7 +41,7 @@ func _init(
 func decide(world: WorldView) -> Action:
 	if not is_active():
 		return null
-	if world.is_in_fire(self) and not world.pins.is_pinner(self):
+	if world.is_in_fire(self) and not world.pins.is_holding(self):
 		return _decide_fire_escape(world)
 	if world.is_engaged(self):
 		return WaitAction.new()
@@ -203,7 +203,7 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 	if not is_active() or world.is_engaged(self):
 		return result
 
-	var heroine_is_pinned: bool = world.pins.is_heroine_pinned()
+	var heroine_is_pinned: bool = world.pins.is_held(world.heroine)
 	var chasing: ChaseTarget = select_chase_target(world) if state == State.ALERT else ChaseTarget.NONE
 	var protagonist_cell: Vector2i = world.protagonist.cell
 	var heroine_cell: Vector2i = world.heroine.cell
@@ -261,7 +261,7 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 func look_mid_turn(world: WorldView, steps_left: int, first: bool) -> bool:
 	if not is_alerted() or world.is_engaged(self) or world.is_in_fire(self):
 		return false
-	var heroine_is_pinned: bool = world.pins.is_heroine_pinned()
+	var heroine_is_pinned: bool = world.pins.is_held(world.heroine)
 	var chasing: ChaseTarget = select_chase_target(world)
 	if chasing == ChaseTarget.NONE:
 		return false

@@ -9,10 +9,11 @@ extends RefCounted
 ##
 ## The protagonist acts between ticks: `perform` applies his action, then runs one tick unless the action is a
 ## free order. Every key press of his is exactly one tick. One combat tick (`advance_tick`) runs in this order:
-##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, pin / hold / suppress
-##      instability). A Peak resolves the pin at once (`_on_peak`).
-##   2. Pin clock: count the pinned tick; she self-unpins if `HeroineBody.can_heroine_self_unpin` allows it,
-##      and turns to the attacker or escape-dashes on the same tick.
+##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, hold-close and
+##      suppress instability).
+##   2. Holds: `PinSystem.tick()` adds the instability of the holds on her (a Peak discharges at once, `_on_peak`),
+##      counts every hold's tick, lets a trap whose time is up go, and lets her break free if she can. Whatever
+##      frees her, she may turn or escape-dash on the same tick (`on_heroine_freed`).
 ##   3. Actions: every AI unit gets `base_tick_energy_threshold` energy. The heroine, then the enemies in list
 ##      order, act while they can pay their current cost: each action is decided by the unit and applied here
 ##      (`_take_action`). A chasing enemy looks for its target before each of its actions (`Enemy.look_mid_turn`),
@@ -43,15 +44,17 @@ class FogPing:
 		ttl_ticks = p_ttl
 
 
-## A game-placed trap that pins the heroine when she steps on it (one use).
+## A game-placed trap that holds the heroine when she steps on it (one use). Its numbers are its kind (`TrapType`).
 class RoomTrap:
 	var trap_id: StringName
 	var cell: Vector2i
+	var type: TrapType
 	var armed: bool = true
 
-	func _init(p_id: StringName, p_cell: Vector2i) -> void:
+	func _init(p_id: StringName, p_cell: Vector2i, p_type: TrapType) -> void:
 		trap_id = p_id
 		cell = p_cell
+		type = p_type
 
 
 ## A tick ended. `events` is what happened since the previous one, in order.
@@ -107,7 +110,7 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	protagonist.inventory = p_inventory if p_inventory != null else Inventory.new(balance.heavy_slots_max)
 	heroine = Heroine.new(body, companion)
 	units = [protagonist, heroine]
-	pins = PinSystem.new()
+	pins = PinSystem.new(self)
 	world = WorldView.new(self)
 	pins.changed.connect(_on_pins_changed)
 	log.logged.connect(_on_event_logged)
@@ -131,8 +134,8 @@ func add_enemy(enemy: Enemy) -> void:
 	_logged_states[enemy] = enemy.state
 
 
-func add_room_trap(trap_id: StringName, cell: Vector2i) -> RoomTrap:
-	var trap := RoomTrap.new(trap_id, cell)
+func add_room_trap(trap_id: StringName, cell: Vector2i, type: TrapType = TrapTypes.BASIC) -> RoomTrap:
+	var trap := RoomTrap.new(trap_id, cell, type)
 	room_traps.append(trap)
 	return trap
 
@@ -147,7 +150,7 @@ func get_tick_mode() -> TickMode:
 
 ## He counts as spotted while held or while any alerted enemy is going for him.
 func is_protagonist_spotted() -> bool:
-	if pins.is_protagonist_restrained():
+	if pins.is_held(protagonist):
 		return true
 	for enemy in enemies:
 		if enemy.is_alerted() and not world.is_engaged(enemy):
@@ -162,7 +165,7 @@ func _on_pins_changed() -> void:
 
 func _update_tick_mode() -> void:
 	var mode: TickMode = TickMode.STEP_DRIVEN
-	if pins.is_heroine_pinned() and not is_protagonist_spotted():
+	if pins.is_held(heroine) and not is_protagonist_spotted():
 		mode = TickMode.OBSERVATION_LOOP
 	if mode != _tick_mode:
 		_tick_mode = mode
@@ -198,8 +201,8 @@ func advance_tick() -> Array[CombatEvent]:
 	# 1. Heroine body (may Peak and resolve the pin).
 	body.process_combat_tick()
 
-	# 2. Pin clock.
-	_tick_heroine_pin()
+	# 2. Holds.
+	pins.tick()
 
 	# 3. Actions: her, then the enemies.
 	var grant: int = balance.base_tick_energy_threshold
@@ -230,15 +233,6 @@ func advance_tick() -> Array[CombatEvent]:
 		unit.turned_in_place = false
 	tick_completed.emit(tick_count, events)
 	return events
-
-
-func _tick_heroine_pin() -> void:
-	if not pins.is_heroine_pinned():
-		return
-	var pinned_ticks: int = pins.count_pinned_tick()
-	if body.can_heroine_self_unpin(pinned_ticks) and body.perform_self_unpin():
-		_break_free()
-	# A spend that triggers Peak has already resolved the pin through `_on_peak`.
 
 
 ## One enemy's turn. Before each action a chasing enemy looks for its target; if that look stops its turn
@@ -328,19 +322,21 @@ func _on_unit_entered(unit: Unit) -> void:
 ## goes on. From beside him it is a strike of its own, unless a fight already holds her; the enemy, now after her,
 ## comes for her over him.
 func _engage_protagonist_holder() -> void:
-	var holder: Enemy = pins.protagonist_pinner
-	if holder == null or not holder.is_active() or not world.heroine_can_act():
+	if not world.heroine_can_act():
 		return
-	if not world.is_next_to_footprint(heroine.cell, holder):
+	for hold in pins.holds_on(protagonist):
+		var holder: Enemy = hold.holder
+		if holder == null or not holder.is_active() or not world.is_next_to_footprint(heroine.cell, holder):
+			continue
+		if holder.is_next_to(heroine):
+			pins.release(hold, PinSystem.Resolution.STRUCK)
+			start_fight(holder)
+		elif not world.is_heroine_fighting():
+			fights.strike(self, holder)
+			pins.release(hold, PinSystem.Resolution.STRUCK)
+			if holder.is_active():
+				holder.alert_on(heroine.cell, true)
 		return
-	if holder.is_next_to(heroine):
-		_release_protagonist(true)
-		start_fight(holder)
-	elif not world.is_heroine_fighting():
-		fights.strike(self, holder)
-		_release_protagonist(true)
-		if holder.is_active():
-			holder.alert_on(heroine.cell, true)
 
 
 ## The protagonist stands on the path of an enemy going for her: he is pushed `protagonist_knockaside_tiles`
@@ -367,7 +363,7 @@ func _knock_aside_protagonist(enemy: Enemy) -> void:
 ## Pinners in fire let go, every enemy on a burning tile takes `molotov_fire_damage_per_tick`, the heroine on a
 ## burning tile pays `molotov_heroine_burn_mana_per_tick` (Game Over at `TIER_0`), then fires age.
 func _burn_fires() -> void:
-	_release_pinners_in_fire()
+	pins.release_holders_in_fire()
 	for enemy in enemies:
 		if enemy.is_active() and world.is_in_fire(enemy):
 			damage_enemy(enemy, balance.molotov_fire_damage_per_tick)
@@ -395,7 +391,7 @@ func _emit_scent_pulse() -> void:
 
 func _evaluate_enemy_vision() -> void:
 	for enemy in enemies:
-		if enemy.is_active() and enemy == pins.protagonist_pinner:
+		if enemy.is_active() and pins.is_holding_unit(enemy, protagonist):
 			_check_release_protagonist_for_heroine(enemy)
 			continue
 		var seen: Enemy.VisionResult = enemy.evaluate_vision(world)
@@ -405,13 +401,14 @@ func _evaluate_enemy_vision() -> void:
 
 ## Target priority rule 4: an enemy holding him lets go as soon as it sees her at `TIER_0_DEPLETED`.
 func _check_release_protagonist_for_heroine(enemy: Enemy) -> void:
-	if pins.is_heroine_pinned() or body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
+	if pins.is_held(heroine) or body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
 		return
 	if not Sight.is_cell_in_cone(map, enemy.cell, enemy.facing, heroine.cell, enemy.type.vision_tiles, balance.vision_cone_angle_deg):
 		return
 	if Sight.is_hidden_behind_low_cover(map, enemy.cell, heroine.cell):
 		return
-	_release_protagonist()
+	for hold in pins.held_by(enemy):
+		pins.release(hold, PinSystem.Resolution.LET_GO)
 	enemy.alert_on(heroine.cell, true)
 
 
@@ -437,37 +434,32 @@ func _log_awareness_changes() -> void:
 # Contact, fights and pins
 # ==============================================================================
 
-## Contact, checked for every enemy at the end of the tick. An ALERT enemy on one of the 4 tiles that share an edge
-## with the free heroine turns to her and makes contact. The tile decides, from her facing (`Unit.side_of`): on her
-## back tile, or on any while she is collapsed, it pins her; on her front or side tile a fight starts. That holds
-## for an enemy already fighting her: one she has turned her back on pins her. An ALERT enemy going for the
+## Contact, checked for every enemy at the end of the tick. An ALERT enemy next to the free heroine turns to her and
+## makes contact. The tile decides, from her facing (`Unit.side_of_unit`): on her back tile, or on any while she is
+## collapsed, it pins her; on her front or side tile a fight starts. That holds for an enemy already fighting her:
+## one she has turned her back on pins her. While something holds her, it grabs her too from any side if the holds
+## on her let it (`PinSystem.can_join`, as next to a trap), and otherwise leaves her be. An ALERT enemy going for the
 ## protagonist pins him on contact. Enemies standing in fire cannot grab anyone.
 func check_contact(enemy: Enemy) -> void:
-	if not enemy.is_alerted() or pins.is_pinner(enemy) or world.is_in_fire(enemy):
+	if not enemy.is_alerted() or pins.is_holding(enemy) or world.is_in_fire(enemy):
 		return
 	var side: Unit.Side = heroine.side_of_unit(enemy)
-	if not pins.is_heroine_pinned() and side != Unit.Side.NONE:
-		if body.is_heroine_collapsed() or side == Unit.Side.BACK:
-			_pin_heroine(enemy)
-		elif not fights.has(enemy):
-			start_fight(enemy)
-		return
-	if fights.has(enemy) or pins.is_protagonist_restrained():
+	if side != Unit.Side.NONE:
+		if not pins.is_held(heroine):
+			if body.is_heroine_collapsed() or side == Unit.Side.BACK:
+				pins.grab(enemy, heroine)
+			elif not fights.has(enemy):
+				start_fight(enemy)
+			return
+		if pins.can_join(enemy, heroine):
+			pins.grab(enemy, heroine)
+			return
+	if fights.has(enemy) or pins.is_held(protagonist):
 		return
 	if not enemy.get_cells().has(protagonist.cell) and not enemy.is_next_to(protagonist):
 		return
 	if enemy.select_chase_target(world) == Enemy.ChaseTarget.PROTAGONIST:
-		enemy.face_target(protagonist.cell)
-		pins.set_protagonist_restrained(true, enemy)
-		log.add(CombatEvents.ProtagonistHeld.new(enemy))
-
-
-func _pin_heroine(enemy: Enemy) -> void:
-	break_off_fights()
-	enemy.face_target(heroine.cell)
-	body.set_holding_close(false)
-	pins.start_heroine_pin(enemy)
-	log.add(CombatEvents.PinStarted.new(enemy))
+		pins.grab(enemy, protagonist)
 
 
 ## `enemy` is now in an ordinary fight with her. A fighter is always `ALERT`.
@@ -536,37 +528,8 @@ func _on_event_logged(event: CombatEvent) -> void:
 
 
 func _on_peak() -> void:
-	if pins.is_heroine_pinned():
-		_resolve_heroine_pin(PinSystem.Resolution.PEAK)
+	pins.discharge_peak(heroine)
 	break_off_fights()
-
-
-## Ends the heroine pin and applies its consequences.
-## - PEAK: the discharge incapacitates the pinning enemy (zero knockback; a trap is simply spent).
-##   While she is collapsed, the next enemy to make contact pins her (`check_contact`).
-## - SELF_UNPIN: the attacker is now in an ordinary fight with her.
-## - FIRE: the attacker lets go and stays alerted.
-func _resolve_heroine_pin(resolution: PinSystem.Resolution) -> void:
-	var attacker: Enemy = pins.end_heroine_pin()
-	if attacker != null and attacker.is_active():
-		match resolution:
-			PinSystem.Resolution.PEAK:
-				attacker.incapacitate()
-				log.add(CombatEvents.EnemyDown.new(attacker))
-			PinSystem.Resolution.SELF_UNPIN:
-				start_fight(attacker)
-			PinSystem.Resolution.FIRE:
-				attacker.alert_on(heroine.cell, true)
-	log.add(CombatEvents.PinEnded.new(resolution, attacker))
-
-
-## Re-checks self-unpin right away (after a crystal restored her mana). Returns true if she was eligible.
-func try_self_unpin_now() -> bool:
-	if not pins.is_heroine_pinned() or not body.can_heroine_self_unpin(pins.heroine_pin_ticks):
-		return false
-	if body.perform_self_unpin():
-		_break_free()
-	return true
 
 
 ## Contact for every enemy (`check_contact`), except those that spent the tick getting out of fire.
@@ -576,51 +539,24 @@ func _resolve_contacts(fled_fire: Array[Enemy]) -> void:
 			check_contact(enemy)
 
 
-## A self-unpin, with what she does on the same tick: her AI may turn or dash so every engaged enemy is in front of
-## her (`CompanionController.plan_escape_dash`, `docs/design/heroine.md`); otherwise she turns to face the enemy she
-## broke free from, so it is not left on her back tile when contact is checked.
-func _break_free() -> void:
-	var attacker: Enemy = pins.heroine_pinner
-	_resolve_heroine_pin(PinSystem.Resolution.SELF_UNPIN)
-	var action: Action = companion.plan_escape_dash(world)
+## Nothing holds her any more, whatever freed her (`PinSystem.release`): if she can act, her brain reacts once on
+## this tick (`CompanionController.plan_when_freed`: an escape dash, or a turn to the enemy that held her last).
+func on_heroine_freed(last_holder: Enemy) -> void:
+	if not world.heroine_can_act():
+		return
+	var action: Action = companion.plan_when_freed(world, last_holder)
 	if action != null:
 		action.apply(self, heroine)
-	elif attacker != null and attacker.is_active():
-		heroine.turn_to(Vector2(attacker.cell - heroine.cell))
-
-
-## Ends his pin. `leaves_him_down` (she fought his attacker off) keeps him incapacitated until she revives him.
-func _release_protagonist(leaves_him_down: bool = false) -> void:
-	var holder: Enemy = pins.protagonist_pinner
-	protagonist.is_downed = protagonist.is_downed or leaves_him_down
-	if leaves_him_down:
-		pins.protagonist_freed_from = holder
-	pins.set_protagonist_restrained(false)
-	if holder != null and holder.is_active():
-		holder.alert_on(protagonist.cell, false)
-	log.add(CombatEvents.ProtagonistReleased.new(holder, leaves_him_down))
-
-
-## A pinning enemy standing in fire lets go.
-func _release_pinners_in_fire() -> void:
-	if pins.is_heroine_pinned() and pins.heroine_pinner != null and world.is_in_fire(pins.heroine_pinner):
-		_resolve_heroine_pin(PinSystem.Resolution.FIRE)
-	if pins.is_protagonist_restrained() and pins.protagonist_pinner != null and world.is_in_fire(pins.protagonist_pinner):
-		_release_protagonist()
 
 
 ## Room traps catch her when she enters their cell while she is free.
 func _spring_trap_under_heroine() -> void:
-	if pins.is_heroine_pinned():
+	if pins.is_held(heroine):
 		return
 	for trap in room_traps:
 		if trap.armed and trap.cell == heroine.cell:
 			trap.armed = false
-			break_off_fights()
-			body.set_holding_close(false)
-			pins.start_heroine_pin(null, trap.trap_id)
-			log.add(CombatEvents.TrapSprung.new(trap.trap_id, trap.cell))
-			log.add(CombatEvents.PinStarted.new(null, trap.trap_id))
+			pins.spring_trap(heroine, trap.type, trap.trap_id, trap.cell)
 			return
 
 
@@ -630,7 +566,7 @@ func _spring_trap_under_heroine() -> void:
 
 ## Moves him one tile. While he is held or down, a direction key passes a tick without moving him.
 func command_move(move_delta: Vector2i) -> bool:
-	if pins.is_protagonist_restrained() or protagonist.is_downed:
+	if pins.is_held(protagonist) or protagonist.is_downed:
 		perform(WaitAction.new())
 		return false
 	return perform(MoveAction.new(move_delta))
@@ -670,7 +606,7 @@ func ignite(cells: Array[Vector2i], duration_ticks: int) -> void:
 	log.add(CombatEvents.FireStarted.new(cells, duration_ticks))
 	if world.is_burning(heroine.cell):
 		body.apply_molotov_to_heroine()
-	_release_pinners_in_fire()
+	pins.release_holders_in_fire()
 
 
 # ==============================================================================
@@ -712,7 +648,7 @@ func is_cell_visible_to_player(cell: Vector2i) -> bool:
 ## An enemy shows only when the player sees its cell, or while it holds someone. In unlit fog it is hidden
 ## (only its `~` ping shows).
 func is_enemy_visible_to_player(enemy: Enemy) -> bool:
-	return enemy != null and (pins.is_pinner(enemy) or is_cell_visible_to_player(enemy.cell))
+	return enemy != null and (pins.is_holding(enemy) or is_cell_visible_to_player(enemy.cell))
 
 
 ## Visible, or marked by a fog ping on its cell.

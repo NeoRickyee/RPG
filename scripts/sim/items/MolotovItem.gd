@@ -21,10 +21,10 @@ func use(sim: CombatSim, _actor: Protagonist, target_cell: Vector2i) -> void:
 
 ## On whoever holds one of them.
 func default_target(sim: CombatSim) -> Vector2i:
-	if sim.pins.heroine_pinner != null:
-		return sim.pins.heroine_pinner.cell
-	if sim.pins.protagonist_pinner != null:
-		return sim.pins.protagonist_pinner.cell
+	for held: Unit in [sim.heroine, sim.protagonist]:
+		var holders: Array[Enemy] = sim.pins.holders_of(held)
+		if not holders.is_empty():
+			return holders[0].cell
 	return Grid.NO_CELL
 
 

@@ -111,7 +111,7 @@ func remember_sighting(target_cell: Vector2i, target_is_heroine: bool) -> void:
 ## Target priority: the free heroine first, then the protagonist; only targets it has seen. He is no target while
 ## he is down, except for kinds that grab him then (`EnemyType.grabs_downed_protagonist`).
 func select_chase_target(world: WorldView) -> ChaseTarget:
-	if not world.pins.is_heroine_pinned() and last_seen_heroine_cell != Grid.NO_CELL:
+	if not world.pins.is_held(world.heroine) and last_seen_heroine_cell != Grid.NO_CELL:
 		return ChaseTarget.HEROINE
 	if last_seen_protagonist_cell != Grid.NO_CELL and (not world.protagonist.is_downed or type.grabs_downed_protagonist):
 		return ChaseTarget.PROTAGONIST

@@ -201,3 +201,42 @@ func wide_chaser(cell: Vector2i) -> PatrolEnemy:
 	sim.add_enemy(wide)
 	alert(wide, sim.heroine)
 	return wide
+
+
+## The enemy holding her (the oldest hold, when there are several), or null.
+func her_holder() -> Enemy:
+	var holders: Array[Enemy] = sim.pins.holders_of(sim.heroine)
+	return holders[0] if not holders.is_empty() else null
+
+
+## The enemy holding him, or null.
+func his_holder() -> Enemy:
+	var holders: Array[Enemy] = sim.pins.holders_of(sim.protagonist)
+	return holders[0] if not holders.is_empty() else null
+
+
+## A scripted hold on her: nobody holds her, but she is held and the instability climbs as in a pin.
+func pin_her() -> void:
+	sim.pins.grab(null, sim.heroine)
+
+
+## A scripted hold on him.
+func hold_him() -> void:
+	sim.pins.grab(null, sim.protagonist)
+
+
+## Ends every hold on her.
+func free_her() -> void:
+	for hold in sim.pins.holds_on(sim.heroine):
+		sim.pins.release(hold, PinSystem.Resolution.LET_GO)
+
+
+## Ends every hold on him.
+func free_him() -> void:
+	for hold in sim.pins.holds_on(sim.protagonist):
+		sim.pins.release(hold, PinSystem.Resolution.LET_GO)
+
+
+## A room trap of `type` catches her where she stands.
+func trap_her(type: TrapType = TrapTypes.BASIC) -> void:
+	sim.pins.spring_trap(sim.heroine, type, &"test_trap", sim.heroine.cell)

@@ -157,7 +157,7 @@ func test_an_enemy_outside_never_walks_into_fire() -> void:
 func test_she_pays_mana_for_every_tick_she_stands_in_fire() -> void:
 	_her_apart_from_him()
 	body.add_instability(55.0)
-	sim.pins.start_heroine_pin(null, &"test_trap") # Held in place: she cannot leave
+	pin_her() # Held in place: she cannot leave
 	assert_true(sim.command_use_item(Items.MOLOTOV, sim.heroine.cell), "Thrown on her")
 	var after_throw: float = body.mana_total
 	sim.command_wait()
@@ -178,7 +178,7 @@ func test_saved_from_a_pin_she_moves_on_the_same_tick() -> void:
 	sim.check_contact(grabber)
 	assert_true(sim.command_use_item(Items.MOLOTOV, grabber.cell + Vector2i.UP), "Fire on the pinner, not on her")
 	assert_false(_burning(held_on), "Her cell does not burn")
-	assert_false(sim.pins.is_heroine_pinned(), "The pin is broken")
+	assert_false(sim.pins.is_held(sim.heroine), "The pin is broken")
 	assert_ne(sim.heroine.cell, held_on, "She is already moving")
 
 
@@ -187,9 +187,9 @@ func test_saved_from_a_pin_while_collapsed_she_stays_down() -> void:
 	var held_on: Vector2i = sim.heroine.cell
 	body.trigger_peak()
 	sim.check_contact(grabber)
-	assert_true(sim.pins.is_heroine_pinned(), "Pinned during the collapse")
+	assert_true(sim.pins.is_held(sim.heroine), "Pinned during the collapse")
 	assert_true(sim.command_use_item(Items.MOLOTOV, grabber.cell + Vector2i.UP), "Fire on the pinner")
-	assert_false(sim.pins.is_heroine_pinned(), "The pin is broken")
+	assert_false(sim.pins.is_held(sim.heroine), "The pin is broken")
 	assert_eq(sim.heroine.cell, held_on, "She does not move until the collapse ends")
 	assert_false(sim.is_game_over, "The fire did not touch her")
 

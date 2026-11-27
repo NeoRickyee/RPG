@@ -109,9 +109,9 @@ func test_he_never_throws_a_molotov_that_would_burn_him() -> void:
 func test_fire_on_the_enemy_holding_her_breaks_the_pin() -> void:
 	var pinner: PatrolEnemy = _pinned_with_him_in_reach()
 	assert_true(sim.command_use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim)), "Thrown at whoever holds her")
-	assert_false(sim.pins.is_heroine_pinned(), "It lets go")
+	assert_false(sim.pins.is_held(sim.heroine), "It lets go")
 	assert_true(sim.world.is_burning(pinner.cell) and sim.world.is_cell_lit(pinner.cell), "Its cell burns and gives light")
-	assert_false(sim.pins.is_heroine_pinned(), "An enemy standing in fire does not grab her again")
+	assert_false(sim.pins.is_held(sim.heroine), "An enemy standing in fire does not grab her again")
 
 
 func test_fire_reaching_her_is_absorbed_by_her_uniform() -> void:

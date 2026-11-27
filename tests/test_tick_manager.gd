@@ -9,7 +9,7 @@ func before_each() -> void:
 
 func _pin_her_at_tier_2() -> void:
 	body.add_instability(55.0)
-	sim.pins.start_heroine_pin(null)
+	pin_her()
 
 
 func test_without_auto_play_time_only_moves_on_actions() -> void:
@@ -92,20 +92,20 @@ func test_the_observation_loop_runs_while_she_is_pinned_and_he_is_unspotted() ->
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Nobody is held: step-driven")
 	_pin_her_at_tier_2()
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.OBSERVATION_LOOP, "She is pinned and nobody has seen him")
-	sim.pins.end_heroine_pin()
+	free_her()
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Step-driven again once she is free")
 
 
 func test_play_stays_step_driven_while_he_is_held() -> void:
 	_pin_her_at_tier_2()
-	sim.pins.set_protagonist_restrained(true)
+	hold_him()
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "A held protagonist is a spotted one")
-	sim.pins.set_protagonist_restrained(false)
+	free_him()
 	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.OBSERVATION_LOOP, "Back to the loop once he is free")
 
 
 func test_a_held_protagonists_direction_key_advances_a_tick_without_moving_him() -> void:
-	sim.pins.set_protagonist_restrained(true)
+	hold_him()
 	var cell: Vector2i = sim.protagonist.cell
 	var tick: int = sim.tick_count
 	assert_false(sim.command_move(Vector2i.LEFT), "He does not move")

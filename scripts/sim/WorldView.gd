@@ -65,10 +65,8 @@ func is_occupied(cell: Vector2i, unit: Unit) -> bool:
 ## rescue, a strike) and anything drawn toward one reads this, so a target's size is written once.
 func footprint_of(unit: Unit) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = unit.get_cells().duplicate()
-	if unit is Enemy and pins.protagonist_pinner == unit:
-		cells.append_array(protagonist.get_cells())
-	elif unit is Enemy and pins.heroine_pinner == unit:
-		cells.append_array(heroine.get_cells())
+	for hold in pins.held_by(unit):
+		cells.append_array(hold.held.get_cells())
 	return cells
 
 
@@ -133,7 +131,7 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 	var watchers: Array[Enemy] = []
 	var key: Array = []
 	for enemy in enemies:
-		if enemy.is_active() and not pins.is_pinner(enemy):
+		if enemy.is_active() and not pins.is_holding(enemy):
 			watchers.append(enemy)
 			key.append_array([enemy, enemy.cell, enemy.facing])
 	if key == _vision_key:
@@ -152,7 +150,7 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 
 ## Holding someone or fighting her: not free to move, look around or react to alerts.
 func is_engaged(enemy: Enemy) -> bool:
-	return pins.is_pinner(enemy) or fights.has(enemy)
+	return pins.is_holding(enemy) or fights.has(enemy)
 
 
 # ==============================================================================
@@ -161,7 +159,7 @@ func is_engaged(enemy: Enemy) -> bool:
 
 ## Free and standing (not pinned, not collapsed).
 func heroine_can_act() -> bool:
-	return not pins.is_heroine_pinned() and not body.is_heroine_collapsed()
+	return not pins.is_held(heroine) and not body.is_heroine_collapsed()
 
 
 ## Everyone fighting her, in the sim's enemy order.
@@ -179,4 +177,4 @@ func is_heroine_fighting() -> bool:
 
 ## Pinned or fighting: she cannot move with the protagonist.
 func is_heroine_anchored() -> bool:
-	return pins.is_heroine_pinned() or is_heroine_fighting()
+	return pins.is_held(heroine) or is_heroine_fighting()

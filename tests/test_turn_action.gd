@@ -29,7 +29,7 @@ func test_held_he_cannot_turn() -> void:
 	var holder: PatrolEnemy = enemy(&"a")
 	alert(holder, sim.protagonist)
 	sim.check_contact(holder)
-	assert_true(sim.pins.is_protagonist_restrained(), "It holds him")
+	assert_true(sim.pins.is_held(sim.protagonist), "It holds him")
 	assert_false(sim.perform(TurnAction.new(Vector2.LEFT)), "No turn while he is held")
 
 
@@ -47,7 +47,7 @@ func test_a_chaser_next_to_him_but_looking_away_turns_to_him_as_its_turn() -> vo
 	sim.command_wait()
 	assert_eq(turning.facing, Vector2.RIGHT, "It turned to him")
 	assert_eq(turning.cell, stood_on, "In place")
-	assert_true(sim.pins.is_protagonist_restrained(), "And grabbed him on the same tick")
+	assert_true(sim.pins.is_held(sim.protagonist), "And grabbed him on the same tick")
 
 
 func test_an_enemy_turns_in_place_at_most_once_a_tick() -> void:

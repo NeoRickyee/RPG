@@ -102,13 +102,13 @@ func test_hold_close_hides_her_scent_and_raises_instability() -> void:
 
 func test_the_rescue_window_is_her_instability_alone() -> void:
 	body.add_instability(55.0)
-	sim.pins.start_heroine_pin(null)
+	pin_her()
 	assert_eq(body.get_pin_ticks_to_peak(), 3, "ceil((100 - 55) / 15) ticks until the Peak")
 
 
 func test_the_grab_state_follows_her_outfit_tier() -> void:
 	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_NONE, "Nobody holds her")
-	sim.pins.start_heroine_pin(null)
+	pin_her()
 	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_OVER_CLOTHES, "Pinned at TIER_4")
 	body.add_instability(55.0)
 	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_EXPOSED_CONTACT, "The same pin at TIER_2")
@@ -143,12 +143,12 @@ func test_her_body_reports_only_to_the_current_combat() -> void:
 	var old_log: CombatLog = sim.log
 	var next := CombatSim.new(SimGridMap.from_rows(["#####", "#...#", "#...#", "#####"]), body, gs.balance)
 	next.place_units(Vector2i(1, 1), Vector2.RIGHT, Vector2i(2, 1), Vector2.RIGHT)
-	sim.pins.start_heroine_pin(null)
+	pin_her()
 	assert_false(body.is_heroine_pinned(), "A pin in the old combat no longer holds her")
 	body.trigger_peak()
 	assert_eq(old_log.of_kind(CombatEvents.Peak).size(), 0, "The old combat hears nothing")
 	assert_eq(next.log.of_kind(CombatEvents.Peak).size(), 1, "The new one does")
-	next.pins.start_heroine_pin(null)
+	next.pins.grab(null, next.heroine)
 	assert_true(body.is_heroine_pinned(), "She reads the new combat's pins")
 	next = null
 	assert_false(body.is_heroine_pinned(), "When the combat is dropped she is in none")

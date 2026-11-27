@@ -11,7 +11,7 @@ func _init(p_delta: Vector2i) -> void:
 
 
 func can_apply(sim: CombatSim, actor: Unit) -> bool:
-	if sim.pins.is_protagonist_restrained() or sim.protagonist.is_downed:
+	if sim.pins.is_held(sim.protagonist) or sim.protagonist.is_downed:
 		return false
 	var to_cell: Vector2i = actor.cell + delta
 	if not sim.map.can_move_between(actor.cell, to_cell):

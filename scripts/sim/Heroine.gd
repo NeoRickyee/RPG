@@ -47,7 +47,7 @@ func get_action_energy_cost(world: WorldView) -> int:
 
 ## On her way to free him, or following him in `PASSIVE_FOLLOW` while not next to him.
 func is_running(world: WorldView) -> bool:
-	if world.pins.is_protagonist_restrained():
+	if world.pins.is_held(world.protagonist):
 		return true
 	return (
 		stance == Stance.PASSIVE_FOLLOW

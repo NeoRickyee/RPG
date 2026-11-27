@@ -9,7 +9,7 @@ All numbers are `BalanceConfig` placeholders. Outcomes come from HP, mana, facin
 - Each heroine attack deals `heroine_attack_damage`, multiplied by `alerted_damage_multiplier` (below 1) against a target that is aware of her and by `weakened_damage_multiplier` while she is weakened.
 - Any attack on a target that is unaware of her deals `assassination_damage` instead. That covers the attack half of a Dash-Strike and her ambushes from cover. Strong enemy types have more HP than that and survive.
 - **Aware of her** means the enemy is on `?` or `!` because of her. An enemy that is patrolling, drifting, or chasing him is unaware of her until it sees her, so he can lead a chaser past her and she can surprise it.
-- Breaking free from a pin deals `self_unpin_damage` to the enemy holding her.
+- Breaking free from a pin deals `self_unpin_damage` to every enemy holding her.
 - A fight lasts as long as it takes to bring `enemy_hp` to 0. There is one kind of fight. An easy fight is one she opens with a surprise strike; an enemy that survives it is aware of her and fights on as a Hard Fight.
 - A fight is one exchange per tick: she strikes first, then each enemy fighting her lands a hit.
 
@@ -57,17 +57,17 @@ Monsters use this priority. The Bureau Inspector never goes for the protagonist 
   | `TIER_2` / `TIER_1` | `GRAB_EXPOSED_CONTACT` | L2 |
   | `TIER_0` | `GRAB_HARD_ESCALATION` | L3 |
 
-- **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to the attacker and breaks free (`PinSystem.Resolution.SELF_UNPIN`). The attacker, if it survives, is now in an ordinary fight with her (`HARD_FIGHT`). On the same tick she turns to face it, or Dashes (see Escape dash below), so it is not left on her back tile. The crystal frees her in its own way, at any tier and at no mana cost (see [mana.md](mana.md)).
+- **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to every enemy holding her and breaks free (`PinSystem.Resolution.SELF_UNPIN`). An attacker that survives is now in an ordinary fight with her (`HARD_FIGHT`). On the same tick she turns to face it, or Dashes (see Escape dash below), so it is not left on her back tile. The crystal frees her in its own way, at any tier and at no mana cost (see [mana.md](mana.md)).
 - **Escape dash.** A common case: she is fighting one enemy face-on when a second pins her from behind. When she breaks free, her AI may Dash on the same tick unless affected by `heroine_dash_cooldown_ticks`. Her AI could choose to dash to a tile where all the engaged enemies are in front of her (after changing facing direction at the same tick after the dash). It is a normal Dash, with the normal mana cost and cooldown; the only special part is the timing. Her AI decides whether to Dash and how far (see [heroine.md](heroine.md)).
 - **Peak.** Below `TIER_3` she cannot break free. The pin climbs to a Peak (`PinSystem.Resolution.PEAK`), which hits every enemy holding her with the discharge (see [mana.md](mana.md)) and starts her collapse.
 - **Pinned during a collapse.** An enemy that survives the discharge, or one that reaches her while she is collapsed, keeps pinning her past the end of `peak_recovery_cooldown_ticks`: she cannot stand up and stays pinned. Her instability recovers while she remains pinned. Then normal rules apply: she self-unpins at `TIER_3` or better, and otherwise climbs to the next Peak. This is the only path to `TIER_0` grab content, so the player can always avoid it by preventing the second pin, or end it by getting a clean crystal to her.
 - **Peak from enemy hits.** If a fight drains her to a Peak while she is not pinned, the discharge hits nobody. She collapses, the enemy pins her, and the rule above applies.
 - **Room traps.** Traps the game places before the player enters can pin her. A trap holds her like a pin with nobody holding, and each kind of trap sets its own numbers:
-  - It lets go by itself after its duration. She cannot self-unpin from it at any tier, which is what lets a trap bring down a heroine at full strength.
+  - It lets go by itself after its duration (6 ticks for the basic trap). She cannot self-unpin from it at any tier, which is what lets a trap bring down a heroine at full strength. Her Peak does not end it.
   - It adds its own instability per tick. The basic trap adds none; one that does can Peak her by itself.
   - Springing it makes a noise of its own radius (6 tiles for the basic trap), so enemies come because they heard it.
   - He frees her from next to her, at once and without spending a tick. The crystal frees her too.
-  - An enemy that reaches her while the trap holds her grabs her from any side, as in a collapse. Its pin then runs by the normal rules and outlasts the trap.
+  - Which enemies may hold her as well is set by the kind of trap: any (the basic trap), only some kinds, or none. One that may grabs her from any side, as in a collapse; its pin then runs by the normal rules and outlasts the trap. While an enemy holds her together with the trap, the enemy's rate applies, unless the kind of trap sets its own rate for that case. Holds never add up.
 
   Each trap's scene comes from the event system ([events.md](events.md)). The player's own Traps never catch her (see [items.md](items.md)).
 

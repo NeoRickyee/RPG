@@ -86,7 +86,7 @@ func refresh() -> void:
 		if not enemy.is_active():
 			continue
 		var in_light: bool = sim.world.is_cell_lit(enemy.cell)
-		if sim.is_cell_visible_to_player(enemy.cell) and not sim.pins.is_pinner(enemy):
+		if sim.is_cell_visible_to_player(enemy.cell) and not sim.pins.is_holding(enemy):
 			for cell in Sight.cone_cells(map, enemy.cell, enemy.facing, enemy.type.vision_tiles, cone_deg):
 				watched_enemy_cells[cell] = true
 			var cone := ConeOverlay.new()

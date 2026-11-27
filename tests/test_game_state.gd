@@ -80,6 +80,6 @@ func test_a_peak_costs_no_calendar_time() -> void:
 func test_a_pin_that_ends_in_a_peak_costs_no_calendar_time() -> void:
 	gs.current_slg_tick_in_day = 20
 	body.add_instability(55.0)
-	sim.pins.start_heroine_pin(null)
-	tick_until(func() -> bool: return not sim.pins.is_heroine_pinned())
+	pin_her()
+	tick_until(func() -> bool: return not sim.pins.is_held(sim.heroine))
 	assert_eq(gs.current_slg_tick_in_day, 20, "Still the same half hour")

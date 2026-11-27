@@ -16,9 +16,11 @@ enum ChaseSpeed {
 @export var behaviour: Script
 
 @export_group("Fights")
-@export var max_hp: float = 30.0
+@export var max_hp: float = 25.0
 ## `spend_mana` per hit that lands on the heroine.
 @export var attack_mana_cost: float = 6.0
+## Her Peak discharge does not knock it out: it takes `peak_discharge_damage` instead (bosses, mana.md).
+@export var resists_peak_discharge: bool = false
 ## It goes for him and holds him even while he is down (combat.md, target priority). Most kinds leave him lying.
 @export var grabs_downed_protagonist: bool = false
 

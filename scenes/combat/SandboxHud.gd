@@ -40,7 +40,7 @@ func _telemetry_lines() -> Array[String]:
 			Heroine.Stance.keys()[sim.heroine.stance], str(sim.companion.can_heroine_see_protagonist(sim.world))
 		],
 		"Heroine Pinned: %s (%s, Peak in %d ticks) | Fighting: %s | Dash CD [F]: %d" % [
-			str(sim.pins.is_heroine_pinned()),
+			str(sim.pins.is_held(sim.heroine)),
 			HeroineBody.GrabState.keys()[body.get_grab_state()],
 			body.get_pin_ticks_to_peak(),
 			_fight_summary(),
@@ -48,7 +48,7 @@ func _telemetry_lines() -> Array[String]:
 		],
 		"Protagonist: %s%s | Heroine: %s | Molotovs [2]: %d" % [
 			str(sim.protagonist.cell),
-			" (HELD)" if sim.pins.is_protagonist_restrained() else (" (DOWN)" if sim.protagonist.is_downed else ""),
+			" (HELD)" if sim.pins.is_held(sim.protagonist) else (" (DOWN)" if sim.protagonist.is_downed else ""),
 			str(sim.heroine.cell),
 			inventory.count(Items.MOLOTOV),
 		],

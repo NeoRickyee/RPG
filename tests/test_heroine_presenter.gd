@@ -22,7 +22,7 @@ func test_the_crystal_beats_faster_as_instability_rises() -> void:
 
 
 func test_the_crystal_flatlines_while_she_is_pinned() -> void:
-	sim.pins.start_heroine_pin(null)
+	pin_her()
 	assert_approx(HeroinePresenter.crystal_flicker_hz(body), 0.0, "A steady hum, no beat")
 
 
@@ -42,17 +42,17 @@ func test_the_portrait_follows_her_tier_and_instability() -> void:
 
 
 func test_a_pin_makes_the_portrait_tremble() -> void:
-	sim.pins.start_heroine_pin(null)
+	pin_her()
 	assert_approx(float(HeroinePresenter.portrait_shader_params(body)["tremor_px"]), HeroinePresenter.PINNED_TREMOR_PX, "Even at TIER_4")
 
 
 func test_the_grab_state_maps_to_a_content_level() -> void:
 	assert_eq(HeroinePresenter.grab_escalation_level(body), ContentGateBus.EscalationLevel.L0_NONE, "Nobody holds her: L0")
-	sim.pins.start_heroine_pin(null)
+	pin_her()
 	assert_eq(HeroinePresenter.grab_escalation_level(body), ContentGateBus.EscalationLevel.L1_SURFACE_CONTACT, "Pinned at TIER_4: L1")
 	body.add_instability(55.0)
 	assert_eq(HeroinePresenter.grab_escalation_level(body), ContentGateBus.EscalationLevel.L2_EXPOSED_CONTACT, "At TIER_2: L2")
-	sim.pins.end_heroine_pin()
+	free_her()
 	body.trigger_peak()
-	sim.pins.start_heroine_pin(null)
+	pin_her()
 	assert_eq(HeroinePresenter.grab_escalation_level(body), ContentGateBus.EscalationLevel.L3_HARD_ESCALATION, "Pinned again during the collapse: L3")

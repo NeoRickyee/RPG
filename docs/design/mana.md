@@ -50,7 +50,7 @@ Tiers carry no stat bonuses or penalties. Whatever a tier means in combat alread
 
 A Peak can come from a pin, from a long fight, from spending mana to zero, or from `[Hold Close]`. Every Peak runs the same sequence:
 
-1. **Discharge.** Every enemy pinning her takes `peak_discharge_damage`. Most enemies go down. A really strong type survives it and keeps holding her through the collapse, and a boss is not affected at all. The discharge causes no knockback and affects no other enemy. A Peak while she is not pinned hits no one.
+1. **Discharge.** Every enemy holding her is knocked out, except a boss: it takes `peak_discharge_damage` and, if it survives, keeps holding her through the collapse. A room trap holding her keeps holding her too. The discharge causes no knockback and affects no other enemy. A Peak while she is not pinned hits no one.
 2. **Bloom.** An open Peak blooms 3.5 tiles. A muffled `[Hold Close]` Peak blooms 2.5 tiles. The bloom is both a scent pulse and a noise of that radius, and lasts one tick: unalerted enemies inside it pick up her scent, and enemies that hear it come to investigate (see [stealth.md](stealth.md)).
 3. **Collapse.** This is `recovery_cooldown`, lasting `peak_recovery_cooldown_ticks` for every Peak, including `[Hold Close]`. Instability is held at 100, so `mana_current` is 0 and she is `TIER_0_DEPLETED` by the normal formula. She cannot move or act.
 4. **Reset when she stands up.** `mana_total = clamp(mana_total * (1 - x) + y * mana_max, 0, mana_max)` with `x = 0.25` and `y = 0.15`. Instability resets to 40, so `mana_current = 0.6 * mana_total`. Repeated Peaks pull `mana_total` toward `(y / x) * mana_max`.
@@ -70,9 +70,9 @@ During the day (09:00–17:00), instability decays by only 0.5 per 30-minute tic
 - **Transfer.** He hands it over when she is on one of the 8 tiles around him, or throws it within `crystal_throw_range_tiles` with a clear line of sight. He cannot use it while he is held or down. Contact transfers the whole charge:
   - **Clean crystal.** `mana_total = min(mana_total + charge, mana_max)` and `mana_current = min(mana_current + charge, mana_total)`. Instability is re-derived from the invariant, so it drops. Three things also happen on the same tick:
     - A collapse ends at once, and the weakened ticks are cleared. The Peak reset does not apply; the charge takes its place.
-    - If she is pinned, she breaks free, whatever her tier and however long she has been held. This is not her self-unpin: it costs her no mana, and it deals `crystal_unpin_damage` to every enemy pinning her, far more than `self_unpin_damage`. Until room traps are designed, assume a trap that holds her releases her the same way.
+    - If she is pinned, she breaks free, whatever her tier and however long she has been held. This is not her self-unpin: it costs her no mana, and it deals `crystal_unpin_damage` to every enemy holding her, far more than `self_unpin_damage`. A room trap's hold ends too.
     - Once free, her AI may Dash away on that tick (see [heroine.md](heroine.md)).
-  - **Contaminated crystal.** It transfers its charge the same way, collapse and pin included, but its burst deals `contaminated_crystal_unpin_damage`. Then it adds +50 instability and applies `STATUS_AGITATED`. If that Peaks her, she Peaks after she is free, so the Peak hits nobody and she collapses where she stands.
+  - **Contaminated crystal.** It transfers its charge the same way, collapse and pin included, but its burst deals `contaminated_crystal_unpin_damage`, more than a boss takes from her Peak. Then it adds +50 instability and applies `STATUS_AGITATED`. If that Peaks her, she Peaks after she is free, so the Peak hits nobody and she collapses where she stands.
   - Either way, the charge resets to 0.
 - **Sensory call.** A call costs `spend_mana(crystal_call_mana_ratio * mana_total)` and makes no noise. See [ui.md](ui.md).
 - **Recharging** happens at the apartment and in safe-zone events (see [campaign.md](campaign.md)).

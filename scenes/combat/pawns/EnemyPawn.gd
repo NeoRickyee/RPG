@@ -15,9 +15,10 @@ func _is_shown() -> bool:
 
 
 func _pose_offset() -> Vector2:
-	if not sim.pins.is_pinner(enemy):
+	var holding: Array[Hold] = sim.pins.held_by(enemy)
+	if holding.is_empty():
 		return Vector2.ZERO
-	var held: Unit = sim.heroine if enemy == sim.pins.heroine_pinner else sim.protagonist
+	var held: Unit = holding[0].held
 	var touching: Vector2i = enemy.cell_next_to(held)
 	if touching == Grid.NO_CELL:
 		return Vector2.ZERO
@@ -54,7 +55,7 @@ func _draw_figure(font: Font) -> void:
 static func status_badge(p_sim: CombatSim, p_enemy: Enemy) -> String:
 	if not p_enemy.is_active():
 		return TranslationServer.translate("UI_BADGE_INCAPACITATED")
-	if p_sim.pins.is_pinner(p_enemy):
+	if p_sim.pins.is_holding(p_enemy):
 		return TranslationServer.translate("UI_BADGE_PINNING")
 	if p_sim.fights.has(p_enemy):
 		return TranslationServer.translate("UI_BADGE_FIGHTING")

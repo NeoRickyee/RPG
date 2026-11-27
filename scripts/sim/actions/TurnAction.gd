@@ -18,7 +18,7 @@ func can_apply(sim: CombatSim, actor: Unit) -> bool:
 	if direction.length_squared() < 0.01 or actor.facing.dot(direction.normalized()) > 0.999:
 		return false
 	if actor == sim.protagonist:
-		return not (sim.pins.is_protagonist_restrained() or sim.protagonist.is_downed)
+		return not (sim.pins.is_held(sim.protagonist) or sim.protagonist.is_downed)
 	return not actor.turned_in_place
 
 

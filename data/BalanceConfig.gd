@@ -36,8 +36,15 @@ extends Resource
 @export var self_unpin_delay_ticks: int = 1
 ## Mana spent (spend_mana) to shove the attacker off; the attacker is then in an ordinary fight with her.
 @export var self_unpin_mana_cost: float = 20.0
-## Damage a self-unpin deals to every enemy pinning her. Not applied yet (DESIGN_CHECKLIST.md).
+## Damage a self-unpin deals to every enemy holding her.
 @export var self_unpin_damage: float = 20.0
+## Damage her Peak discharge deals to an enemy kind that resists being knocked out by it (a boss); any other kind
+## holding her is knocked out.
+@export var peak_discharge_damage: float = 50.0
+## Damage a clean crystal's release deals to every enemy holding her.
+@export var crystal_unpin_damage: float = 40.0
+## Damage a contaminated crystal's release deals to every enemy holding her, more than a boss takes from her Peak.
+@export var contaminated_crystal_unpin_damage: float = 70.0
 
 @export_group("Fights")
 @export var heroine_attack_damage: float = 10.0 ## Damage per heroine attack in a fight

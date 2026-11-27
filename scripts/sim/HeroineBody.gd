@@ -175,7 +175,13 @@ func bind_combat(pins: PinSystem, log: CombatLog) -> void:
 ## True while something holds her. Read from the combat's `PinSystem`.
 func is_heroine_pinned() -> bool:
 	var pins := _pins_ref.get_ref() as PinSystem if _pins_ref != null else null
-	return pins != null and pins.is_heroine_pinned()
+	return pins != null and pins.is_held(pins.sim.heroine)
+
+
+## The instability per tick the holds on her add (`PinSystem.instability_per_tick`), 0 while nothing holds her.
+func _hold_instability_per_tick() -> float:
+	var pins := _pins_ref.get_ref() as PinSystem if _pins_ref != null else null
+	return pins.instability_per_tick(pins.sim.heroine) if pins != null else 0.0
 
 
 func _report(event: CombatEvent) -> void:
@@ -197,10 +203,10 @@ func get_grab_state() -> GrabState:
 			return GrabState.GRAB_EXPOSED_CONTACT
 
 
-## Ticks left before an active pin reaches Peak at the current instability rate (the rescue window).
-## -1 while collapsed (instability is held) or when pins add no instability.
+## Ticks left before the holds on her reach Peak at their current instability rate (the rescue window).
+## -1 while collapsed (instability is held) or when the holds add no instability.
 func get_pin_ticks_to_peak() -> int:
-	var rate: float = balance.pin_instability_per_tick
+	var rate: float = _hold_instability_per_tick()
 	if rate <= 0.0 or is_heroine_collapsed():
 		return -1
 	return int(ceilf((100.0 - instability_gauge) / rate))
@@ -239,9 +245,9 @@ func perform_self_unpin() -> bool:
 	return peak_count == peaks_before
 
 
-## One combat tick: dash cooldown, collapse / weakened countdown, then pin, hold or suppress instability.
-## On the tick she stands up the Peak reset applies first, and a pin that held through the collapse
-## continues under the normal rules on that same tick.
+## One combat tick: dash cooldown, collapse / weakened countdown, then `[Hold Close]` instability. On the tick she
+## stands up the Peak reset applies first; the instability of a hold that lasted through the collapse is added right
+## after this, by `PinSystem.tick`, under the normal rules.
 func process_combat_tick() -> void:
 	if heroine_dash_cd > 0:
 		heroine_dash_cd -= 1
@@ -254,9 +260,7 @@ func process_combat_tick() -> void:
 	elif weakened_ticks > 0:
 		weakened_ticks -= 1
 
-	if is_heroine_pinned():
-		add_instability(balance.pin_instability_per_tick, false)
-	elif is_holding_close:
+	if is_holding_close and not is_heroine_pinned():
 		add_instability(balance.hold_close_instability_per_tick, true)
 
 
