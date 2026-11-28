@@ -28,21 +28,22 @@ The shader is `portrait_status.gdshader`, with these uniforms:
 
 The portrait asks `ContentGate.get_presented_outfit_tier(real_tier)` what to draw. The storefront build never draws below `TIER_2`, so below that cap the portrait must show falling mana through flush, tremor and the crystal instead (see `docs/tech/content-gating.md`).
 
-When she is out of his sight (outside his cone and any camera or fire light, the same rule as enemies), her sprite is hidden and the portrait dims to a dark silhouette (`#1A1A24`). The rim spark on the crystal widget still points to her.
+**In and out of his sight.** While she is in his sight (his cone, or camera or fire light, the same rule as enemies), the portrait shows her as she is: her tier, and while an enemy holds her, that kind of enemy's art for the hold's grab tier (see [combat.md](combat.md)), gated like every encounter. Out of his sight her sprite is hidden and the portrait switches to a vague version of the same art, a dark silhouette (`#1A1A24`) that still follows her tier and the grab tier, so the player can tell how far a hold has gone without seeing it. The rim spark on the crystal widget still points to her.
 
 ## Crystal widget
 
 - **Brightness shows `mana_total`.** There are no rings or steps, only one glow. It grows with `mana_total`, and distance does not change it.
 - **Pulse shows `instability_gauge`.** It beats like a heart from 0.5 Hz to 12 Hz. While she is being harassed or pinned, it locks into a steady magenta hum instead.
 - **Tint**: cyan when clean, magenta when contaminated.
-- **Sensory call.** Left-click the widget to call her. Her portrait shows in full colour for 3 ticks with a one-line room clue. The call makes no noise and costs `spend_mana(0.10 * mana_total)`, so anxious calls have a price. From the second evening on, she also calls him at 17:00: the widget rocks 12° and chimes.
+- **Menu.** Clicking the widget opens a menu: call her, hand the crystal to her, throw it (see [mana.md](mana.md)), or open the replay (see [events.md](events.md)). Choosing an entry is the confirmation, so a stray click never spends her mana or the charge.
+- **Sensory call.** Her portrait shows in full colour for 3 ticks with a one-line room clue. The call makes no noise and costs `spend_mana(0.10 * mana_total)`, so anxious calls have a price. From the second evening on, she also calls him at 17:00: the widget rocks 12° and chimes.
 - **Rim spark.** A spark on the rim of the widget points toward her (N, NE, E, and so on) and sharpens within 12 tiles. It is a silent compass.
 
 The exact mapping of crystal visuals is expected to change in playtests.
 
 ## Time controls
 
-The controls are **Pause**, **Play** (1 tick/s), **Fast** (3 ticks/s) and **Step** (`Space`; hold it for 1 tick/s). They are always visible, and the active speed is highlighted. In `OBSERVATION_LOOP`, Pause loops the current grab animation. See [stealth.md](stealth.md).
+The controls are **Pause**, **Play** (1 tick/s), **Fast** (3 ticks/s) and **Step** (`Space`; hold it for 1 tick/s). They are always visible, and the active speed is highlighted. See [stealth.md](stealth.md).
 
 ## Event cutaways
 

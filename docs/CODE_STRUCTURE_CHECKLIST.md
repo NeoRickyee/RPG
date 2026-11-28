@@ -21,25 +21,27 @@ Stage D is the core. G and H can be taken in any order once D is done.
 
 ## D. Break up `CombatSim`
 
-`CombatSim` is 711 lines: the tick order, contact, pins, fights, fire damage, traps, fog pings, the player's sight, the tick mode, seven `command_*` wrappers and two dash helpers. The answer to "where is that rule" is always "in `CombatSim`, somewhere".
+`CombatSim` is 484 lines: the tick order, the unit list, fog pings, the player's sight, the tick mode, seven `command_*` wrappers and a dash helper. The rules are in systems; what is left is presentation and input.
 
 ### 13. Move "what the player sees" out
 
 **Why.** `get_player_cone_polygon`, `get_player_halo_polygon`, `get_player_seen_cells`, `is_cell_visible_to_player`, `is_enemy_visible_to_player`, `is_enemy_detected_by_player`, `fog_pings` and `has_fog_ping_at` are one topic, fog of war, with one cache.
 
-**Gain.** One class to read for "why can I see that". It is the home for the Inspector's tracker blip and the camera tag, and the source for step 27.
+**Gain.** One class to read for "why can I see that". It is the home for the Inspector's tracker blip and the camera tag, and the source for step 27. Two rules ask it whether she is in his sight: the portrait (ui.md) and full-screen event art (events.md, step 35).
 
 **Do.**
 - [ ] `PlayerSight`, held as `sim.player_sight`. Views and `VisionMask` call it.
+- [ ] `sees(unit)` is the one question for a unit, asked for enemies and for her alike.
 
-### 14. Move the tick mode out
+### 14. Delete the tick mode
 
-**Why.** `TickMode`, `_update_tick_mode`, `is_protagonist_spotted` and `tick_mode_changed` are presentation ("the encounter fills the screen"); the file says so. `TickManager` re-emits the signal and nothing listens.
+**Why.** `TickMode`, `_update_tick_mode`, `is_protagonist_spotted` and `tick_mode_changed` exist for `OBSERVATION_LOOP`, which the design has dropped: a hold shows in the portrait (ui.md) and special scenes are full-screen event art (events.md). `TickManager` re-emits the signal and nothing listens.
 
 **Gain.** The sim holds no presentation state. `PinSystem.changed` loses its only listener and goes too.
 
 **Do.**
-- [ ] A question the view asks, `ObservationMode.is_active(sim)`. Delete the stored mode and both signals.
+- [ ] Delete the stored mode, `is_protagonist_spotted` if nothing else reads it, both signals and their tests. Remove `TickMode` from architecture.md.
+- [ ] Auto-play stays: Play and Fast are `TickManager.AutoPlay`, which this step does not touch.
 
 ### 15. Everything that changes is logged where it changes
 
@@ -181,6 +183,7 @@ Stage D is the core. G and H can be taken in any order once D is done.
 
 **Do.**
 - [ ] `CombatInput` node: a table from input action to `Action` or `Order`, the held-passes-a-tick rule, "moving stops auto-play", and `Alt` + a direction as `TurnAction` (read as a modifier in `StealthSandboxController._handle_action_input` today).
+- [ ] The crystal menu (ui.md) feeds the same table: each entry is an `Order` (the call) or an `Action` (hand-off, throw), and the replay entry opens outside combat only.
 - [ ] Delete the `command_*` wrappers; tests call `sim.perform(...)`.
 - [ ] The scene keeps the debug toggles.
 
@@ -221,7 +224,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 **Gain.** Views stop depending on each other, the snapshot is testable without a scene, and the Phase 3 HUD reads the same data as the room.
 
 **Do.**
-- [ ] `TacticalReadout`, built once per refresh from `PlayerSight`: visible enemies with their cones (or circles) and who each is after, watched tiles, the tiles in each cone that low cover hides (striped), his covered sides (shields), intent paths, the chase preview and chase ripples, her next steps, the enemies she could Dash-Strike with the look of each mark (a normal hit, surprise damage, or a Dash that would Peak her), known cells.
+- [ ] `TacticalReadout`, built once per refresh from `PlayerSight`: visible enemies with their cones (or circles) and who each is after, watched tiles, the tiles in each cone that low cover hides (striped), his covered sides (shields), intent paths, the chase preview and chase ripples, her next steps, the enemies she could Dash-Strike with the look of each mark (a normal hit, surprise damage, or a Dash that would Peak her), known cells, and for the portrait whether she is in his sight and the grab tier and enemy kind of each hold on her.
 - [ ] The overlay, pawns, cutaway and HUD take it as their only input.
 
 ### 28. `RoomView` in three parts, refreshed on change
@@ -282,7 +285,8 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 **Gain.** SLG events can use her body without a combat. A save stores only what lasts. The weak references go.
 
 **Do.**
-- [ ] `HeroineBody`: mana, instability, tier and Peak. `CombatCondition`: the rest, created by the sim per encounter and told the pin state (`tick(is_pinned)`).
+- [ ] `HeroineBody`: mana, instability, tier and Peak. `CombatCondition`: the rest, created by the sim per encounter and told the pin state each tick: whether she is held, and whether a grab tier 0 holds her down.
+- [ ] The end of the collapse and standing up are two moments (mana.md, combat.md): the reset happens when the collapse ends, she stands up once no grab tier 0 holds her, and the weakened ticks start then. Each is logged.
 - [ ] `try_absorb_crystal` splits along the same line: the body takes the charge, the condition ends the collapse without the Peak reset and clears the weakened ticks, and `PinSystem` releases her.
 - [ ] Drop the type name from members (`is_collapsed()`, `damage_multiplier()`), and `spend_mana` returns whether it caused a Peak, replacing the `peak_count` comparison.
 
@@ -304,7 +308,9 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 
 **Do.**
 - [ ] Rename the story side: `StoryEvent`, `StoryCondition`, `StoryEffect`, `StoryDirector`, in `scripts/story/`.
-- [ ] The director keeps picking, chance and limits. Small sources call `fire(trigger, context)`: `CombatStorySource` today, a calendar source in Phase 5.
+- [ ] The director keeps picking, chance and limits. Small sources call `fire(trigger, context)`: `CombatStorySource` today, a calendar source in Phase 5, and a location source for scenes only he can witness (events.md).
+- [ ] Full-screen art in combat (events.md): a `StoryCondition` that she is in his sight (`PlayerSight`, step 13), and `StoryEffect`s that resolve a hold to the state its art ends in and move the evening clock on without playing the map. Both go through the sim's own functions (`PinSystem`, the calendar), not around them.
+- [ ] An event whose only failed condition is her being in his sight is recorded instead of played. The records are saved with the campaign (`SaveStore`, step 34) and become the crystal replay at the next recharge.
 - [ ] The cutaway presentation is Dialogue Manager 3's job when it is added; the director only picks.
 
 ## I. Folders

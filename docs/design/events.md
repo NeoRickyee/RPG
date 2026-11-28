@@ -28,6 +28,23 @@ An `EventDirector` autoload listens to the triggers. When one fires, it collects
 - **Events present state; they don't invent outcomes.** A trap scene plays because a trap pinned her under the normal pin rules. The event decides how that looks, not whether it happens. Any effect goes through the same functions gameplay uses, so the mana and Peak rules always hold.
 - **Hard escalation stays avoidable.** An L3+ event may only trigger from a state the player could have prevented, such as a re-pin during a collapse.
 - **Gated art and text** go under `res://content/gated/` and need an `_L0` fallback, like every encounter (see `docs/tech/content-gating.md`).
-- **Skippable and repeatable.** Any cutaway can be skipped, and viewed scenes can go into a gallery later.
+- **Skippable.** Any cutaway can be skipped.
+- **Don't skip past a choice.** A cutaway should not cover ticks in which the player could still have changed the outcome it shows. This is an authoring rule, not something the code checks.
+
+## Full-screen art in combat
+
+A full-screen cutaway in combat plays only while she is in his sight (his cone, or camera or fire light). An event may add its own conditions, such as him being unspotted or down.
+
+While it plays, the map is frozen. When it ends, its effects set her state and the state of whoever holds her to match how the art ends (for example, the Peak a hold would have reached), and the clock moves on by the ticks the art stands for. The map does not play those ticks; play resumes from the state the effects set.
+
+If she is out of his sight when the event triggers, it does not play and has no effects: the rules run on as usual, and the event is recorded for the replay.
+
+Outside combat there is no sight to check. A scene only he can witness is triggered by where he stands, such as a door he looks through.
+
+Examples: he is down and she is grabbed at `TIER_1` or lower while coming to free him; `[Hold Close]` under the conditions of a specific scene; the Inspector grabs her while he is down; she recharges the crystal, with him or alone while he looks through a door.
+
+## Replay through the crystal
+
+The crystal is charged with her mana and learns what happened to her. Every full-screen event since the last recharge, seen or not, becomes viewable at the next recharge (see [mana.md](mana.md)), from the replay entry of the crystal menu (see [ui.md](ui.md)). This is the game's gallery, and it gives the player a reason to spend time with her in the SLG part.
 
 The exact presentation format (a cutaway scene, a Dialogue Manager file, or both) will be settled when the first event is built.

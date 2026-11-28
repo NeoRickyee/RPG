@@ -44,13 +44,9 @@ Each kind of enemy chases at one of the three speeds, set in its file in `data/e
 
 Enemies draw dotted arrows on the tiles they will step onto next. A chasing enemy he can see marks the tiles it will reach on the next tick, so a 2-tile tick is shown before it happens.
 
-`TickManager` has three modes:
+While he is held or down, a direction key no longer moves him but still advances one tick. `Space`, Play and Fast work as usual. He cannot use items while he is held or down.
 
-- **`STEP_DRIVEN`.** The normal mode. All three ways of advancing work.
-- **Protagonist pinned.** A direction key no longer moves him but still advances one tick. `Space`, Play and Fast work as usual. He cannot use items while he is held or down.
-- **`OBSERVATION_LOOP`.** While the heroine is pinned and the protagonist is unspotted, the encounter fills the screen and the same time controls apply: Play, Fast, `Space` to step, and pause, which loops the current grab animation. Moving or using an item leaves the presentation, but the pin keeps running. If he is spotted or chased, play stays `STEP_DRIVEN`.
-
-Full-screen event cutaways pause the clock (see [events.md](events.md)).
+Full-screen event cutaways freeze the map (see [events.md](events.md)).
 
 ## Vision
 

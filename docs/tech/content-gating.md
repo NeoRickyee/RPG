@@ -47,8 +47,8 @@ label.text = tr(key)
   Full build floor `0`, storefront floor `2` (`TIER_2_EXPOSED`). Below the cap the portrait must still convey
   falling mana through non-revealing cues (flush, tremor, crystal), because the portrait is the mana display.
 
-Grab state to level mapping (`HeroinePresenter.grab_escalation_level`): `GRAB_OVER_CLOTHES -> L1`,
-`GRAB_EXPOSED_CONTACT -> L2`, `GRAB_HARD_ESCALATION -> L3`. Inspector `RIVAL_RECOVERY_EXPLOIT` requests `L4`.
+A hold asks for the level of its grab tier (`HeroinePresenter.grab_escalation_level`; the table is in
+`docs/design/combat.md`, While she is pinned). Inspector `RIVAL_RECOVERY_EXPLOIT` requests `L4`.
 
 ## File layout (keep gated content physically separate)
 

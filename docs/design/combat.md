@@ -48,26 +48,30 @@ Monsters use this priority. The Bureau Inspector never goes for the protagonist 
 
 ## While she is pinned
 
-- Each pinned tick adds `pin_instability_per_tick`. That alone sets the rescue window: `ceil((100 - instability_gauge) / pin_instability_per_tick)` ticks.
-- The grab state follows her outfit tier every tick:
+- **Grab tier.** Every enemy's hold on her has a grab tier, from 4 down to 0. It sets the instability each held tick adds (`grab_tier_instability_per_tick`), and what the hold shows, for every kind of enemy:
 
-  | Tier | `GrabState` | Level |
+  | Grab tier | Instability per tick | Level |
   |---|---|---|
-  | `TIER_4` / `TIER_3` | `GRAB_OVER_CLOTHES` | L1 |
-  | `TIER_2` / `TIER_1` | `GRAB_EXPOSED_CONTACT` | L2 |
-  | `TIER_0` | `GRAB_HARD_ESCALATION` | L3 |
+  | 4 | 3 | L1 |
+  | 3 | 4 | L1 |
+  | 2 | 5 | L2 |
+  | 1 | 6 | L3 |
+  | 0 | 15 | L3 |
 
-- **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to every enemy holding her and breaks free (`PinSystem.Resolution.SELF_UNPIN`). An attacker that survives is now in an ordinary fight with her (`HARD_FIGHT`). On the same tick she turns to face it, or Dashes (see Escape dash below), so it is not left on her back tile. The crystal frees her in its own way, at any tier and at no mana cost (see [mana.md](mana.md)).
+  A hold starts at grab tier 4, or at 0 when she is collapsed. Every `grab_tier_step_ticks` (2) it may step down one tier, but never below her outfit tier: while her tier holds it waits, and it steps on the tick her tier falls if the step time has passed. It never steps back up.
+- **Grab tier 0** is the exception to that floor. It stays at 0 until her next Peak, even after her collapse ends and the reset brings her outfit back to `TIER_3`: she stays down and cannot break free. Whatever frees her, the normal rules resume at once, so she is up unless her collapse is still running.
+- **The rescue window** is the time to the grab tier he must prevent. Tuning targets: a grab at the top of `TIER_1` passes through grab tier 1 before her Peak (2 × (3 + 4 + 5) = 24 of the 25 points left), so every hold shows its progress before it reaches hard escalation; and grab tier 0 Peaks her within 4 ticks of the reset, so a failure does not drag on.
+- **Self-unpin.** At `TIER_3` or better, after `self_unpin_delay_ticks`, unless a grab tier 0 holds her, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to every enemy holding her and breaks free (`PinSystem.Resolution.SELF_UNPIN`). An attacker that survives is now in an ordinary fight with her (`HARD_FIGHT`). On the same tick she turns to face it, or Dashes (see Escape dash below), so it is not left on her back tile. The crystal frees her in its own way, at any tier and at no mana cost (see [mana.md](mana.md)).
 - **Escape dash.** A common case: she is fighting one enemy face-on when a second pins her from behind. When she breaks free, her AI may Dash on the same tick unless affected by `heroine_dash_cooldown_ticks`. Her AI could choose to dash to a tile where all the engaged enemies are in front of her (after changing facing direction at the same tick after the dash). It is a normal Dash, with the normal mana cost and cooldown; the only special part is the timing. Her AI decides whether to Dash and how far (see [heroine.md](heroine.md)).
 - **Peak.** Below `TIER_3` she cannot break free. The pin climbs to a Peak (`PinSystem.Resolution.PEAK`), which hits every enemy holding her with the discharge (see [mana.md](mana.md)) and starts her collapse.
-- **Pinned during a collapse.** An enemy that survives the discharge, or one that reaches her while she is collapsed, keeps pinning her past the end of `peak_recovery_cooldown_ticks`: she cannot stand up and stays pinned. Her instability recovers while she remains pinned. Then normal rules apply: she self-unpins at `TIER_3` or better, and otherwise climbs to the next Peak. This is the only path to `TIER_0` grab content, so the player can always avoid it by preventing the second pin, or end it by getting a clean crystal to her.
-- **Peak from enemy hits.** If a fight drains her to a Peak while she is not pinned, the discharge hits nobody. She collapses, the enemy pins her, and the rule above applies.
+- **Pinned during a collapse.** An enemy that reaches her while she is collapsed, or a boss that survives the discharge, holds her at grab tier 0 until her next Peak. The player prevents it by keeping enemies off her collapse, and ends it with a clean crystal.
+- **Peak from enemy hits.** If a fight drains her to a Peak while she is not pinned, the discharge hits nobody. She collapses and the enemy pins her at grab tier 0.
 - **Room traps.** Traps the game places before the player enters can pin her. A trap holds her like a pin with nobody holding, and each kind of trap sets its own numbers:
   - It lets go by itself after its duration (6 ticks for the basic trap). She cannot self-unpin from it at any tier, which is what lets a trap bring down a heroine at full strength. Her Peak does not end it.
-  - It adds its own instability per tick. The basic trap adds none; one that does can Peak her by itself.
+  - Its hold has no grab tiers: it is one stage with its own instability per tick. The basic trap adds none; one that does can Peak her by itself.
   - Springing it makes a noise of its own radius (6 tiles for the basic trap), so enemies come because they heard it.
   - He frees her from next to her, at once and without spending a tick. The crystal frees her too.
-  - Which enemies may hold her as well is set by the kind of trap: any (the basic trap), only some kinds, or none. One that may grabs her from any side, as in a collapse; its pin then runs by the normal rules and outlasts the trap. While an enemy holds her together with the trap, the enemy's rate applies, unless the kind of trap sets its own rate for that case. Holds never add up.
+  - Which enemies may hold her as well is set by the kind of trap: any (the basic trap), only some kinds, or none. One that may grabs her from any side, as in a collapse; its pin then runs by the normal rules and outlasts the trap. While an enemy holds her together with the trap, the rate of the enemy's grab tier applies, unless the kind of trap sets its own rate for that case. Holds never add up.
 
   Each trap's scene comes from the event system ([events.md](events.md)). The player's own Traps never catch her (see [items.md](items.md)).
 
@@ -86,6 +90,6 @@ No fight ends in a Game Over screen. Each Peak hits whoever is holding her, so e
 
 1. Both of them are pinned. She Peaks, her attacker goes down (a strong one may take a second Peak), and she collapses.
 2. His attacker sees her at `TIER_0`, lets him go and pins her instead.
-3. He is free to use the crystal. If he does nothing, the pin holds until she stands up and then runs its normal course, and the next Peak hits that attacker too.
+3. He is free to use the crystal. If he does nothing, the attacker holds her at grab tier 0 until her next Peak, which hits it too.
 
 At the 21:00 curfew the couple extracts home automatically. Placed cameras and unlocked shortcuts stay in place for later nights.
