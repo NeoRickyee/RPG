@@ -55,7 +55,7 @@ func _pinned_from_her_blind_spot() -> PatrolEnemy:
 	], {"&": Vector2.DOWN})
 	body.add_instability(TIER_2_INSTABILITY)
 	var pinner: PatrolEnemy = chaser(&"a")
-	sim.check_contact(pinner)
+	sim.detection.check_contact(pinner)
 	return pinner
 
 
@@ -73,7 +73,7 @@ func _she_comes_for_him() -> void:
 ## The enemy drawn as `id` has seen her and reaches her now.
 func _contact(id: StringName) -> PatrolEnemy:
 	var attacker: PatrolEnemy = chaser(id)
-	sim.check_contact(attacker)
+	sim.detection.check_contact(attacker)
 	return attacker
 
 
@@ -446,7 +446,7 @@ func test_she_frees_him_from_its_side_and_fights_it_on_that_tick() -> void:
 	pin_her()
 	var holder: PatrolEnemy = enemy(&"a")
 	alert(holder, sim.protagonist)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	assert_true(sim.pins.is_held(sim.protagonist), "It holds him")
 	_she_comes_for_him()
 	assert_true(Grid.is_next_to(sim.heroine.cell, holder.cell), "She reached it")
@@ -466,9 +466,9 @@ func test_only_kinds_that_say_so_grab_him_while_he_is_down() -> void:
 	down_him()
 	for id: StringName in [&"a", &"b"]:
 		alert(enemy(id), sim.protagonist)
-	sim.check_contact(enemy(&"a"))
+	sim.detection.check_contact(enemy(&"a"))
 	assert_false(sim.pins.is_held(sim.protagonist), "Not a kind that grabs him lying down")
-	sim.check_contact(enemy(&"b"))
+	sim.detection.check_contact(enemy(&"b"))
 	assert_eq(his_holder(), enemy(&"b"), "This kind does")
 
 
@@ -480,7 +480,7 @@ func test_a_big_enemy_makes_contact_with_whichever_tile_reaches_her() -> void:
 		"########",
 	], {"&": Vector2.LEFT})
 	var wide: PatrolEnemy = wide_chaser(Vector2i(4, 1)) # Its right tile is her front tile; its anchor is not next to her
-	sim.check_contact(wide)
+	sim.detection.check_contact(wide)
 	assert_true(sim.fights.has(wide), "A fight, from her front")
 
 
@@ -505,7 +505,7 @@ func _her_with_a_guard_behind(type: EnemyType = null) -> PatrolEnemy:
 func test_a_self_unpin_deals_self_unpin_damage_to_her_holder() -> void:
 	var holder: PatrolEnemy = _her_with_a_guard_behind(type_with_hp(60.0))
 	alert(holder, sim.heroine)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	sim.command_wait()
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.SELF_UNPIN], "She broke free")
 	assert_true(holder.hp <= 60.0 - gs.balance.self_unpin_damage, "Its share of self_unpin_damage, at least")
@@ -516,7 +516,7 @@ func test_a_boss_takes_peak_discharge_damage_and_keeps_holding_her_if_it_survive
 	boss_kind.resists_peak_discharge = true
 	var boss: PatrolEnemy = _her_with_a_guard_behind(boss_kind)
 	alert(boss, sim.heroine)
-	sim.check_contact(boss)
+	sim.detection.check_contact(boss)
 	body.trigger_peak()
 	assert_approx(boss.hp, 200.0 - gs.balance.peak_discharge_damage, "peak_discharge_damage")
 	assert_eq(her_holder(), boss, "Still holding her")
@@ -547,7 +547,7 @@ func test_the_basic_trap_adds_no_instability_and_an_enemy_with_it_adds_its_own()
 	trap_her()
 	assert_eq(sim.pins.instability_per_tick(sim.heroine), 0.0, "The basic trap alone: 0")
 	alert(holder, sim.heroine)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	assert_eq(sim.pins.holders_of(sim.heroine), [holder] as Array[Enemy], "It holds her together with the trap")
 	assert_eq(sim.pins.instability_per_tick(sim.heroine), gs.balance.pin_instability_per_tick, "With an enemy: its rate, once")
 
@@ -557,7 +557,7 @@ func test_held_by_a_trap_she_is_grabbed_from_any_side() -> void:
 	sim.heroine.facing = Vector2.UP # It is on her front tile
 	trap_her()
 	alert(holder, sim.heroine)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	assert_eq(her_holder(), holder, "Grabbed from the front: no fight")
 
 
@@ -567,14 +567,14 @@ func test_a_trap_can_keep_every_enemy_off_her_and_set_its_own_rate_with_one() ->
 	lonely.joining = TrapType.Joining.NONE
 	trap_her(lonely)
 	alert(holder, sim.heroine)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	assert_true(sim.pins.holders_of(sim.heroine).is_empty(), "No enemy joins this trap")
 	free_her()
 	var harsh := TrapTypes.BASIC.duplicate() as TrapType
 	harsh.sets_rate_with_enemy = true
 	harsh.instability_with_enemy_per_tick = 30.0
 	trap_her(harsh)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	assert_eq(sim.pins.instability_per_tick(sim.heroine), 30.0, "Its own rate with an enemy")
 
 
@@ -597,7 +597,7 @@ func test_freed_by_the_crystal_she_turns_to_face_a_holder_that_survived() -> voi
 	var holder: PatrolEnemy = _her_with_a_guard_behind(type_with_hp(200.0))
 	put(sim.protagonist, sim.heroine.cell + Vector2i.RIGHT)
 	alert(holder, sim.heroine)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	body.add_instability(TIER_2_INSTABILITY)
 	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
 	assert_false(sim.pins.is_held(sim.heroine), "Free")
@@ -608,7 +608,7 @@ func test_a_contaminated_crystal_bursts_for_contaminated_crystal_unpin_damage() 
 	var holder: PatrolEnemy = _her_with_a_guard_behind(type_with_hp(200.0))
 	put(sim.protagonist, sim.heroine.cell + Vector2i.RIGHT)
 	alert(holder, sim.heroine)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	inventory.contaminate_crystal()
 	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the contaminated crystal")
 	assert_false(sim.pins.is_held(sim.heroine), "It frees her too")
@@ -628,7 +628,7 @@ func test_an_enemy_holding_him_notices_her_all_round_a_step_at_a_time() -> void:
 	hold_her_still()
 	var holder: PatrolEnemy = enemy(&"a")
 	alert(holder, sim.protagonist)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	assert_eq(his_holder(), holder, "It holds him")
 	sim.command_wait()
 	assert_eq(holder.awareness_level(sim.heroine), Awareness.Level.SUSPICIOUS, "Behind it, she is seen: `?`")

@@ -89,7 +89,7 @@ func _goal_without_side_effects(world: WorldView) -> Vector2i:
 			if goal == cell and patrol_waypoints.size() > 1:
 				goal = patrol_waypoints[(current_waypoint_index + 1) % patrol_waypoints.size()]
 			return goal
-		State.SCENT_DRIFT:
+		State.SCENT_DRIFT, State.INVESTIGATE_NOISE:
 			return investigate_target_cell if investigate_target_cell != Grid.NO_CELL else cell
 		State.ALERT:
 			return get_chase_goal(world)
@@ -180,6 +180,17 @@ func get_intent_preview_cells(world: WorldView, steps: int) -> Array[Vector2i]:
 # Sensing
 # ==============================================================================
 
+## A noise reaches it (stealth.md, Noise): patrolling, drifting or already investigating, it goes to
+## `INVESTIGATE_NOISE` and heads for the source, the newest noise replacing the one it was after. On `?` or `!`, or
+## fighting or holding someone, it ignores noise.
+func hear(world: WorldView, noise_cell: Vector2i) -> void:
+	if not is_active() or world.is_engaged(self):
+		return
+	if state in [State.PATROL, State.SCENT_DRIFT, State.INVESTIGATE_NOISE]:
+		state = State.INVESTIGATE_NOISE
+		investigate_target_cell = noise_cell
+
+
 ## Unalerted enemies inside her aura radius start drifting toward her.
 func receive_mana_scent_pulse(world: WorldView) -> bool:
 	if not is_active() or is_alerted() or state == State.SUSPICIOUS:
@@ -252,6 +263,9 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 				set_awareness_level(unit, Awareness.Level.NONE) # It lost them during the grace tick
 	elif state == State.ALERT and not knows_of(her) and not knows_of(him):
 		state = State.PATROL
+		investigate_target_cell = Grid.NO_CELL
+	elif state == State.INVESTIGATE_NOISE and _check_remembered_cell(world, investigate_target_cell) == Grid.NO_CELL:
+		state = State.PATROL # It sees the source tile and nothing is there
 		investigate_target_cell = Grid.NO_CELL
 	return result
 

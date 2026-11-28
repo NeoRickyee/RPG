@@ -102,21 +102,21 @@ A noise is a tile, a radius and what made it. Every radius is a `BalanceConfig` 
 
 | Source | Radius in tiles |
 |---|---|
-| A walking step | 1.5: the 8 tiles around the walker, so nobody slips past right behind an enemy |
+| His or her walking step | `walking_step_noise_radius_tiles` (1.5): the 8 tiles around the walker, so nobody slips past right behind an enemy |
 | His sprinting step | 4 |
 | Her running step | `heroine_run_noise_radius_tiles`, 0 for now |
-| An enemy's attack | `enemy_attack_noise_radius_tiles` (4) |
+| An enemy's attack: each hit it lands on her | `enemy_attack_noise_radius_tiles` (4) |
 | A Molotov impact | `molotov_noise_radius_tiles` (5) |
 | A stone | 4, for 2 ticks |
 | A Motion Doorbell | 6 |
 | Her Peak bloom | 3.5, or 2.5 for a `[Hold Close]` Peak, for one tick |
-| A room trap springing | set per kind of trap, 6 for the basic one |
+| A room trap springing | `TrapType.spring_noise_radius_tiles`, 6 for the basic one |
 | A chase step | `chase_step_noise_radius_tiles` (3), heard by her only |
 
-Nothing else makes noise.
+Nothing else makes noise. A noise reaches every enemy within its radius; walls do not stop it.
 
-**Enemies.** One that hears a noise goes to `STATE_INVESTIGATE_NOISE` and heads for the source. A newer noise replaces the one it is investigating, so a stone can pull investigators away from her collapse. It keeps going after the noise has ended, and gives up once it can see the source tile and nothing is there, as with a last-seen tile. Enemies do not investigate each other's chase steps: one chase would otherwise empty the room onto her.
+**Enemies.** One that is patrolling, drifting on her scent or already investigating and hears a noise goes to `STATE_INVESTIGATE_NOISE` and heads for the source; one on `?` or `!`, fighting or holding someone ignores it. A newer noise replaces the one it is investigating, so a stone can pull investigators away from her collapse. It keeps going after the noise has ended, and gives up once it can see the source tile and nothing is there, as with a last-seen tile. Enemies do not investigate each other's chase steps: one chase would otherwise empty the room onto her.
 
 **Her.** She hears chase steps, which are the ripples he sees. The radius is the fastest chase move plus one tile, so she hears a chaser at least one tick before it can reach her. A heard enemy is a tile to her and nothing more (see [heroine.md](heroine.md)).
 
-The noise system is not built yet.
+Not built yet: chase steps (with her record of enemies), his sprint, stones and the Motion Doorbell.

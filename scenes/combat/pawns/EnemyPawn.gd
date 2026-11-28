@@ -64,6 +64,8 @@ static func status_badge(p_sim: CombatSim, p_enemy: Enemy) -> String:
 			return "~"
 		Enemy.State.SUSPICIOUS:
 			return "?"
+		Enemy.State.INVESTIGATE_NOISE:
+			return TranslationServer.translate("UI_BADGE_INVESTIGATING")
 		Enemy.State.ALERT:
 			return "!"
 	return ""

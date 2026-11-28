@@ -33,7 +33,7 @@ func _pinned_with_him_in_reach() -> PatrolEnemy:
 		"#########",
 	], {"&": Vector2.DOWN})
 	var pinner: PatrolEnemy = chaser(&"a")
-	sim.check_contact(pinner)
+	sim.detection.check_contact(pinner)
 	body.add_instability(55.0)
 	return pinner
 

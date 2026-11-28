@@ -16,5 +16,5 @@ func _init(p_to_cell: Vector2i, p_leaves_fight: bool = false, p_ends_turn: bool 
 
 func apply(sim: CombatSim, actor: Unit) -> void:
 	if leaves_fight:
-		sim.leave_fight(actor)
+		sim.fights.leave(actor)
 	sim.move_unit(actor, to_cell)

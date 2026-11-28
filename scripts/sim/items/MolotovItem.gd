@@ -2,7 +2,7 @@
 class_name MolotovItem
 extends Item
 ## Molotov: a `molotov_size_tiles` square of fire around the target for `molotov_duration_ticks`, thrown within
-## `molotov_throw_range_tiles` with clear line of sight. What fire does is in `CombatSim` (`ignite`, `_burn_fires`).
+## `molotov_throw_range_tiles` with clear line of sight. What fire does is in `FireSystem`.
 
 
 func can_use(sim: CombatSim, actor: Protagonist, target_cell: Vector2i) -> bool:
@@ -16,7 +16,8 @@ func can_use(sim: CombatSim, actor: Protagonist, target_cell: Vector2i) -> bool:
 
 
 func use(sim: CombatSim, _actor: Protagonist, target_cell: Vector2i) -> void:
-	sim.ignite(get_area(sim, target_cell), sim.balance.molotov_duration_ticks)
+	sim.fires.ignite(get_area(sim, target_cell), sim.balance.molotov_duration_ticks)
+	sim.noise.emit(target_cell, sim.balance.molotov_noise_radius_tiles)
 
 
 ## On whoever holds one of them.

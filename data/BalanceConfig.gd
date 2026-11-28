@@ -14,8 +14,8 @@ extends Resource
 @export var peak_weakened_ticks: int = 8 ## After the collapse she stands up weakened (low speed, low damage) for this many ticks
 @export var weakened_move_cost_multiplier: float = 2.0 ## Movement energy cost multiplier while weakened (2.0 = half speed)
 @export_range(0.05, 1.0, 0.05) var weakened_damage_multiplier: float = 0.5 ## Damage multiplier while weakened (fights last longer)
-@export var peak_bloom_radius_open_tiles: float = 6.0 ## Bloom radius of an open Peak
-@export var peak_bloom_radius_muffled_tiles: float = 4.0 ## Bloom radius of a muffled [Hold Close] Peak
+@export var peak_bloom_radius_open_tiles: float = 3.5 ## Bloom radius of an open Peak, and the radius of its noise
+@export var peak_bloom_radius_muffled_tiles: float = 2.5 ## Bloom radius of a muffled [Hold Close] Peak, and of its noise
 
 @export_group("Outfit Tiers (share of mana_max that is usable)")
 @export_range(0.0, 1.0, 0.01) var tier_4_intact_min: float = 0.75
@@ -36,6 +36,11 @@ extends Resource
 @export var self_unpin_delay_ticks: int = 1
 ## Mana spent (spend_mana) to shove the attacker off; the attacker is then in an ordinary fight with her.
 @export var self_unpin_mana_cost: float = 20.0
+## Noise radii (stealth.md, Noise). A radius of 0 makes no noise.
+@export var walking_step_noise_radius_tiles: float = 1.5 ## His or her walking step: the 8 tiles around the walker
+@export var heroine_run_noise_radius_tiles: float = 0.0 ## Her running step
+@export var enemy_attack_noise_radius_tiles: float = 4.0 ## Each hit an enemy lands on her
+@export var molotov_noise_radius_tiles: float = 5.0 ## A Molotov impact
 ## Damage a self-unpin deals to every enemy holding her.
 @export var self_unpin_damage: float = 20.0
 ## Damage her Peak discharge deals to an enemy kind that resists being knocked out by it (a boss); any other kind

@@ -17,6 +17,8 @@ enum Joining {
 @export var hold_ticks: int = 6
 ## Instability per tick while the trap alone holds her.
 @export var instability_per_tick: float = 0.0
+## Radius of the noise it makes when it springs (stealth.md, Noise).
+@export var spring_noise_radius_tiles: float = 6.0
 
 @export_group("Held with an enemy")
 @export var joining: Joining = Joining.ANY

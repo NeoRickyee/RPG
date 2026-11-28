@@ -18,10 +18,11 @@ extends RefCounted
 ##      order, act while they can pay their current cost: each action is decided by the unit and applied here
 ##      (`_take_action`). A chasing enemy looks for its target before each of its actions (`Enemy.look_mid_turn`),
 ##      which may stop its turn.
-##   4. Resolution: fire burns (pinners let go, enemies take damage) and dies down, fog pings age, the scent pulse
-##      fires, enemies look (and remember) and alerts spread. Then every enemy on `!` next to her or him makes
-##      contact (`check_contact`: fight or pin by the tile it stands on), fights exchange blows, those that arrived
-##      this tick included, and contact is checked once more for a fighter now on her back tile.
+##   4. Resolution, system by system: fire burns and dies down (`FireSystem.tick`), fog pings age, enemies hear the
+##      noises still going (`NoiseSystem.tick`), the scent pulse fires and enemies look and alert each other
+##      (`DetectionSystem.tick`), every enemy on `!` next to her or him
+##      makes contact (`DetectionSystem.make_contacts`), fights exchange blows, those that arrived this tick
+##      included (`FightSystem.tick`), and contact is checked once more for a fighter now on her back tile.
 ##   5. `tick_completed` is emitted with the events logged since the last tick (his action included), and every
 ##      unit's `moved_through` and `turned_in_place` start over.
 
@@ -44,35 +45,24 @@ class FogPing:
 		ttl_ticks = p_ttl
 
 
-## A game-placed trap that holds the heroine when she steps on it (one use). Its numbers are its kind (`TrapType`).
-class RoomTrap:
-	var trap_id: StringName
-	var cell: Vector2i
-	var type: TrapType
-	var armed: bool = true
-
-	func _init(p_id: StringName, p_cell: Vector2i, p_type: TrapType) -> void:
-		trap_id = p_id
-		cell = p_cell
-		type = p_type
-
 
 ## A tick ended. `events` is what happened since the previous one, in order.
 signal tick_completed(tick_index: int, events: Array[CombatEvent])
 signal tick_mode_changed(new_mode: TickMode)
 
-## Ticks a scent ping stays on the map.
-const SCENT_PING_TTL_TICKS: int = 2
-
 var map: SimGridMap
 ## The heroine's mana and Peak state (`GameState.heroine` in the game, a fresh one in tests).
 var body: HeroineBody
 var balance: BalanceConfig
-var pins: PinSystem
 ## Everything that happened, in order (`CombatEvents`).
 var log := CombatLog.new()
-var fights := FightSystem.new()
-var fires := FireSystem.new()
+## The systems that own the rules, each with its `tick()` in the tick order above.
+var pins: PinSystem
+var fights: FightSystem
+var fires: FireSystem
+var traps: TrapSystem
+var detection: DetectionSystem
+var noise: NoiseSystem
 var companion: CompanionController
 var protagonist: Protagonist
 var heroine: Heroine
@@ -81,7 +71,6 @@ var heroine: Heroine
 var units: Array[Unit] = []
 var enemies: Array[Enemy] = []
 var fog_pings: Array[FogPing] = []
-var room_traps: Array[RoomTrap] = []
 var tick_count: int = 0
 var is_game_over: bool = false
 ## Drives the random side of a knock-aside. Seed it for reproducible runs.
@@ -111,6 +100,11 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	heroine = Heroine.new(body, companion)
 	units = [protagonist, heroine]
 	pins = PinSystem.new(self)
+	fights = FightSystem.new(self)
+	fires = FireSystem.new(self)
+	traps = TrapSystem.new(self)
+	detection = DetectionSystem.new(self)
+	noise = NoiseSystem.new(self)
 	world = WorldView.new(self)
 	pins.changed.connect(_on_pins_changed)
 	log.logged.connect(_on_event_logged)
@@ -132,12 +126,6 @@ func add_enemy(enemy: Enemy) -> void:
 	enemies.append(enemy)
 	units.append(enemy)
 	_logged_states[enemy] = enemy.state
-
-
-func add_room_trap(trap_id: StringName, cell: Vector2i, type: TrapType = TrapTypes.BASIC) -> RoomTrap:
-	var trap := RoomTrap.new(trap_id, cell, type)
-	room_traps.append(trap)
-	return trap
 
 
 # ==============================================================================
@@ -216,13 +204,13 @@ func advance_tick() -> Array[CombatEvent]:
 
 	# 4. Resolution. Contact comes before the exchange, so an enemy that arrives fights on that tick, and again
 	# after it, for a fighter her strike turned her back on (or a collapse from its hits).
-	_burn_fires()
+	fires.tick()
 	_age_fog_pings()
-	_emit_scent_pulse()
-	_evaluate_enemy_vision()
-	_resolve_contacts(fled_fire)
-	_resolve_fights()
-	_resolve_contacts(fled_fire)
+	noise.tick()
+	detection.tick()
+	detection.make_contacts(fled_fire)
+	fights.tick()
+	detection.make_contacts(fled_fire)
 	_log_awareness_changes()
 	_update_tick_mode()
 
@@ -288,12 +276,18 @@ func move_unit(unit: Unit, to_cell: Vector2i) -> bool:
 
 
 ## A step onto the neighbouring `to_cell` the caller has already allowed, facing the step: `move_unit`, and his
-## step with her swap or follow step (`MoveAction`), where the two of them trade cells.
+## step with her swap or follow step (`MoveAction`), where the two of them trade cells. His and her steps make noise
+## (`walking_step_noise_radius_tiles`, or `heroine_run_noise_radius_tiles` while she runs).
 func step_unit(unit: Unit, to_cell: Vector2i) -> void:
 	var from_cell: Vector2i = unit.cell
 	unit.record_move([to_cell])
 	unit.step_to(to_cell)
 	log.add(CombatEvents.UnitMoved.new(unit, from_cell, to_cell, true))
+	if unit == protagonist:
+		noise.emit(to_cell, balance.walking_step_noise_radius_tiles)
+	elif unit == heroine:
+		var running: bool = heroine.is_running(world)
+		noise.emit(to_cell, balance.heroine_run_noise_radius_tiles if running else balance.walking_step_noise_radius_tiles)
 	_on_unit_entered(unit)
 
 
@@ -308,35 +302,12 @@ func place_unit(unit: Unit, to_cell: Vector2i) -> void:
 	_on_unit_entered(unit)
 
 
-## What a cell does to whoever arrives on it: a room trap catches the free heroine, contaminated water spoils
-## the crystal he carries.
+## What a cell does to whoever arrives on it: a room trap catches the free heroine (`TrapSystem`), contaminated water
+## spoils the crystal he carries.
 func _on_unit_entered(unit: Unit) -> void:
-	if unit == heroine:
-		_spring_trap_under_heroine()
-	elif unit == protagonist and map.get_tile_type(protagonist.cell) == SimGridMap.TileType.CONTAMINATED_WATER:
+	traps.on_unit_entered(unit)
+	if unit == protagonist and map.get_tile_type(protagonist.cell) == SimGridMap.TileType.CONTAMINATED_WATER:
 		protagonist.inventory.contaminate_crystal()
-
-
-## She reached the enemy holding him: from any tile next to it or to him (`WorldView.is_next_to_footprint`) she
-## strikes it, and it lets him go (he stays down). Next to it, that strike is this tick's exchange and the fight
-## goes on. From beside him it is a strike of its own, unless a fight already holds her; the enemy, now after her,
-## comes for her over him.
-func _engage_protagonist_holder() -> void:
-	if not world.heroine_can_act():
-		return
-	for hold in pins.holds_on(protagonist):
-		var holder: Enemy = hold.holder
-		if holder == null or not holder.is_active() or not world.is_next_to_footprint(heroine.cell, holder):
-			continue
-		if holder.is_next_to(heroine):
-			pins.release(hold, PinSystem.Resolution.STRUCK)
-			start_fight(holder)
-		elif not world.is_heroine_fighting():
-			fights.strike(self, holder)
-			pins.release(hold, PinSystem.Resolution.STRUCK)
-			if holder.is_active():
-				holder.alert_on(heroine, heroine.cell)
-		return
 
 
 ## The protagonist stands on the path of an enemy going for her: he is pushed `protagonist_knockaside_tiles`
@@ -360,66 +331,11 @@ func _knock_aside_protagonist(enemy: Enemy) -> void:
 	place_unit(protagonist, enemy.cell) # Both sides blocked: swap
 
 
-## Pinners in fire let go, every enemy on a burning tile takes `molotov_fire_damage_per_tick`, the heroine on a
-## burning tile pays `molotov_heroine_burn_mana_per_tick` (Game Over at `TIER_0`), then fires age.
-func _burn_fires() -> void:
-	pins.release_holders_in_fire()
-	for enemy in enemies:
-		if enemy.is_active() and world.is_in_fire(enemy):
-			damage_enemy(enemy, balance.molotov_fire_damage_per_tick)
-	if world.is_in_fire(heroine):
-		body.apply_fire_to_heroine(balance.molotov_heroine_burn_mana_per_tick)
-	fires.age()
-
-
 func _age_fog_pings() -> void:
 	for i in range(fog_pings.size() - 1, -1, -1):
 		fog_pings[i].ttl_ticks -= 1
 		if fog_pings[i].ttl_ticks <= 0:
 			fog_pings.remove_at(i)
-
-
-func _emit_scent_pulse() -> void:
-	var interval: int = balance.aura_pulse_interval_ticks
-	if interval <= 0 or tick_count % interval != 0:
-		return
-	for enemy in enemies:
-		if enemy.receive_mana_scent_pulse(world):
-			fog_pings.append(FogPing.new(enemy.cell, FogPing.Kind.SCENT, SCENT_PING_TTL_TICKS))
-			log.add(CombatEvents.ScentPicked.new(enemy))
-
-
-func _evaluate_enemy_vision() -> void:
-	for enemy in enemies:
-		if enemy.is_active() and pins.is_holding_unit(enemy, protagonist):
-			_look_while_holding_him(enemy)
-			continue
-		var seen: Enemy.VisionResult = enemy.evaluate_vision(world)
-		if seen.transitioned_to_alert:
-			_broadcast_alert(enemy, seen.target, seen.target_cell)
-
-
-## An enemy holding him watches all around (stealth.md, Vision). Seeing her, it notices her a step at a time (`?`,
-## then `!`), so she can only surprise it when it has not seen her coming; and it lets go of him for her as soon
-## as it sees her at `TIER_0_DEPLETED` (target priority rule 5).
-func _look_while_holding_him(enemy: Enemy) -> void:
-	if pins.is_held(heroine) or not enemy.sees_all_round(world, heroine.cell):
-		return
-	enemy.notice(heroine, heroine.cell)
-	if body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
-		return
-	for hold in pins.held_by(enemy):
-		pins.release(hold, PinSystem.Resolution.LET_GO)
-	enemy.alert_on(heroine, heroine.cell)
-
-
-## An enemy that raised `!` on `target` alerts its allies in range, about that target only.
-func _broadcast_alert(source: Enemy, target: Unit, target_cell: Vector2i) -> void:
-	for other in enemies:
-		if other == source or not other.is_active() or world.is_engaged(other):
-			continue
-		if Grid.within(source.cell, other.cell, balance.enemy_alert_broadcast_tiles):
-			other.alert_on(target, target_cell)
 
 
 ## Logs every enemy whose `State` changed since the last call (it noticed someone, raised the alarm, lost the
@@ -433,65 +349,8 @@ func _log_awareness_changes() -> void:
 
 
 # ==============================================================================
-# Contact, fights and pins
+# Damage and pins
 # ==============================================================================
-
-## Contact, checked for every enemy at the end of the tick. An ALERT enemy next to the free heroine turns to her and
-## makes contact. The tile decides, from her facing (`Unit.side_of_unit`): on her back tile, or on any while she is
-## collapsed, it pins her; on her front or side tile a fight starts. That holds for an enemy already fighting her:
-## one she has turned her back on pins her. While something holds her, it grabs her too from any side if the holds
-## on her let it (`PinSystem.can_join`, as next to a trap), and otherwise leaves her be. An ALERT enemy going for the
-## protagonist pins him on contact. Enemies standing in fire cannot grab anyone.
-func check_contact(enemy: Enemy) -> void:
-	if not enemy.is_alerted() or pins.is_holding(enemy) or world.is_in_fire(enemy):
-		return
-	var side: Unit.Side = heroine.side_of_unit(enemy)
-	if side != Unit.Side.NONE:
-		if not pins.is_held(heroine):
-			if body.is_heroine_collapsed() or side == Unit.Side.BACK:
-				pins.grab(enemy, heroine)
-			elif not fights.has(enemy):
-				start_fight(enemy)
-			return
-		if pins.can_join(enemy, heroine):
-			pins.grab(enemy, heroine)
-			return
-	if fights.has(enemy) or pins.is_held(protagonist):
-		return
-	if not enemy.get_cells().has(protagonist.cell) and not enemy.is_next_to(protagonist):
-		return
-	if enemy.select_chase_target(world) == protagonist:
-		pins.grab(enemy, protagonist)
-
-
-## `enemy` is now in an ordinary fight with her. A fighter is always `ALERT`, and aware of her.
-func start_fight(enemy: Enemy) -> void:
-	enemy.alert_on(heroine, heroine.cell)
-	enemy.face_target(heroine.cell)
-	if not fights.has(enemy):
-		fights.start(enemy)
-		log.add(CombatEvents.FightStarted.new(enemy))
-
-
-## `unit` walks out of the fight: the heroine breaks off every fight, an enemy goes back to chasing her.
-func leave_fight(unit: Unit) -> void:
-	if unit == heroine:
-		break_off_fights()
-	elif unit is Enemy and fights.has(unit as Enemy):
-		_end_fight(unit as Enemy)
-
-
-## Every enemy fighting her goes back to chasing her (she was pinned, she collapsed, or she moved away).
-func break_off_fights() -> void:
-	for enemy in world.get_fighting_enemies():
-		_end_fight(enemy)
-
-
-func _end_fight(enemy: Enemy) -> void:
-	fights.end(enemy)
-	enemy.alert_on(heroine, heroine.cell)
-	log.add(CombatEvents.FightEnded.new(enemy))
-
 
 ## The one way an enemy loses HP. `attacker` is null for fire. Returns true when this drops it.
 func damage_enemy(enemy: Enemy, amount: float, attacker: Unit = null) -> bool:
@@ -504,41 +363,19 @@ func damage_enemy(enemy: Enemy, amount: float, attacker: Unit = null) -> bool:
 	return dropped
 
 
-## The fights of this tick. Fighters she has left behind chase again; she takes on the enemy holding him once
-## she is next to it; then one exchange of blows (`FightSystem.exchange_blows`). A Peak from the hits
-## incapacitates nobody: the fighters let go and the contact rule pins her.
-func _resolve_fights() -> void:
-	for enemy in world.get_fighting_enemies():
-		if not enemy.is_next_to(heroine):
-			_end_fight(enemy) # She is gone (dash, knock-back): chase again
-	if not world.heroine_can_act():
-		break_off_fights()
-		return
-	_engage_protagonist_holder()
-	fights.exchange_blows(self)
-	if body.is_heroine_collapsed():
-		break_off_fights()
-
-
 ## What her body reports into the log is acted on at once: a Peak resolves the pin in the middle of whatever
-## spent the mana, and fire on her at `TIER_0` ends the combat.
+## spent the mana and its bloom is a noise for one tick, and fire on her at `TIER_0` ends the combat.
 func _on_event_logged(event: CombatEvent) -> void:
 	if event is CombatEvents.Peak:
 		_on_peak()
+		noise.emit(heroine.cell, (event as CombatEvents.Peak).bloom_radius_tiles)
 	elif event is CombatEvents.GameOver:
 		is_game_over = true
 
 
 func _on_peak() -> void:
 	pins.discharge_peak(heroine)
-	break_off_fights()
-
-
-## Contact for every enemy (`check_contact`), except those that spent the tick getting out of fire.
-func _resolve_contacts(fled_fire: Array[Enemy]) -> void:
-	for enemy in enemies:
-		if not fled_fire.has(enemy):
-			check_contact(enemy)
+	fights.break_off()
 
 
 ## Nothing holds her any more, whatever freed her (`PinSystem.release`): if she can act, her brain reacts once on
@@ -549,17 +386,6 @@ func on_heroine_freed(last_holder: Enemy) -> void:
 	var action: Action = companion.plan_when_freed(world, last_holder)
 	if action != null:
 		action.apply(self, heroine)
-
-
-## Room traps catch her when she enters their cell while she is free.
-func _spring_trap_under_heroine() -> void:
-	if pins.is_held(heroine):
-		return
-	for trap in room_traps:
-		if trap.armed and trap.cell == heroine.cell:
-			trap.armed = false
-			pins.spring_trap(heroine, trap.type, trap.trap_id, trap.cell)
-			return
 
 
 # ==============================================================================
@@ -594,21 +420,6 @@ func command_dash() -> bool:
 
 func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
 	return perform(UseItemAction.new(item, target_cell))
-
-
-# ==============================================================================
-# Fire
-# ==============================================================================
-
-## Sets `cells` on fire for `duration_ticks`. Burning cells block pathfinding, give light and deal
-## `molotov_fire_damage_per_tick` to enemies on them, who run for the nearest tile out; a pinning enemy in fire
-## lets go. If she is in it, her uniform shields her (`TIER_1`+) or, at `TIER_0`, it is the Combat Game Over.
-func ignite(cells: Array[Vector2i], duration_ticks: int) -> void:
-	fires.ignite(cells, duration_ticks)
-	log.add(CombatEvents.FireStarted.new(cells, duration_ticks))
-	if world.is_burning(heroine.cell):
-		body.apply_molotov_to_heroine()
-	pins.release_holders_in_fire()
 
 
 # ==============================================================================

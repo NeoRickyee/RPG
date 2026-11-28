@@ -197,7 +197,7 @@ func _draw_fire_and_traps() -> void:
 		var flicker: float = 0.30 + 0.10 * sin(_anim_time * 9.0 + float(cell.x * 3 + cell.y))
 		draw_rect(rect, Color(1.0, 0.45, 0.05, flicker), true)
 		draw_rect(rect, Palette.FIRE, false, 1.2)
-	for trap in sim.room_traps:
+	for trap in sim.traps.room_traps:
 		if trap.armed:
 			draw_rect(_cell_rect(trap.cell).grow(-9.0), Color(0.85, 0.75, 0.30, 0.22), false, 1.0)
 

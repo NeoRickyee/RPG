@@ -136,7 +136,7 @@ func spring_trap(held: Unit, trap: TrapType, trap_id: StringName, cell: Vector2i
 ## Puts `hold` on, then logs `first` (if any) and the start of the hold.
 func _start(hold: Hold, first: CombatEvent = null) -> void:
 	if hold.held == sim.heroine:
-		sim.break_off_fights()
+		sim.fights.break_off()
 		sim.body.set_holding_close(false)
 	holds.append(hold)
 	if first != null:
@@ -179,7 +179,7 @@ func _try_self_unpin(her: Heroine) -> void:
 	burst(her, sim.balance.self_unpin_damage, Resolution.SELF_UNPIN)
 	for holder in holders_of(her):
 		if holder.is_active():
-			sim.start_fight(holder)
+			sim.fights.start(holder)
 	_release_all(her, Resolution.SELF_UNPIN)
 
 

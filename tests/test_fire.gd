@@ -70,7 +70,7 @@ func test_he_cannot_walk_into_fire() -> void:
 func test_burning_cells_block_paths() -> void:
 	_open_floor()
 	var fire: Vector2i = sim.protagonist.cell + 3 * Vector2i.RIGHT
-	sim.ignite([fire] as Array[Vector2i], 5)
+	sim.fires.ignite([fire] as Array[Vector2i], 5)
 	var path: Array[Vector2i] = map.get_grid_path(fire + Vector2i.LEFT, fire + Vector2i.RIGHT, sim.world.get_burning_cells(), {}, 1.0, false)
 	assert_false(path.is_empty(), "There is a way around")
 	assert_false(path.has(fire), "It does not cross the fire")
@@ -80,11 +80,11 @@ func test_burning_cells_block_paths() -> void:
 func test_a_fire_goes_out_when_its_ticks_run_out() -> void:
 	_open_floor()
 	var fire: Vector2i = sim.protagonist.cell + 3 * Vector2i.RIGHT
-	sim.ignite([fire, fire + Vector2i.RIGHT] as Array[Vector2i], 2)
+	sim.fires.ignite([fire, fire + Vector2i.RIGHT] as Array[Vector2i], 2)
 	assert_true(sim.fires.is_burning(fire), "Burning")
 	assert_true(sim.log.last_of_kind(CombatEvents.FireStarted) != null, "The fire is logged")
-	sim.fires.age()
-	sim.fires.age()
+	sim.command_wait()
+	sim.command_wait()
 	assert_false(_burning(fire), "Out after two ticks")
 
 
@@ -166,7 +166,7 @@ func test_she_pays_mana_for_every_tick_she_stands_in_fire() -> void:
 
 func test_free_she_walks_out_of_the_fire() -> void:
 	_her_apart_from_him()
-	sim.ignite((Items.MOLOTOV as MolotovItem).get_area(sim, sim.heroine.cell), gs.balance.molotov_duration_ticks)
+	sim.fires.ignite((Items.MOLOTOV as MolotovItem).get_area(sim, sim.heroine.cell), gs.balance.molotov_duration_ticks)
 	tick_until(func() -> bool: return not _burning(sim.heroine.cell), 3)
 	assert_false(_burning(sim.heroine.cell), "By the shortest way out")
 
@@ -175,7 +175,7 @@ func test_saved_from_a_pin_she_moves_on_the_same_tick() -> void:
 	var grabber: PatrolEnemy = _an_enemy_behind_her_down_the_room()
 	var held_on: Vector2i = sim.heroine.cell
 	body.add_instability(55.0)
-	sim.check_contact(grabber)
+	sim.detection.check_contact(grabber)
 	assert_true(sim.command_use_item(Items.MOLOTOV, grabber.cell + Vector2i.UP), "Fire on the pinner, not on her")
 	assert_false(_burning(held_on), "Her cell does not burn")
 	assert_false(sim.pins.is_held(sim.heroine), "The pin is broken")
@@ -186,7 +186,7 @@ func test_saved_from_a_pin_while_collapsed_she_stays_down() -> void:
 	var grabber: PatrolEnemy = _an_enemy_behind_her_down_the_room()
 	var held_on: Vector2i = sim.heroine.cell
 	body.trigger_peak()
-	sim.check_contact(grabber)
+	sim.detection.check_contact(grabber)
 	assert_true(sim.pins.is_held(sim.heroine), "Pinned during the collapse")
 	assert_true(sim.command_use_item(Items.MOLOTOV, grabber.cell + Vector2i.UP), "Fire on the pinner")
 	assert_false(sim.pins.is_held(sim.heroine), "The pin is broken")
@@ -212,5 +212,5 @@ func test_fire_on_her_at_tier_0_is_the_only_game_over() -> void:
 
 func test_a_big_enemy_is_in_fire_when_any_of_its_tiles_burns() -> void:
 	var wide: PatrolEnemy = wide_chaser(sim.heroine.cell + Vector2i(0, 3))
-	sim.ignite([wide.cell + Vector2i.RIGHT] as Array[Vector2i], 2)
+	sim.fires.ignite([wide.cell + Vector2i.RIGHT] as Array[Vector2i], 2)
 	assert_true(sim.world.is_in_fire(wide), "Only its right tile burns")

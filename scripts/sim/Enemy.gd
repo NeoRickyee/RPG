@@ -13,6 +13,7 @@ enum State {
 	SCENT_DRIFT = 1, ## `~` drifts at half speed toward a scent origin
 	SUSPICIOUS = 2, ## `?` 1-tick freeze after first spotting a target
 	ALERT = 3, ## `!` chases the last place it saw a target; alerts allies in range
+	INVESTIGATE_NOISE = 4, ## Heads for the last noise it heard, until it sees that tile and nothing is there
 }
 
 ## Result of one sight check.
@@ -33,7 +34,7 @@ var hp: float = type.max_hp
 var state: State = State.PATROL
 ## Out of the fight (HP 0, or a Peak discharge).
 var is_incapacitated: bool = false
-## Cell a drifting enemy is heading to.
+## Cell a drifting or investigating enemy is heading to: the scent origin, or the noise it heard.
 var investigate_target_cell: Vector2i = Grid.NO_CELL
 
 ## Board shared by every enemy in the combat (set by `CombatSim.add_enemy`).
@@ -43,6 +44,11 @@ var blackboard: SquadBlackboard = null
 ## Scent pulse from the heroine's aura. Returns true when this pulse made the enemy pick up the scent.
 func receive_mana_scent_pulse(_world: WorldView) -> bool:
 	return false
+
+
+## It heard a noise on `noise_cell` (`NoiseSystem`). Its own way of reacting; `PatrolEnemy` investigates.
+func hear(_world: WorldView, _noise_cell: Vector2i) -> void:
+	pass
 
 
 ## A look for its target before one of its actions in its turn (`steps_left` counts that action), `first` before the

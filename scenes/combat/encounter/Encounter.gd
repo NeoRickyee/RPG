@@ -23,7 +23,7 @@ func populate(sim: CombatSim) -> void:
 		if child is EnemySpawn:
 			sim.add_enemy((child as EnemySpawn).create_enemy())
 		elif child is RoomTrapMarker:
-			sim.add_room_trap(StringName(child.name), (child as RoomTrapMarker).get_cell())
+			sim.traps.add(StringName(child.name), (child as RoomTrapMarker).get_cell())
 
 
 func _find_start(who: UnitStart.Who) -> UnitStart:

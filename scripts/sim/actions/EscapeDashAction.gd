@@ -18,4 +18,4 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 		return # Turning is enough; no dash needed
 	sim.companion.pay_for_dash(sim.world)
 	sim.place_unit(actor, to_cell)
-	sim.break_off_fights()
+	sim.fights.break_off()

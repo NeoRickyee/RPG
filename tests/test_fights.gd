@@ -12,7 +12,7 @@ func _fighter(max_hp: float = EnemyTypes.PATROL.max_hp) -> PatrolEnemy:
 		"#######",
 	], {}, {"a": type_with_hp(max_hp)})
 	var fighter: PatrolEnemy = chaser(&"a")
-	sim.check_contact(fighter)
+	sim.detection.check_contact(fighter)
 	return fighter
 
 
@@ -26,7 +26,7 @@ func test_a_self_unpin_turns_the_pin_into_a_fight() -> void:
 		"#######",
 	], {"&": Vector2.DOWN}, {"a": type_with_hp(60.0)}) # Sturdy enough to survive the self-unpin damage and her strike
 	var pinner: PatrolEnemy = chaser(&"a") # Above her while she faces down: her back tile
-	sim.check_contact(pinner)
+	sim.detection.check_contact(pinner)
 	assert_true(sim.pins.is_held(sim.heroine), "Pinned from behind")
 	sim.command_wait()
 	assert_false(sim.pins.is_held(sim.heroine), "At TIER_4 she breaks free")
@@ -44,7 +44,7 @@ func test_breaking_free_she_turns_to_face_her_attacker() -> void:
 		"#######",
 	], {"&": Vector2.DOWN})
 	var pinner: PatrolEnemy = chaser(&"a")
-	sim.check_contact(pinner)
+	sim.detection.check_contact(pinner)
 	sim.command_wait()
 	assert_eq(sim.heroine.side_of(pinner.cell), Unit.Side.FRONT, "It is on her front tile")
 	assert_false(sim.pins.is_held(sim.heroine), "So it does not pin her again at the end of the tick")
@@ -135,7 +135,7 @@ func test_a_hit_from_her_front_tile_costs_her_less_than_one_from_her_side_or_bac
 		"######",
 	])
 	for id: StringName in [&"b", &"a", &"c"]:
-		sim.check_contact(chaser(id))
+		sim.detection.check_contact(chaser(id))
 	var events: Array[CombatEvent] = []
 	sim.tick_completed.connect(func(_tick: int, logged: Array[CombatEvent]) -> void: events.append_array(logged))
 	sim.command_wait()
@@ -159,7 +159,7 @@ func test_a_fighter_she_turns_her_back_on_pins_her() -> void:
 		"######",
 	])
 	for id: StringName in [&"b", &"a", &"c"]:
-		sim.check_contact(chaser(id))
+		sim.detection.check_contact(chaser(id))
 	sim.command_wait()
 	assert_eq(sim.heroine.side_of(enemy(&"c").cell), Unit.Side.BACK, "Striking b turned her back to c")
 	assert_eq(her_holder(), enemy(&"c"), "At the end of the tick c pins her")
@@ -183,17 +183,17 @@ func _next_to_her(level: Awareness.Level) -> PatrolEnemy:
 
 func test_her_strike_on_an_enemy_unaware_of_her_deals_assassination_damage() -> void:
 	var target: PatrolEnemy = _next_to_her(Awareness.Level.NONE)
-	sim.fights.strike(sim, target)
+	sim.fights.strike(target)
 	assert_approx(200.0 - target.hp, gs.balance.assassination_damage, "Chasing him, it never noticed her")
 
 
 func test_an_enemy_on_question_mark_for_her_still_takes_surprise_damage() -> void:
 	var target: PatrolEnemy = _next_to_her(Awareness.Level.SUSPICIOUS)
-	sim.fights.strike(sim, target)
+	sim.fights.strike(target)
 	assert_approx(200.0 - target.hp, gs.balance.assassination_damage, "Only `!` is aware of her")
 
 
 func test_her_strike_on_an_enemy_aware_of_her_is_a_normal_hit() -> void:
 	var target: PatrolEnemy = _next_to_her(Awareness.Level.ALERT)
-	sim.fights.strike(sim, target)
+	sim.fights.strike(target)
 	assert_approx(200.0 - target.hp, gs.balance.heroine_attack_damage * gs.balance.alerted_damage_multiplier, "On `!` for her")

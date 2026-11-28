@@ -225,3 +225,16 @@ class TrapSprung extends CombatEvent:
 
 	func _to_string() -> String:
 		return "trap %s springs at %s" % [trap_id, cell]
+
+
+## A noise was made (stealth.md, Noise).
+class NoiseMade extends CombatEvent:
+	var cell: Vector2i
+	var radius_tiles: float
+
+	func _init(p_cell: Vector2i, p_radius_tiles: float) -> void:
+		cell = p_cell
+		radius_tiles = p_radius_tiles
+
+	func _to_string() -> String:
+		return "a noise at %s reaches %.1f tiles" % [cell, radius_tiles]

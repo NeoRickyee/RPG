@@ -80,7 +80,7 @@ func scene(rows: Array[String], facings: Dictionary = {}, types: Dictionary = {}
 		else:
 			guard(StringName(drawn), cells[drawn], facing, types.get(drawn) as EnemyType)
 	for i in range(traps.size()):
-		sim.add_room_trap(StringName("trap_%d" % (i + 1)), traps[i])
+		sim.traps.add(StringName("trap_%d" % (i + 1)), traps[i])
 	return sim
 
 
@@ -94,8 +94,8 @@ func enemy(id: StringName) -> PatrolEnemy:
 
 
 ## A room trap of this combat, in the order they were added (`scene` adds them row by row).
-func trap(index: int = 0) -> CombatSim.RoomTrap:
-	return sim.room_traps[index]
+func trap(index: int = 0) -> TrapSystem.RoomTrap:
+	return sim.traps.room_traps[index]
 
 
 ## An empty 21x15 room with the pair far apart, for rules that need no room.

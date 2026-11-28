@@ -332,8 +332,8 @@ func test_encounter_markers_fill_the_combat() -> void:
 	assert_eq(first.patrol_waypoints, [Vector2i(9, 5), Vector2i(7, 5), Vector2i(7, 9), Vector2i(9, 9)] as Array[Vector2i], "Its route is its cell, then its child markers")
 	assert_eq(first.type, EnemyTypes.PATROL, "Its kind is the marker's EnemyType")
 	assert_eq(sim.enemies[1].facing, Vector2.DOWN, "The second enemy faces down")
-	assert_eq(sim.room_traps.size(), 1, "One trap per trap marker")
-	assert_eq([sim.room_traps[0].trap_id, sim.room_traps[0].cell], [&"room_trap_01", Vector2i(6, 12)], "Named and placed by its marker")
+	assert_eq(sim.traps.room_traps.size(), 1, "One trap per trap marker")
+	assert_eq([sim.traps.room_traps[0].trap_id, sim.traps.room_traps[0].cell], [&"room_trap_01", Vector2i(6, 12)], "Named and placed by its marker")
 
 
 func test_enemy_type_builds_its_behaviour() -> void:

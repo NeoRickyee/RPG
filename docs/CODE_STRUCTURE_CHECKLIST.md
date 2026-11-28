@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| D. Break up `CombatSim` | 12–15 | Same lines as stage C, so do them back to back. Noise is built here, as a system |
+| D. Break up `CombatSim` | 13–15 | The rules already live in systems (`PinSystem`, `FightSystem`, `FireSystem`, `TrapSystem`, `DetectionSystem`, `NoiseSystem`); what is left is presentation |
 | E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 22–23 | Before the first new light item |
 | G. Scene, input and views | 24–29 | Before a second room, the HUD and hold-to-move |
@@ -22,22 +22,6 @@ Stage D is the core. G and H can be taken in any order once D is done.
 ## D. Break up `CombatSim`
 
 `CombatSim` is 711 lines: the tick order, contact, pins, fights, fire damage, traps, fog pings, the player's sight, the tick mode, seven `command_*` wrappers and two dash helpers. The answer to "where is that rule" is always "in `CombatSim`, somewhere".
-
-### 12. Systems own their rules
-
-**Why.** `FightSystem` and `FireSystem` are called systems but only keep records, where `PinSystem` now owns the pin rules. Noise, which stealth.md now puts in the demo, Restraint Traps and boss arena switches would each add another block to `CombatSim`.
-
-**Gain.** `CombatSim` is the unit list, `perform`, `move_unit` and `advance_tick` as a list of about ten calls in the documented order. A new mechanic is a new system and one line in that list.
-
-**Do.**
-- [ ] `FightSystem`: `start_fight`, `leave_fight`, `break_off_fights`, `_end_fight`, `_resolve_fights`, `_engage_protagonist_holder`.
-- [ ] `FightSystem.strike(enemy)` is her one attack: `heroine_attack_damage` or `assassination_damage` by whether the enemy is aware of her, times the weakened multiplier. The fight exchange, an ambush and a Dash-Strike all call it, at most once a tick between them.
-- [ ] `FireSystem`: `ignite`, `_burn_fires`.
-- [ ] `TrapSystem` (new): `RoomTrap`, `add_room_trap`, `_spring_trap_under_heroine`. Restraint Traps will share it. What differs per kind of trap is its `TrapType` file (`data/traps/`); the radius of its spring noise joins it with the noise system. Springing emits the noise and starts the hold (`PinSystem.spring_trap`).
-- [ ] `DetectionSystem` (new): `_emit_scent_pulse`, `_evaluate_enemy_vision`, `_broadcast_alert`, `check_contact`.
-- [ ] `NoiseSystem` (new): a `Noise` is a tile, a radius, a lifetime in ticks and a kind, and `emit(noise)` is the one way to make one. The sources and radii are the table in stealth.md; each radius is read from where that source's numbers live (`BalanceConfig`, the item, the kind of trap). The kind says who hears it: chase steps reach her record of enemies (`Unit.awareness`, step 20) and no enemy; the rest reach enemies, and the newest replaces the one an enemy is investigating. `STATE_INVESTIGATE_NOISE` is a goal in the enemy's brain that ends like a last-seen tile. Stones and the Doorbell are two more `emit` calls when those items are built.
-- [ ] `FightSystem` exposes what one hit costs her and what one strike deals as functions of the units and tiles involved, with no side effects, so the forecast in step 20 calls the real rules.
-- [ ] Each takes the sim in `_init` and has a `tick()`. `damage_enemy` and `move_unit` stay on the sim as the one way to do each.
 
 ### 13. Move "what the player sees" out
 
@@ -127,8 +111,9 @@ Stage D is the core. G and H can be taken in any order once D is done.
 - [ ] `HoldCloseAction.can_apply` holds the cover rule, `ToggleStanceAction` the sight rule, `MoveAction` the swap-and-follow rule and "a fight holds her", and a `DashAction` holds range, cost and cooldown.
 - [ ] The controller keeps `decide`, the follow step and the Dash plans.
 - [ ] Her record of enemies is her `Unit.awareness`, as theirs is of her: an entry for every enemy she has seen or heard, saying how she knows. A heard enemy has a tile and no known type, and becomes a seen one when it enters her cone. Her brain, the fight forecast and her own Dashes read only this record, never the enemy list.
+- [ ] Chase steps are a noise only she hears (stealth.md, `chase_step_noise_radius_tiles`): `NoiseSystem.emit` takes who hears it, and a chase step reaches her record and no enemy.
 - [ ] `StandScore`: one scoring of a tile and a facing. It counts the enemies that can reach her there, whether any of them can step onto her back tile, and whether the enemy she fights is on her front tile (`Unit.side_of`). The escape dash, the Dash out of a fight (only to a tile that scores better than where she stands) and the protective landing all pick by it. The weights are in `BalanceConfig`.
-- [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with the functions of step 12, over the enemies in her awareness record that are after her or inside the fight's noise radius, each joining on the tick it can arrive. It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
+- [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with `FightSystem.strike_damage` and `hit_cost`, over the enemies in her awareness record that are after her or inside the fight's noise radius, each joining on the tick it can arrive. It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
 - [ ] An enemy she has only heard enters the forecast with the default enemy numbers times `unknown_enemy_caution_multiplier`, at the fastest chase speed.
 - [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 27).
 - [ ] What a known chaser behind her changes, by stance: in `PASSIVE_FOLLOW` nothing (she keeps following, and the `[F]` mark on the chaser is the player's answer); in `HOLD_COVER` she holds her tile and turns to it; in `AUTONOMOUS_PURGE` her brain decides. Her ambush from cover is a step and an attack on one tick (step 7).
@@ -147,9 +132,10 @@ Stage D is the core. G and H can be taken in any order once D is done.
 - [ ] `DashAction(to_cell, facing)` and `AttackAction(target)` are two `Action`s her unit performs, from an order or from her brain. She lands facing any way she likes, on any tile a straight run allows, lit or not. `heroine_dash_range_tiles` to 4. Delete `DashStrikeAction`.
 - [ ] Her turn may hold one move (a step or a Dash) and one attack, and `AttackAction` turns her to its target (`Unit.face_target`). The `[F]` order is Dash, then attack. Attack first is allowed only before a Dash, and only her brain plans it.
 - [ ] Every unit's turn is one move, then at most one attack after it (stealth.md, Move, then attack): the loop that runs a brain's actions allows exactly that. Today an attack is not an action: a grab is contact at the end of the tick and a strike is the fight exchange right after it, which already gives move-then-attack inside a fight. `AttackAction` brings it to her strike on an enemy that is not fighting her (an ambush).
-- [ ] `can_dash_strike(enemy, for_player)` is one function, asked by all four users: the enemy is detected and a Dash can land next to it. Detected is `PlayerSight.is_detected(enemy)` (step 13: he sees it, it stands in light, or it leaves chase ripples); for a Dash she chooses herself, her own cone counts too. Awareness is not part of it: it only decides the damage (step 12).
+- [ ] `can_dash_strike(enemy, for_player)` is one function, asked by all four users: the enemy is detected and a Dash can land next to it. Detected is `PlayerSight.is_detected(enemy)` (step 13: he sees it, it stands in light, or it leaves chase ripples); for a Dash she chooses herself, her own cone counts too. Awareness is not part of it: it only decides the damage (`FightSystem.strike_damage`).
 - [ ] A mana cost never refuses an action while `mana_current` is above 0 (mana.md, "Spending to zero"). `would_peak(cost)` is a question on her body, which the `[F]` mark reads for its warning.
 - [ ] `can_apply` is checked for every actor in one place; a refused AI action is a wait.
+- [ ] She strikes at most once a tick (`FightSystem.strike`), whether the strike comes from the fight exchange, an ambush or a Dash-Strike. Today a Dash-Strike that starts a fight is followed by that tick's exchange.
 
 ## F. Light
 

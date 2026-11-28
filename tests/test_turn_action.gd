@@ -28,7 +28,7 @@ func test_held_he_cannot_turn() -> void:
 	], {"a": Vector2.RIGHT})
 	var holder: PatrolEnemy = enemy(&"a")
 	alert(holder, sim.protagonist)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	assert_true(sim.pins.is_held(sim.protagonist), "It holds him")
 	assert_false(sim.perform(TurnAction.new(Vector2.LEFT)), "No turn while he is held")
 

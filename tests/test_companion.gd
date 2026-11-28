@@ -211,7 +211,7 @@ func test_she_runs_to_free_him_in_any_stance() -> void:
 	sim.heroine.stance = Heroine.Stance.HOLD_COVER
 	var holder: PatrolEnemy = enemy(&"a")
 	alert(holder, sim.protagonist)
-	sim.check_contact(holder)
+	sim.detection.check_contact(holder)
 	assert_true(sim.pins.is_held(sim.protagonist), "He is held")
 	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_run_energy_cost, "Coming to free him: the run cost")
 
@@ -459,8 +459,8 @@ func test_after_a_self_unpin_she_dashes_to_where_every_enemy_is_in_front_of_her(
 		"#########",
 	], {"&": Vector2.UP, "a": Vector2.LEFT, "b": Vector2.LEFT})
 	var held_on: Vector2i = sim.heroine.cell
-	sim.check_contact(chaser(&"a")) # In front of her: a fight
-	sim.check_contact(chaser(&"b")) # Behind her: a pin
+	sim.detection.check_contact(chaser(&"a")) # In front of her: a fight
+	sim.detection.check_contact(chaser(&"b")) # Behind her: a pin
 	var mana_before: float = body.mana_total
 	sim.command_wait() # She breaks free and dashes on the same tick
 	assert_false(sim.pins.is_held(sim.heroine), "She broke free")

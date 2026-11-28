@@ -164,11 +164,7 @@ func heroine_can_act() -> bool:
 
 ## Everyone fighting her, in the sim's enemy order.
 func get_fighting_enemies() -> Array[Enemy]:
-	var result: Array[Enemy] = []
-	for enemy in enemies:
-		if fights.has(enemy):
-			result.append(enemy)
-	return result
+	return fights.get_fighters()
 
 
 func is_heroine_fighting() -> bool:

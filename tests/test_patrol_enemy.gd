@@ -142,7 +142,7 @@ func test_an_alert_does_not_pull_an_enemy_out_of_a_fight() -> void:
 		"###########",
 	], {"a": Vector2.LEFT, "b": Vector2.LEFT})
 	var fighter: PatrolEnemy = chaser(&"a")
-	sim.check_contact(fighter)
+	sim.detection.check_contact(fighter)
 	var caller: PatrolEnemy = enemy(&"b") # She is inside its cone
 	sim.command_wait() # `?`
 	sim.command_wait() # `!`: it alerts its allies
@@ -222,7 +222,7 @@ func test_an_engaged_enemy_takes_no_step() -> void:
 		"######",
 	])
 	var front: PatrolEnemy = chaser(&"a")
-	sim.check_contact(front)
+	sim.detection.check_contact(front)
 	assert_true(sim.world.is_engaged(front), "It is busy with her")
 	assert_null(front.decide(sim.world).get("to_cell"), "Its action is not a step")
 
