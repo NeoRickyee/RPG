@@ -64,9 +64,7 @@ func bind(p_map: SimGridMap, p_sim: CombatSim) -> void:
 func refresh() -> void:
 	if sim == null:
 		return
-	var balance: BalanceConfig = sim.balance
 	var heroine: Heroine = sim.heroine
-	var cone_deg: float = balance.vision_cone_angle_deg
 
 	aura_affected_cells.clear()
 	if sim.body.aura_scent_radius > 0.05:
@@ -75,9 +73,9 @@ func refresh() -> void:
 	heroine_vision_poly = PackedVector2Array()
 	heroine_seen_cells.clear()
 	if show_heroine_debug:
-		var her_range: float = heroine.get_vision_range(balance)
-		heroine_vision_poly = _to_px(Sight.polygon(map, map.cell_center(heroine.cell), heroine.facing, her_range, cone_deg))
-		heroine_seen_cells = Sight.cone_cells(map, heroine.cell, heroine.facing, her_range, cone_deg)
+		var her_eyes: Viewer = heroine.get_viewer(sim.world)
+		heroine_vision_poly = _to_px(Sight.shape(map, her_eyes))
+		heroine_seen_cells = Sight.cells(map, her_eyes)
 
 	watched_enemy_cells.clear()
 	intent_arrows.clear()
@@ -86,11 +84,12 @@ func refresh() -> void:
 		if not enemy.is_active():
 			continue
 		var in_light: bool = sim.world.is_cell_lit(enemy.cell)
-		if sim.player_sight.sees(enemy) and not sim.pins.is_holding(enemy):
-			for cell in Sight.cone_cells(map, enemy.cell, enemy.facing, enemy.type.vision_tiles, cone_deg):
+		if sim.player_sight.sees(enemy) and enemy.is_watching(sim.world):
+			var eyes: Viewer = enemy.get_viewer(sim.world)
+			for cell in Sight.cells(map, eyes):
 				watched_enemy_cells[cell] = true
 			var cone := ConeOverlay.new()
-			cone.poly = _to_px(Sight.polygon(map, map.cell_center(enemy.cell), enemy.facing, enemy.type.vision_tiles, cone_deg))
+			cone.poly = _to_px(Sight.shape(map, eyes))
 			cone.color = Palette.THREAT
 			if enemy.state == Enemy.State.SUSPICIOUS:
 				cone.color = Palette.SUSPICION

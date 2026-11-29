@@ -47,15 +47,13 @@ func tick() -> void:
 
 ## His vision cone (tile units). `into_blockers` extends it across the first wall or prop it hits (for lighting).
 func cone_polygon(into_blockers: bool = false) -> PackedVector2Array:
-	var him: Protagonist = sim.protagonist
-	var balance: BalanceConfig = sim.balance
-	return Sight.polygon(sim.map, sim.map.cell_center(him.cell), him.facing, balance.player_vision_tiles, balance.vision_cone_angle_deg, into_blockers)
+	return Sight.shape(sim.map, sim.protagonist.get_viewer(sim.world), into_blockers)
 
 
 ## His sense halo all around him (tile units, a full circle of `player_sense_halo_tiles`; walls still block).
 func halo_polygon(into_blockers: bool = false) -> PackedVector2Array:
-	var him: Protagonist = sim.protagonist
-	return Sight.polygon(sim.map, sim.map.cell_center(him.cell), Vector2.ZERO, sim.balance.player_sense_halo_tiles, 360.0, into_blockers)
+	var halo := Viewer.new(sim.protagonist.cell, Vector2.ZERO, sim.balance.player_sense_halo_tiles, 360.0)
+	return Sight.shape(sim.map, halo, into_blockers)
 
 
 ## Walkable tiles he sees with his own eyes: his cone, his halo and his own tile (light not included). Kept until he

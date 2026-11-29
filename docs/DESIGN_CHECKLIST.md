@@ -34,7 +34,7 @@ In priority order. Answer each before the matching code is written.
 - Noise (stealth.md): chase steps she hears (with her record of enemies, CODE_STRUCTURE_CHECKLIST.md step 20), his sprint.
 - What she knows and the fight forecast (heroine.md): her record of enemies seen or heard, `unknown_enemy_caution_multiplier`, `fight_mana_reserve`; the Dash out of a fight chooses by the forecast; `HOLD_COVER` turns her to a chaser she sees or hears.
 - Room traps (combat.md): the spring noise per kind of trap (with the noise system); his free release from next to her (an `Order`, CODE_STRUCTURE_CHECKLIST.md step 21).
-- Awareness (combat.md, heroine.md): the target pip on `?` and `!`; her protective Dash-Strike when a chaser's next move reaches him; an enemy holding him drawn with its cone opened into a circle (it already watches all round).
+- Awareness (combat.md, heroine.md): the target pip on `?` and `!`; her protective Dash-Strike when a chaser's next move reaches him.
 - The `[F]` mark (heroine.md): shown on enemies he sees, in light or leaving ripples, within reach of a Dash; her own Dashes also use her cone; the surprise-damage look and the pink-purple Peak warning.
 - Crystal (mana.md): hand-off on the 8 tiles around him (`crystal_contact_max_distance_tiles` to 1.5); a charge ends a collapse without the reset and clears the weakened ticks; a contaminated crystal transfers its charge too before its instability (`HeroineBody.absorb_crystal`).
 - Spending to zero (mana.md): drop the rest of her planned actions for the tick once a spend Peaks her.

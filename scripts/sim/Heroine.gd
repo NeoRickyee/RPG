@@ -55,7 +55,3 @@ func is_running(world: WorldView) -> bool:
 	)
 
 
-func get_vision_range(balance: BalanceConfig) -> float:
-	return balance.player_vision_tiles
-
-

@@ -52,6 +52,11 @@ func get_cells() -> Array[Vector2i]:
 	return [cell] as Array[Vector2i]
 
 
+## Its eyes (stealth.md, Vision): him and her look through a cone of `player_vision_tiles`; an enemy overrides it.
+func get_viewer(world: WorldView) -> Viewer:
+	return Viewer.new(cell, facing, world.balance.player_vision_tiles, world.balance.vision_cone_angle_deg)
+
+
 ## What the unit does with its next action, or null to do nothing and keep its energy.
 func decide(_world: WorldView) -> Action:
 	return null

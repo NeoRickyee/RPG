@@ -57,9 +57,9 @@ func decide(world: WorldView) -> Action:
 	var shoves_him: bool = next == world.protagonist.cell and chases_her
 	if next == cell or (world.is_occupied(next, self) and not shoves_him):
 		var his_tile: Vector2i = last_seen_cell(world.protagonist)
-		if is_waiting_by_her(world) and his_tile != Grid.NO_CELL and not _sees(world, his_tile):
+		if is_waiting_by_her(world) and his_tile != Grid.NO_CELL and not sees_cell(world, his_tile):
 			return TurnAction.new(snap_cardinal(Vector2(his_tile - cell))) # Waiting by her, it looks where it last saw him
-		if state == State.ALERT and Grid.is_next_to(cell, _goal) and not _sees(world, _goal):
+		if state == State.ALERT and Grid.is_next_to(cell, _goal) and not sees_cell(world, _goal):
 			return TurnAction.new(Vector2(_goal - cell)) # Next to the tile it is after, looking away: it turns
 		return null
 	return StepAction.new(next)
@@ -144,9 +144,7 @@ func _step_toward(
 
 ## After a step from `from_cell` onto `to_cell` (facing the step), `target_cell` is inside its cone.
 func _faces_into_view(world: WorldView, from_cell: Vector2i, to_cell: Vector2i, target_cell: Vector2i) -> bool:
-	return Sight.is_cell_in_cone(
-		world.map, to_cell, Vector2(to_cell - from_cell), target_cell, type.vision_tiles, world.balance.vision_cone_angle_deg
-	)
+	return Sight.sees(world.map, get_viewer(world).at(to_cell, Vector2(to_cell - from_cell)), target_cell)
 
 
 ## The step, then the arrival bookkeeping: a patrol moves on to its next waypoint, a drift that reached the
@@ -220,8 +218,8 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 	var her: Heroine = world.heroine
 	var him: Protagonist = world.protagonist
 	var chasing: Unit = select_chase_target(world) if state == State.ALERT else null
-	var sees_heroine: bool = _sees_unit_on(world, her.cell)
-	var sees_protagonist: bool = _sees_unit_on(world, him.cell)
+	var sees_heroine: bool = sees_unit_on(world, her.cell)
+	var sees_protagonist: bool = sees_unit_on(world, him.cell)
 	_update_memory(world, her, sees_heroine)
 	_update_memory(world, him, sees_protagonist)
 	_look_for_him_while_waiting(world, sees_protagonist)
@@ -291,8 +289,8 @@ func look_mid_turn(world: WorldView, steps_left: int, first: bool) -> bool:
 	if chased == null:
 		return false
 	var chases_her: bool = chased == world.heroine
-	var sees_heroine: bool = _sees_unit_on(world, world.heroine.cell)
-	var sees_protagonist: bool = _sees_unit_on(world, world.protagonist.cell)
+	var sees_heroine: bool = sees_unit_on(world, world.heroine.cell)
+	var sees_protagonist: bool = sees_unit_on(world, world.protagonist.cell)
 	var sees_chased: bool = sees_heroine if chases_her else sees_protagonist
 	_look_for_him_while_waiting(world, sees_protagonist)
 	if sees_chased:
@@ -323,7 +321,7 @@ func _look_for_him_while_waiting(world: WorldView, sees_protagonist: bool) -> vo
 	var him: Protagonist = world.protagonist
 	if sees_protagonist:
 		remember(him, him.cell, Awareness.Level.ALERT)
-	elif knows_of(him) and _sees(world, last_seen_cell(him)):
+	elif knows_of(him) and sees_cell(world, last_seen_cell(him)):
 		forget(him)
 
 
@@ -355,7 +353,7 @@ func _last_seen_on_move(world: WorldView, unit: Unit) -> Vector2i:
 	var path: Array[Vector2i] = unit.get_moved_through()
 	var last: int = path.size() - 1
 	for i in range(last, -1, -1):
-		if not _sees_unit_on(world, path[i]):
+		if not sees_unit_on(world, path[i]):
 			continue
 		if i == last:
 			return path[i]
@@ -378,19 +376,9 @@ func _would_see_after(world: WorldView, target_cell: Vector2i, steps: int, chase
 		looking = Vector2(next - at)
 		at = next
 	return (
-		Sight.is_cell_in_cone(world.map, at, looking, target_cell, type.vision_tiles, world.balance.vision_cone_angle_deg)
+		Sight.sees(world.map, get_viewer(world).at(at, looking), target_cell)
 		and not Sight.is_hidden_behind_low_cover(world.map, at, target_cell)
 	)
-
-
-## The tile is inside its cone.
-func _sees(world: WorldView, target_cell: Vector2i) -> bool:
-	return Sight.is_cell_in_cone(world.map, cell, facing, target_cell, type.vision_tiles, world.balance.vision_cone_angle_deg)
-
-
-## It sees him or her standing on that tile: inside its cone and not hidden behind low cover.
-func _sees_unit_on(world: WorldView, target_cell: Vector2i) -> bool:
-	return _sees(world, target_cell) and not Sight.is_hidden_behind_low_cover(world.map, cell, target_cell)
 
 
 ## Next to a remembered cell where the target is not seen: if it can see that cell, the target is gone and the
@@ -398,6 +386,6 @@ func _sees_unit_on(world: WorldView, target_cell: Vector2i) -> bool:
 func _check_remembered_cell(world: WorldView, remembered: Vector2i) -> Vector2i:
 	if remembered == Grid.NO_CELL or (remembered != cell and not Grid.is_next_to(cell, remembered)):
 		return remembered
-	if remembered == cell or _sees(world, remembered):
+	if remembered == cell or sees_cell(world, remembered):
 		return Grid.NO_CELL
 	return remembered

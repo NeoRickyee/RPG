@@ -125,21 +125,22 @@ func is_cell_lit(cell: Vector2i) -> bool:
 # Sight
 # ==============================================================================
 
-## Union of the vision cones of every active enemy that is not holding someone. Kept until a watcher moves,
-## turns or stops watching, so asking again costs nothing. Read it, do not change it.
+## Union of what every watching enemy (`Enemy.is_watching`) sees, an enemy holding him all around. Kept until a
+## watcher's eyes change or it stops watching, so asking again costs nothing. Read it, do not change it.
 func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
-	var watchers: Array[Enemy] = []
+	var viewers: Array[Viewer] = []
 	var key: Array = []
 	for enemy in enemies:
-		if enemy.is_active() and not pins.is_holding(enemy):
-			watchers.append(enemy)
-			key.append_array([enemy, enemy.cell, enemy.facing])
+		if enemy.is_watching(self):
+			var eyes: Viewer = enemy.get_viewer(self)
+			viewers.append(eyes)
+			key.append_array(eyes.key())
 	if key == _vision_key:
 		return _vision_cells
 	_vision_key = key
 	_vision_cells = {}
-	for enemy in watchers:
-		for c in Sight.cone_cells(map, enemy.cell, enemy.facing, enemy.type.vision_tiles, balance.vision_cone_angle_deg):
+	for eyes in viewers:
+		for c in Sight.cells(map, eyes):
 			_vision_cells[c] = true
 	return _vision_cells
 

@@ -189,9 +189,7 @@ func joins_protagonist_step(world: WorldView, his_target: Vector2i) -> bool:
 ## covers enough of his tile (`vision_tile_min_coverage`).
 func can_heroine_see_protagonist(world: WorldView) -> bool:
 	var heroine: Heroine = world.heroine
-	return Sight.is_cell_in_cone(
-		world.map, heroine.cell, Vector2.ZERO, world.protagonist.cell, heroine.get_vision_range(world.balance), 360.0
-	)
+	return Sight.sees(world.map, heroine.get_viewer(world).all_round(), world.protagonist.cell)
 
 
 ## `[Q]` works only while she is free, standing, and her cone could reach him.
@@ -319,8 +317,8 @@ func _facing_with_all_in_front(world: WorldView, from_cell: Vector2i, targets: A
 	if dir.length_squared() < 0.01:
 		return Vector2.ZERO
 	var facing: Vector2 = dir.normalized()
-	var vision_range: float = world.heroine.get_vision_range(world.balance)
+	var eyes: Viewer = world.heroine.get_viewer(world).at(from_cell, facing)
 	for t in targets:
-		if not Sight.is_cell_in_cone(world.map, from_cell, facing, t, vision_range, world.balance.vision_cone_angle_deg):
+		if not Sight.sees(world.map, eyes, t):
 			return Vector2.ZERO
 	return facing

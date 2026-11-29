@@ -48,7 +48,7 @@ func _look() -> void:
 ## as it sees her at `TIER_0_DEPLETED` (target priority rule 5).
 func _look_while_holding_him(enemy: Enemy) -> void:
 	var her: Heroine = sim.heroine
-	if sim.pins.is_held(her) or not enemy.sees_all_round(sim.world, her.cell):
+	if sim.pins.is_held(her) or not enemy.sees_unit_on(sim.world, her.cell):
 		return
 	enemy.notice(her, her.cell)
 	if sim.body.outfit_integrity_tier != HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:

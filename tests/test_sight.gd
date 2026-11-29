@@ -11,7 +11,7 @@ func _band(bottom_y: float) -> PackedVector2Array:
 
 
 func _sees(m: SimGridMap, eye: Vector2i, facing: Vector2, target: Vector2i, range_tiles: float) -> bool:
-	return Sight.is_cell_in_cone(m, eye, facing, target, range_tiles, CONE_DEG)
+	return Sight.sees(m, Viewer.new(eye, facing, range_tiles, CONE_DEG), target)
 
 
 ## A crate at (4,2) with open floor all around it.
@@ -50,7 +50,7 @@ func test_a_tile_on_the_edge_of_a_cone_counts_when_enough_of_it_is_inside() -> v
 	var edge_cell := Vector2i(4, 5) # Its centre is exactly on the 45-degree edge of a 90-degree cone from (2,3)
 	var cone: PackedVector2Array = Sight.polygon(m, m.cell_center(Vector2i(2, 3)), Vector2.RIGHT, 6.0, 90.0)
 	assert_almost_eq(Sight.cell_coverage(cone, edge_cell), 0.5, 0.03, "Half of it is inside")
-	assert_true(Sight.is_cell_in_cone(m, Vector2i(2, 3), Vector2.RIGHT, edge_cell, 6.0, 90.0), "So it is seen")
+	assert_true(Sight.sees(m, Viewer.new(Vector2i(2, 3), Vector2.RIGHT, 6.0, 90.0), edge_cell), "So it is seen")
 
 
 func test_nothing_is_seen_beyond_the_range_or_behind_the_viewer() -> void:
@@ -118,7 +118,7 @@ func test_a_throw_line_and_a_vision_cone_agree_on_every_cell() -> void:
 			continue
 		assert_eq(
 			Sight.has_line_of_sight(m, eye, cell),
-			Sight.is_cell_in_cone(m, eye, Vector2.ZERO, cell, 20.0, 360.0),
+			Sight.sees(m, Viewer.new(eye, Vector2.ZERO, 20.0, 360.0), cell),
 			"Cell %s" % cell
 		)
 

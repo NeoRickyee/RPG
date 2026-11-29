@@ -154,14 +154,26 @@ func get_chase_goal(world: WorldView) -> Vector2i:
 	return last_seen_cell(target) if target != null else Grid.NO_CELL
 
 
-## Whether, from where it stands, it would see `target_cell` all around itself: within its sight range, with a clear
-## line, and not hidden behind low cover. An enemy holding him watches like this (stealth.md, Vision).
-func sees_all_round(world: WorldView, target_cell: Vector2i) -> bool:
-	return (
-		Grid.within(cell, target_cell, type.vision_tiles)
-		and Sight.has_line_of_sight(world.map, cell, target_cell)
-		and not Sight.is_hidden_behind_low_cover(world.map, cell, target_cell)
-	)
+## Its cone of `type.vision_tiles`. While it holds him it watches all around at the same range (stealth.md, Vision).
+func get_viewer(world: WorldView) -> Viewer:
+	var angle: float = 360.0 if world.pins.is_holding_unit(self, world.protagonist) else world.balance.vision_cone_angle_deg
+	return Viewer.new(cell, facing, type.vision_tiles, angle)
+
+
+## Its cone is drawn, and she avoids it, while this holds: every active enemy except one holding her, which is busy
+## with her. (A fighter still counts here, although its end-of-tick look is skipped while it fights.)
+func is_watching(world: WorldView) -> bool:
+	return is_active() and not world.pins.is_holding_unit(self, world.heroine)
+
+
+## The tile is inside its sight.
+func sees_cell(world: WorldView, target_cell: Vector2i) -> bool:
+	return Sight.sees(world.map, get_viewer(world), target_cell)
+
+
+## It sees him or her standing on that tile: inside its sight and not hidden behind low cover.
+func sees_unit_on(world: WorldView, target_cell: Vector2i) -> bool:
+	return sees_cell(world, target_cell) and not Sight.is_hidden_behind_low_cover(world.map, cell, target_cell)
 
 
 ## Energy cost per action for the accumulator, derived from the current state.

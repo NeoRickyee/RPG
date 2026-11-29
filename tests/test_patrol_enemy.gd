@@ -323,3 +323,38 @@ func test_an_alert_tells_allies_about_the_callers_target_only() -> void:
 	sim.command_wait() # `!` on him: it alerts its allies
 	assert_true(ally.is_aware_of(sim.protagonist), "The ally is after him")
 	assert_false(ally.knows_of(sim.heroine), "And learns nothing about her")
+
+
+# ==============================================================================
+# Its eyes
+# ==============================================================================
+
+func test_an_enemy_holding_him_sees_all_around() -> void:
+	scene([
+		"#########",
+		"#.......#",
+		"#.&.a@..#",
+		"#.......#",
+		"#########",
+	], {"a": Vector2.RIGHT})
+	var holder: PatrolEnemy = enemy(&"a")
+	assert_false(holder.sees_unit_on(sim.world, sim.heroine.cell), "Facing him, she is behind it")
+	sim.pins.grab(holder, sim.protagonist)
+	assert_true(holder.get_viewer(sim.world).is_all_round(), "Holding him, it looks all around")
+	assert_true(holder.sees_unit_on(sim.world, sim.heroine.cell), "So it sees her coming")
+	assert_true(sim.world.get_enemy_vision_cells().has(sim.heroine.cell), "And she counts its circle as a cone")
+
+
+func test_an_enemy_holding_her_watches_nothing() -> void:
+	scene([
+		"#########",
+		"#.......#",
+		"#.@..&a.#",
+		"#.......#",
+		"#########",
+	], {"a": Vector2.LEFT})
+	var holder: PatrolEnemy = enemy(&"a")
+	assert_true(sim.world.get_enemy_vision_cells().has(Vector2i(4, 2)), "Free, its cone covers the tile in front of her")
+	sim.pins.grab(holder, sim.heroine)
+	assert_false(holder.is_watching(sim.world), "Holding her, it is busy with her")
+	assert_true(sim.world.get_enemy_vision_cells().is_empty(), "So its cone is nobody's danger")

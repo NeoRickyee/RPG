@@ -75,3 +75,17 @@ func test_hold_close_leans_his_pawn_toward_her() -> void:
 	assert_approx(lean.length(), ProtagonistPawn.HOLD_CLOSE_LEAN_PX, "By HOLD_CLOSE_LEAN_PX")
 	assert_true(lean.y > 0.0, "Toward her cell")
 	assert_eq(ProtagonistPawn.hold_close_offset(Vector2i(4, 5), Vector2i(4, 6), false), Vector2.ZERO, "Not while he is not holding her")
+
+
+func test_an_enemy_holding_him_is_drawn_with_a_full_circle() -> void:
+	scene([
+		"#########",
+		"#.......#",
+		"#.&.a@..#",
+		"#.......#",
+		"#########",
+	], {"a": Vector2.RIGHT, "@": Vector2.LEFT})
+	sim.pins.grab(enemy(&"a"), sim.protagonist)
+	overlay.refresh()
+	assert_eq(overlay.active_enemy_cones.size(), 1, "Its sight is drawn")
+	assert_true(overlay.watched_enemy_cells.has(Vector2i(3, 2)), "Behind it too")
