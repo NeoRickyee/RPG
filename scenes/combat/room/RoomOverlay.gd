@@ -86,7 +86,7 @@ func refresh() -> void:
 		if not enemy.is_active():
 			continue
 		var in_light: bool = sim.world.is_cell_lit(enemy.cell)
-		if sim.is_cell_visible_to_player(enemy.cell) and not sim.pins.is_holding(enemy):
+		if sim.player_sight.sees(enemy) and not sim.pins.is_holding(enemy):
 			for cell in Sight.cone_cells(map, enemy.cell, enemy.facing, enemy.type.vision_tiles, cone_deg):
 				watched_enemy_cells[cell] = true
 			var cone := ConeOverlay.new()
@@ -118,7 +118,7 @@ func show_bloom(cell: Vector2i, radius_tiles: float) -> void:
 
 ## She hides in the fog by the same rule as an enemy (`show_heroine_debug` always shows her).
 func is_heroine_shown() -> bool:
-	return sim != null and (show_heroine_debug or sim.is_cell_visible_to_player(sim.heroine.cell))
+	return sim != null and (show_heroine_debug or sim.player_sight.sees(sim.heroine))
 
 
 ## Her scent ring shows only while she does, so it never gives away where she hides.
@@ -233,7 +233,7 @@ func _draw_intent_paths(font: Font) -> void:
 
 func _draw_fog_pings_and_dash_reticle(font: Font) -> void:
 	if sim != null:
-		for ping in sim.fog_pings:
+		for ping in sim.player_sight.pings:
 			var center: Vector2 = _cell_center(ping.cell)
 			var ring: float = 9.0 + 4.0 * (0.5 + 0.5 * sin(_anim_time * 8.0))
 			draw_arc(center, ring, 0.0, TAU, 28, Palette.SCENT, 2.0)

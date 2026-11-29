@@ -18,7 +18,7 @@ extends RefCounted
 ##      order, act while they can pay their current cost: each action is decided by the unit and applied here
 ##      (`_take_action`). A chasing enemy looks for its target before each of its actions (`Enemy.look_mid_turn`),
 ##      which may stop its turn.
-##   4. Resolution, system by system: fire burns and dies down (`FireSystem.tick`), fog pings age, enemies hear the
+##   4. Resolution, system by system: fire burns and dies down (`FireSystem.tick`), fog pings age (`PlayerSight.tick`), enemies hear the
 ##      noises still going (`NoiseSystem.tick`), the scent pulse fires and enemies look and alert each other
 ##      (`DetectionSystem.tick`), every enemy on `!` next to her or him
 ##      makes contact (`DetectionSystem.make_contacts`), fights exchange blows, those that arrived this tick
@@ -31,20 +31,6 @@ enum TickMode {
 	STEP_DRIVEN = 0, ## Normal play, including when the protagonist is pinned
 	OBSERVATION_LOOP = 1, ## She is pinned and he is unspotted: the encounter fills the screen
 }
-
-## Fog-of-war marker left where the player sensed an enemy without seeing it.
-class FogPing:
-	enum Kind { SCENT } ## `~`: an enemy picked up her scent
-	var cell: Vector2i
-	var kind: Kind
-	var ttl_ticks: int
-
-	func _init(p_cell: Vector2i, p_kind: Kind, p_ttl: int) -> void:
-		cell = p_cell
-		kind = p_kind
-		ttl_ticks = p_ttl
-
-
 
 ## A tick ended. `events` is what happened since the previous one, in order.
 signal tick_completed(tick_index: int, events: Array[CombatEvent])
@@ -63,6 +49,8 @@ var fires: FireSystem
 var traps: TrapSystem
 var detection: DetectionSystem
 var noise: NoiseSystem
+## Fog of war: what the player sees and senses (`PlayerSight`). Views read it.
+var player_sight: PlayerSight
 var companion: CompanionController
 var protagonist: Protagonist
 var heroine: Heroine
@@ -70,7 +58,6 @@ var heroine: Heroine
 ## about units in general walks. `enemies` is the same enemies, typed, for what only enemies do.
 var units: Array[Unit] = []
 var enemies: Array[Enemy] = []
-var fog_pings: Array[FogPing] = []
 var tick_count: int = 0
 var is_game_over: bool = false
 ## Drives the random side of a knock-aside. Seed it for reproducible runs.
@@ -81,9 +68,6 @@ var blackboard := SquadBlackboard.new()
 var world: WorldView
 
 var _tick_mode: TickMode = TickMode.STEP_DRIVEN
-## The last answer of `get_player_seen_cells` and what he looked like when it was computed.
-var _seen_cells: Dictionary[Vector2i, bool] = {}
-var _seen_key: Array = []
 ## Each enemy's `State` when it was last logged (`_log_awareness_changes`).
 var _logged_states: Dictionary[Enemy, Enemy.State] = {}
 
@@ -106,6 +90,7 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	detection = DetectionSystem.new(self)
 	noise = NoiseSystem.new(self)
 	world = WorldView.new(self)
+	player_sight = PlayerSight.new(self)
 	pins.changed.connect(_on_pins_changed)
 	log.logged.connect(_on_event_logged)
 	body.bind_combat(pins, log)
@@ -205,7 +190,7 @@ func advance_tick() -> Array[CombatEvent]:
 	# 4. Resolution. Contact comes before the exchange, so an enemy that arrives fights on that tick, and again
 	# after it, for a fighter her strike turned her back on (or a collapse from its hits).
 	fires.tick()
-	_age_fog_pings()
+	player_sight.tick()
 	noise.tick()
 	detection.tick()
 	detection.make_contacts(fled_fire)
@@ -331,13 +316,6 @@ func _knock_aside_protagonist(enemy: Enemy) -> void:
 	place_unit(protagonist, enemy.cell) # Both sides blocked: swap
 
 
-func _age_fog_pings() -> void:
-	for i in range(fog_pings.size() - 1, -1, -1):
-		fog_pings[i].ttl_ticks -= 1
-		if fog_pings[i].ttl_ticks <= 0:
-			fog_pings.remove_at(i)
-
-
 ## Logs every enemy whose `State` changed since the last call (it noticed someone, raised the alarm, lost the
 ## trail). Brains change their own state while deciding, so the sim compares instead of logging at each place.
 func _log_awareness_changes() -> void:
@@ -423,51 +401,8 @@ func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
 
 
 # ==============================================================================
-# What the player sees (for the views)
+# The dash target (for the views)
 # ==============================================================================
-
-## His vision cone (tile units). `into_blockers` extends it across the first wall or prop it hits (for lighting).
-func get_player_cone_polygon(into_blockers: bool = false) -> PackedVector2Array:
-	var p: Protagonist = protagonist
-	return Sight.polygon(map, map.cell_center(p.cell), p.facing, balance.player_vision_tiles, balance.vision_cone_angle_deg, into_blockers)
-
-
-## His sense halo all around him (tile units, a full circle of `player_sense_halo_tiles`; walls still block).
-func get_player_halo_polygon(into_blockers: bool = false) -> PackedVector2Array:
-	var p: Protagonist = protagonist
-	return Sight.polygon(map, map.cell_center(p.cell), Vector2.ZERO, balance.player_sense_halo_tiles, 360.0, into_blockers)
-
-
-## Walkable tiles he sees with his own eyes: his cone, his halo and his own tile (camera and fire light not
-## included; see `WorldView.is_cell_lit`). Kept until he moves or turns; read it, do not change it.
-func get_player_seen_cells() -> Dictionary[Vector2i, bool]:
-	var key: Array = [protagonist.cell, protagonist.facing]
-	if key == _seen_key:
-		return _seen_cells
-	_seen_key = key
-	_seen_cells = {protagonist.cell: true}
-	for c in Sight.covered_cells(map, get_player_cone_polygon()):
-		_seen_cells[c] = true
-	for c in Sight.covered_cells(map, get_player_halo_polygon()):
-		_seen_cells[c] = true
-	return _seen_cells
-
-
-## Fog of war: the player sees a cell inside his own sight or in camera or fire light. Her sight is never shared.
-func is_cell_visible_to_player(cell: Vector2i) -> bool:
-	return get_player_seen_cells().has(cell) or world.is_cell_lit(cell)
-
-
-## An enemy shows only when the player sees its cell, or while it holds someone. In unlit fog it is hidden
-## (only its `~` ping shows).
-func is_enemy_visible_to_player(enemy: Enemy) -> bool:
-	return enemy != null and (pins.is_holding(enemy) or is_cell_visible_to_player(enemy.cell))
-
-
-## Visible, or marked by a fog ping on its cell.
-func is_enemy_detected_by_player(enemy: Enemy) -> bool:
-	return enemy != null and (is_enemy_visible_to_player(enemy) or has_fog_ping_at(enemy.cell))
-
 
 ## The first enemy a Dash-Strike could hit right now, or null.
 func find_dash_target() -> Enemy:
@@ -475,10 +410,3 @@ func find_dash_target() -> Enemy:
 		if companion.can_dash_strike(world, enemy):
 			return enemy
 	return null
-
-
-func has_fog_ping_at(cell: Vector2i) -> bool:
-	for ping in fog_pings:
-		if ping.cell == cell:
-			return true
-	return false

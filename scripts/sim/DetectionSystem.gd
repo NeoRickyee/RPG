@@ -3,9 +3,6 @@ extends RefCounted
 ## How enemies find the pair and reach them (stealth.md, combat.md): her scent pulse, the enemies' look at the end of
 ## each tick and the alerts it spreads, and contact, which starts a fight or a hold by the tile an enemy stands on.
 
-## Ticks a scent ping stays on the map.
-const SCENT_PING_TTL_TICKS: int = 2
-
 ## The combat it belongs to, held weakly (the combat owns this system).
 var sim: CombatSim:
 	get:
@@ -24,14 +21,13 @@ func tick() -> void:
 
 
 ## Every `aura_pulse_interval_ticks`, enemies inside her scent ring pick up her scent (`Enemy.receive_mana_scent_pulse`)
-## and leave a fog ping where they stand.
+## (the player sees a fog ping where they stand, `PlayerSight`).
 func _emit_scent_pulse() -> void:
 	var interval: int = sim.balance.aura_pulse_interval_ticks
 	if interval <= 0 or sim.tick_count % interval != 0:
 		return
 	for enemy in sim.enemies:
 		if enemy.receive_mana_scent_pulse(sim.world):
-			sim.fog_pings.append(CombatSim.FogPing.new(enemy.cell, CombatSim.FogPing.Kind.SCENT, SCENT_PING_TTL_TICKS))
 			sim.log.add(CombatEvents.ScentPicked.new(enemy))
 
 

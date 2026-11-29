@@ -37,8 +37,8 @@ func update_from(map: SimGridMap, sim: CombatSim) -> void:
 	if sim != null:
 		var p: Protagonist = sim.protagonist
 		var origin: Vector2 = map.cell_center(p.cell)
-		_add_shape(origin, sim.get_player_cone_polygon(true), false)
-		_add_shape(origin, sim.get_player_halo_polygon(true), true)
+		_add_shape(origin, sim.player_sight.cone_polygon(true), false)
+		_add_shape(origin, sim.player_sight.halo_polygon(true), true)
 		_squares.append(p.cell)
 		for c: Vector2i in sim.world.get_burning_cells():
 			_squares.append(c)

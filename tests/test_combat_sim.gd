@@ -1,5 +1,5 @@
 extends "res://tests/SimTest.gd"
-## `CombatSim` itself: the protagonist's steps, what the player can see, and the event log each tick returns.
+## `CombatSim` itself: the protagonist's steps and the event log each tick returns.
 ## The systems it runs have their own files (pins, fights, fire, the companion, enemies).
 
 
@@ -21,11 +21,6 @@ func _sneak_behind_her() -> PatrolEnemy:
 	])
 	body.add_instability(60.0)
 	return chaser(&"a")
-
-
-## He looks left, away from everything drawn to his right.
-func _he_looks_away(rows: Array[String]) -> void:
-	scene(rows, {"@": Vector2.LEFT})
 
 
 # ==============================================================================
@@ -76,56 +71,6 @@ func test_stepping_into_contaminated_water_spoils_the_crystal_he_carries() -> vo
 	])
 	sim.command_move(Vector2i.RIGHT)
 	assert_true(inventory.crystal_is_contaminated, "The charged crystal is contaminated")
-
-
-# ==============================================================================
-# What the player sees
-# ==============================================================================
-
-func test_an_enemy_in_the_dark_outside_his_sight_is_hidden() -> void:
-	_he_looks_away([
-		"###########",
-		"#&@.......#",
-		"#.........#",
-		"#........a#",
-		"###########",
-	])
-	assert_false(sim.is_enemy_visible_to_player(enemy(&"a")), "No light, not in his cone")
-
-
-func test_an_enemy_in_camera_light_is_shown_wherever_he_looks() -> void:
-	_he_looks_away([
-		"#########*#",
-		"#&@.......#",
-		"#........a#",
-		"#.........#",
-		"###########",
-	])
-	assert_true(sim.is_enemy_visible_to_player(enemy(&"a")), "The wall camera lights it")
-
-
-func test_he_senses_what_is_right_behind_him() -> void:
-	_he_looks_away([
-		"#######",
-		"#..a..#",
-		"#&@..b#",
-		"#.....#",
-		"#######",
-	])
-	assert_true(sim.is_enemy_visible_to_player(enemy(&"a")), "Diagonally behind him is inside his halo")
-	assert_false(sim.is_enemy_visible_to_player(enemy(&"b")), "Three tiles behind him is not")
-
-
-func test_her_sight_reveals_nothing_to_the_player() -> void:
-	_he_looks_away([
-		"##########",
-		"#.@......#",
-		"#........#",
-		"#........#",
-		"#....&.a.#",
-		"##########",
-	])
-	assert_false(sim.is_enemy_visible_to_player(enemy(&"a")), "Two tiles in front of her, still hidden")
 
 
 # ==============================================================================

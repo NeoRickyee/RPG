@@ -291,9 +291,9 @@ func _new_pawn(unit: Unit) -> PawnView:
 func get_known_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = [sim.protagonist.cell, sim.heroine.cell]
 	for enemy in sim.enemies:
-		if enemy.is_active() and sim.is_enemy_detected_by_player(enemy) and not cells.has(enemy.cell):
+		if enemy.is_active() and sim.player_sight.is_detected(enemy) and not cells.has(enemy.cell):
 			cells.append(enemy.cell)
-	for ping in sim.fog_pings:
+	for ping in sim.player_sight.pings:
 		if not cells.has(ping.cell):
 			cells.append(ping.cell)
 	return cells

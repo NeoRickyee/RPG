@@ -11,7 +11,7 @@ var enemy: Enemy:
 
 
 func _is_shown() -> bool:
-	return sim.is_enemy_visible_to_player(enemy)
+	return sim.player_sight.sees(enemy)
 
 
 func _pose_offset() -> Vector2:

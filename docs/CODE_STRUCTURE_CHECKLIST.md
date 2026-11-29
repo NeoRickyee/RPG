@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| D. Break up `CombatSim` | 13–15 | The rules already live in systems (`PinSystem`, `FightSystem`, `FireSystem`, `TrapSystem`, `DetectionSystem`, `NoiseSystem`); what is left is presentation |
+| D. Break up `CombatSim` | 14–15 | The rules already live in systems (`PinSystem`, `FightSystem`, `FireSystem`, `TrapSystem`, `DetectionSystem`, `NoiseSystem`); what is left is presentation |
 | E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 22–23 | Before the first new light item |
 | G. Scene, input and views | 24–29 | Before a second room, the HUD and hold-to-move |
@@ -21,17 +21,7 @@ Stage D is the core. G and H can be taken in any order once D is done.
 
 ## D. Break up `CombatSim`
 
-`CombatSim` is 484 lines: the tick order, the unit list, fog pings, the player's sight, the tick mode, seven `command_*` wrappers and a dash helper. The rules are in systems; what is left is presentation and input.
-
-### 13. Move "what the player sees" out
-
-**Why.** `get_player_cone_polygon`, `get_player_halo_polygon`, `get_player_seen_cells`, `is_cell_visible_to_player`, `is_enemy_visible_to_player`, `is_enemy_detected_by_player`, `fog_pings` and `has_fog_ping_at` are one topic, fog of war, with one cache.
-
-**Gain.** One class to read for "why can I see that". It is the home for the Inspector's tracker blip and the camera tag, and the source for step 27. Two rules ask it whether she is in his sight: the portrait (ui.md) and full-screen event art (events.md, step 35).
-
-**Do.**
-- [ ] `PlayerSight`, held as `sim.player_sight`. Views and `VisionMask` call it.
-- [ ] `sees(unit)` is the one question for a unit, asked for enemies and for her alike.
+`CombatSim` is about 410 lines: the tick order, the unit list, the tick mode, seven `command_*` wrappers and a dash helper. The rules are in systems; what is left is presentation and input.
 
 ### 14. Delete the tick mode
 
@@ -57,7 +47,7 @@ Stage D is the core. G and H can be taken in any order once D is done.
 
 ### 16. Sight calls take a viewer
 
-**Why.** `Sight.is_cell_in_cone(map, cell, facing, target, range, angle)` is six positional arguments in five places, and the range comes from three sources (`type.vision_tiles`, `Heroine.get_vision_range`, `sim.get_player_cone_polygon`).
+**Why.** `Sight.is_cell_in_cone(map, cell, facing, target, range, angle)` is six positional arguments in five places, and the range comes from three sources (`type.vision_tiles`, `Heroine.get_vision_range`, `PlayerSight.cone_polygon`).
 
 **Gain.** A sight check reads as one sentence, and a unit's eyes are defined once.
 
@@ -134,7 +124,7 @@ Stage D is the core. G and H can be taken in any order once D is done.
 - [ ] `DashAction(to_cell, facing)` and `AttackAction(target)` are two `Action`s her unit performs, from an order or from her brain. She lands facing any way she likes, on any tile a straight run allows, lit or not. `heroine_dash_range_tiles` to 4. Delete `DashStrikeAction`.
 - [ ] Her turn may hold one move (a step or a Dash) and one attack, and `AttackAction` turns her to its target (`Unit.face_target`). The `[F]` order is Dash, then attack. Attack first is allowed only before a Dash, and only her brain plans it.
 - [ ] Every unit's turn is one move, then at most one attack after it (stealth.md, Move, then attack): the loop that runs a brain's actions allows exactly that. Today an attack is not an action: a grab is contact at the end of the tick and a strike is the fight exchange right after it, which already gives move-then-attack inside a fight. `AttackAction` brings it to her strike on an enemy that is not fighting her (an ambush).
-- [ ] `can_dash_strike(enemy, for_player)` is one function, asked by all four users: the enemy is detected and a Dash can land next to it. Detected is `PlayerSight.is_detected(enemy)` (step 13: he sees it, it stands in light, or it leaves chase ripples); for a Dash she chooses herself, her own cone counts too. Awareness is not part of it: it only decides the damage (`FightSystem.strike_damage`).
+- [ ] `can_dash_strike(enemy, for_player)` is one function, asked by all four users: the enemy is detected and a Dash can land next to it. Detected is `PlayerSight.is_detected(enemy)` (he sees it, it stands in light, or a fog ping marks it; chase ripples are added there when they are built); for a Dash she chooses herself, her own cone counts too. Awareness is not part of it: it only decides the damage (`FightSystem.strike_damage`).
 - [ ] A mana cost never refuses an action while `mana_current` is above 0 (mana.md, "Spending to zero"). `would_peak(cost)` is a question on her body, which the `[F]` mark reads for its warning.
 - [ ] `can_apply` is checked for every actor in one place; a refused AI action is a wait.
 - [ ] She strikes at most once a tick (`FightSystem.strike`), whether the strike comes from the fight exchange, an ambush or a Dash-Strike. Today a Dash-Strike that starts a fight is followed by that tick's exchange.
@@ -205,7 +195,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 **Do.**
 - [ ] `MoveRepeater`, a small headless class: `press(dir)`, `release(dir)`, `cancel()`, and `advance(delta) -> Vector2i`, the step due now or zero. It knows nothing about the sim.
 - [ ] `CombatInput` feeds it from input and calls `advance` each frame.
-- [ ] The stop list is one function that reads the tick's events and names the kinds that stop him (it relies on step 15 for a complete log and step 13 for "he can see").
+- [ ] The stop list is one function that reads the tick's events and names the kinds that stop him (it relies on step 15 for a complete log and on `PlayerSight.sees` for "he can see").
 - [ ] `move_repeat_delay_sec` and `move_repeat_interval_sec` in `BalanceConfig`, next to the auto-play intervals.
 - [ ] Tests (`tests/test_move_repeater.gd`): a tap gives no repeat; a hold repeats after the delay, then at the interval; a long frame gives one step, not a burst; the last key wins and release falls back; `cancel` needs a fresh press. One test at the input level that a visible enemy raising `?` stops the walk and an unseen one does not.
 - [ ] Write the rule into the Time section of stealth.md.
@@ -309,7 +299,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 **Do.**
 - [ ] Rename the story side: `StoryEvent`, `StoryCondition`, `StoryEffect`, `StoryDirector`, in `scripts/story/`.
 - [ ] The director keeps picking, chance and limits. Small sources call `fire(trigger, context)`: `CombatStorySource` today, a calendar source in Phase 5, and a location source for scenes only he can witness (events.md).
-- [ ] Full-screen art in combat (events.md): a `StoryCondition` that she is in his sight (`PlayerSight`, step 13), and `StoryEffect`s that resolve a hold to the state its art ends in and move the evening clock on without playing the map. Both go through the sim's own functions (`PinSystem`, the calendar), not around them.
+- [ ] Full-screen art in combat (events.md): a `StoryCondition` that she is in his sight (`PlayerSight.sees(heroine)`), and `StoryEffect`s that resolve a hold to the state its art ends in and move the evening clock on without playing the map. Both go through the sim's own functions (`PinSystem`, the calendar), not around them.
 - [ ] An event whose only failed condition is her being in his sight is recorded instead of played. The records are saved with the campaign (`SaveStore`, step 34) and become the crystal replay at the next recharge.
 - [ ] The cutaway presentation is Dialogue Manager 3's job when it is added; the director only picks.
 

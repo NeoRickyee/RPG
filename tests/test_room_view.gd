@@ -310,7 +310,7 @@ func test_props_fade_and_walls_open_for_whoever_the_player_knows_about() -> void
 	var hidden := PatrolEnemy.new(&"hidden", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
 	sim.add_enemy(hidden)
 	assert_false(room.get_known_cells().has(hidden.cell), "An enemy the player has not detected opens nothing")
-	sim.fog_pings.append(CombatSim.FogPing.new(hidden.cell, CombatSim.FogPing.Kind.SCENT, 2))
+	sim.log.add(CombatEvents.ScentPicked.new(hidden))
 	assert_true(room.get_known_cells().has(hidden.cell), "A fog ping on its cell does")
 
 
