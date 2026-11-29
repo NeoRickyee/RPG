@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| E. Units, brains and actions | 21–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
+| E. Units, brains and actions | 22–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 26–27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
@@ -20,22 +20,11 @@ Stage E is the core. G and H can be taken in any order.
 
 ## E. Units, brains and actions
 
-### 21. Deciding changes nothing
-
-**Why.** `PatrolEnemy.decide_goal` advances the waypoint and drops the scent trail while deciding (there is a second function named `_goal_without_side_effects` so the preview can ask safely), and `CompanionController.decide` increments `heroine.steps_this_tick`. stealth.md now asks for a preview of where a chaser will be after its next tick, and heroine.md has her act on the same answer: she Dash-Strikes a chaser that will reach him on its next move. Both mean running an enemy's decision ahead of time.
-
-**Gain.** A preview, a test or a debugger can call `decide` freely. The drawn preview and her protective Dash read one answer, so what the player is shown is what she reacts to.
-
-**Do.**
-- [ ] Move those changes into the action's `apply` or the arrival hook (`step_to`). Delete `_goal_without_side_effects`.
-- [ ] `WorldView.cells_reached_next_tick(enemy)`: `energy.actions_after_grant` steps of its real decision. Drawn for chasers he can see (step 31) and read by her brain (step 24), where the forecast also uses it for the tick each enemy arrives. A chaser's move depends on where he and she step first, so the drawn preview assumes they stand still, and her brain asks it once for each step she considers.
-- [ ] Her cone check (heroine.md) reads it: she never steps onto a tile that a cone she sees will cover after its enemy's next move, given that step of hers.
-
 ### 22. Enemies move by distance maps and one resolver
 
-**Why.** Each enemy decides and steps before the next one decides, so the order of the enemy list leaks into outcomes. In a corridor the rear enemy of a line loses its step when it comes first in the list; a group running out of fire through one door burns an extra tick by list order (open question 3); two patrols meeting head-on in a corridor one tile wide block each other for good. Goals are also sets of tiles: a chaser wants any of the 4 tiles next to its target, an enemy in fire any tile that does not burn.
+**Why.** Each enemy decides and steps before the next one decides, so the order of the enemy list leaks into outcomes. stealth.md also asks for a preview of where a chaser will be after its next tick, and heroine.md has her act on the same answer (she Dash-Strikes a chaser that will reach him on its next move); both run an enemy's move ahead of time, which only this resolver can answer truthfully. Deciding already changes nothing, so it is safe to ask. In a corridor the rear enemy of a line loses its step when it comes first in the list; a group running out of fire through one door burns an extra tick by list order (open question 3); two patrols meeting head-on in a corridor one tile wide block each other for good. Goals are also sets of tiles: a chaser wants any of the 4 tiles next to its target, an enemy in fire any tile that does not burn.
 
-**Gain.** No outcome depends on list order. Chasers surround her instead of queueing. The fire escape is one more goal. The chase preview (step 21) runs the same code as the real move, so what is shown is what happens.
+**Gain.** No outcome depends on list order. Chasers surround her instead of queueing. The fire escape is one more goal. The chase preview runs the same code as the real move, and the drawn preview and her protective Dash read one answer, so what is shown is what happens.
 
 **Do.**
 - [ ] `DistanceMap`: one breadth-first search from a set of goal tiles, shared by every enemy with the same goal and the same blockers. Moving enemies are passable and standing ones (fighting, pinning, waiting) are walls; he is passable to a chaser of her (knock-aside) and the goal of a chaser of him.
@@ -43,7 +32,8 @@ Stage E is the core. G and H can be taken in any order.
 - [ ] Enemies take their turn in a round closest to their goal first, then by id. Each takes its best choice that is empty at that moment; nobody swaps places. Whoever is left gets one more sweep, then waits, and its action is spent.
 - [ ] Head-on: a blocked enemy rebuilds its map with the blocker as a wall and takes another route if there is one; a patrol blocked for `patrol_blocked_ticks` turns back to its previous waypoint.
 - [ ] The fire escape is the goal set "every tile that does not burn". Write the answer to open question 3 into its doc, and delete the `SquadBlackboard` post if nothing else reads it.
-- [ ] `cells_reached_next_tick` (step 21) runs the same resolver. Delete `PatrolEnemy.next_step_toward` and the per-enemy path calls the maps replace.
+- [ ] `WorldView.cells_reached_next_tick(enemy)`: the tiles its next tick takes it through, run by the same resolver without changing anything. Drawn for chasers he can see (step 31) and read by her brain (step 24), where the forecast also uses it for the tick each enemy arrives. A chaser's move depends on where he and she step first, so the drawn preview assumes they stand still, and her brain asks it once for each step she considers.
+- [ ] Delete `PatrolEnemy.next_step_toward` and the per-enemy path calls the maps replace.
 
 ### 23. Every AI unit has a brain; a kind of enemy is data
 
@@ -74,8 +64,8 @@ Stage E is the core. G and H can be taken in any order.
 - [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 31).
 - [ ] What a known chaser behind her changes, by stance: in `PASSIVE_FOLLOW` nothing (she keeps following, and the `[F]` mark on the chaser is the player's answer); in `HOLD_COVER` she holds her tile and turns to it; in `AUTONOMOUS_PURGE` her brain decides. Her ambush from cover is a step and an attack on one tick (step 7).
 - [ ] Her turn stops when a spend Peaks her: whatever else she planned for the tick is dropped and costs nothing (mana.md, "Spending to zero"). The loop that runs her actions checks what `spend_mana` returns (step 37).
-- [ ] The follow step refuses a tile that a cone she sees will cover after its enemy's next move (step 21), for every step. This replaces the `step_index` brake in `plan_follow_step`.
-- [ ] The protective Dash-Strike is the first thing `decide` checks, in every stance: a chaser whose next tick reaches him (step 21) and that she could Dash-Strike (step 25).
+- [ ] The follow step refuses a tile that a cone she sees will cover after its enemy's next move (`cells_reached_next_tick`, step 22), given that step of hers, for every step. This replaces the `step_index` brake in `plan_follow_step`.
+- [ ] The protective Dash-Strike is the first thing `decide` checks, in every stance: a chaser whose next tick reaches him (step 22) and that she could Dash-Strike (step 25).
 
 ### 25. Orders, actions, and one validity rule
 

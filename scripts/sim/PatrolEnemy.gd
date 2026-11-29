@@ -12,8 +12,6 @@ const DEFAULT_TYPE_PATH: String = "res://data/enemies/patrol.tres"
 var patrol_waypoints: Array[Vector2i] = []
 var current_waypoint_index: int = 0
 var suspicious_grace_ticks: int = 0
-## Where the step it last decided on is heading (`Grid.NO_CELL` while running out of fire).
-var _goal: Vector2i = Grid.NO_CELL
 ## A look between its steps froze it on `?` this tick, so the look at the end of the tick does not also raise `!`.
 var _froze_mid_tick: bool = false
 
@@ -39,6 +37,8 @@ func _init(
 
 ## One action: run out of fire, or take a step toward the current goal (patrol waypoint, scent origin or the
 ## last place it saw its target). Returns null when it stays where it is; `CombatSim` checks contact either way.
+## Deciding changes nothing, so a preview or a test may ask freely; what a step changes happens when it is applied
+## (`step_to`).
 func decide(world: WorldView) -> Action:
 	if not is_active():
 		return null
@@ -46,76 +46,67 @@ func decide(world: WorldView) -> Action:
 		return _decide_fire_escape(world)
 	if world.is_engaged(self):
 		return WaitAction.new()
-	if blackboard != null:
-		blackboard.clear_post(id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
-	_goal = decide_goal(world)
-	if _goal == Grid.NO_CELL:
+	var goal: Vector2i = decide_goal(world)
+	if goal == Grid.NO_CELL:
 		return null
 	var chases_her: bool = state == State.ALERT and select_chase_target(world) == world.heroine
-	var solid: Dictionary[Vector2i, bool] = _blockers(world, chases_her)
+	var solid: Dictionary[Vector2i, bool] = _blockers(world, chases_her, goal)
 	var keep_in_view: bool = state == State.ALERT
-	var next: Vector2i = _step_toward(world, cell, _goal, solid, keep_in_view)
+	var next: Vector2i = _step_toward(world, cell, goal, solid, keep_in_view)
 	var shoves_him: bool = next == world.protagonist.cell and chases_her
 	if next == cell or (world.is_occupied(next, self) and not shoves_him):
 		var his_tile: Vector2i = last_seen_cell(world.protagonist)
 		if is_waiting_by_her(world) and his_tile != Grid.NO_CELL and not sees_cell(world, his_tile):
 			return TurnAction.new(snap_cardinal(Vector2(his_tile - cell))) # Waiting by her, it looks where it last saw him
-		if state in [State.ALERT, State.INVESTIGATE] and Grid.is_next_to(cell, _goal) and not sees_cell(world, _goal):
-			return TurnAction.new(Vector2(_goal - cell)) # Next to the tile it is after, looking away: it turns
+		if state in [State.ALERT, State.INVESTIGATE] and Grid.is_next_to(cell, goal) and not sees_cell(world, goal):
+			return TurnAction.new(Vector2(goal - cell)) # Next to the tile it is after, looking away: it turns
 		return null
 	return StepAction.new(next)
 
 
-## Picks this action's destination and applies the state changes that come with deciding.
-## Returns `Grid.NO_CELL` when it should stay put (a frozen `?` enemy never moves).
+## The tile its next step heads for, or `Grid.NO_CELL` when it stays put (a frozen `?` enemy never moves, nor one
+## already where it is going). Changes nothing.
 func decide_goal(world: WorldView) -> Vector2i:
 	if not is_active() or state == State.SUSPICIOUS:
 		return Grid.NO_CELL
-	if state == State.SCENT_DRIFT and world.body.aura_scent_radius <= 0.01:
-		state = State.PATROL # Aura at 0 (`[Hold Close]`): the trail is lost
-		investigate_target_cell = Grid.NO_CELL
-	if state == State.PATROL and patrol_waypoints.size() > 1:
-		if cell == patrol_waypoints[current_waypoint_index % patrol_waypoints.size()]:
-			current_waypoint_index = (current_waypoint_index + 1) % patrol_waypoints.size()
-	var goal: Vector2i = _goal_without_side_effects(world)
+	var goal: Vector2i = cell
+	match state:
+		State.PATROL:
+			if not patrol_waypoints.is_empty():
+				goal = patrol_waypoints[_patrol_goal_index()]
+		State.SCENT_DRIFT, State.INVESTIGATE:
+			if investigate_target_cell != Grid.NO_CELL:
+				goal = investigate_target_cell
+		State.ALERT:
+			goal = get_chase_goal(world)
 	return goal if goal != cell else Grid.NO_CELL
 
 
-func _goal_without_side_effects(world: WorldView) -> Vector2i:
-	match state:
-		State.PATROL:
-			if patrol_waypoints.is_empty():
-				return cell
-			var goal: Vector2i = patrol_waypoints[current_waypoint_index % patrol_waypoints.size()]
-			if goal == cell and patrol_waypoints.size() > 1:
-				goal = patrol_waypoints[(current_waypoint_index + 1) % patrol_waypoints.size()]
-			return goal
-		State.SCENT_DRIFT, State.INVESTIGATE:
-			return investigate_target_cell if investigate_target_cell != Grid.NO_CELL else cell
-		State.ALERT:
-			return get_chase_goal(world)
-	return cell
+## The waypoint it walks to: the current one, or the one after it while it stands on the current one.
+func _patrol_goal_index() -> int:
+	var count: int = patrol_waypoints.size()
+	var index: int = current_waypoint_index % count
+	if count > 1 and cell == patrol_waypoints[index]:
+		return (index + 1) % count
+	return index
 
 
 ## Standing in fire: it drops whatever it was doing (a fight included), picks the reachable non-burning cell
-## with the shortest path, posts it on the squad blackboard (`KEY_FIRE_ESCAPE_TARGET`) and steps toward it;
-## trapped, it stays where it is. Coordination between several burning enemies is reserved for later; they can
-## read each other's posts.
+## with the shortest path and steps toward it, the step posting that cell on the squad blackboard
+## (`StepAction.escape_to`); trapped, it stays where it is. Coordination between several burning enemies is
+## reserved for later; they can read each other's posts.
 func _decide_fire_escape(world: WorldView) -> Action:
-	_goal = Grid.NO_CELL
 	var path: Array[Vector2i] = world.map.find_path_out_of(cell, world.get_burning_cells(), world.blockers_for(self, false))
 	if path.is_empty():
 		return StepAction.new(cell, true)
-	if blackboard != null:
-		blackboard.post(id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET, path[path.size() - 1])
-	return StepAction.new(path[1], true)
+	return StepAction.new(path[1], true, false, path[path.size() - 1])
 
 
 ## What blocks its steps: every other unit, except him when it goes for her (it shoves him aside) or for him (it
 ## walks up to him).
-func _blockers(world: WorldView, chases_her: bool) -> Dictionary[Vector2i, bool]:
+func _blockers(world: WorldView, chases_her: bool, goal: Vector2i) -> Dictionary[Vector2i, bool]:
 	var solid: Dictionary[Vector2i, bool] = world.blockers_for(self)
-	if chases_her or _goal == world.protagonist.cell:
+	if chases_her or goal == world.protagonist.cell:
 		solid.erase(world.protagonist.cell)
 	return solid
 
@@ -148,15 +139,14 @@ func _faces_into_view(world: WorldView, from_cell: Vector2i, to_cell: Vector2i, 
 	return Sight.sees(world.map, get_viewer(world).at(to_cell, Vector2(to_cell - from_cell)), target_cell)
 
 
-## The step, then the arrival bookkeeping: a patrol moves on to its next waypoint, a drift that reached the
-## scent origin goes back to patrolling.
+## The step, then the arrival bookkeeping: a patrol that reached the waypoint it walked to moves on to the next one,
+## a drift that reached the scent origin goes back to patrolling.
 func step_to(to_cell: Vector2i) -> void:
+	var patrol_goal: int = _patrol_goal_index() if not patrol_waypoints.is_empty() else -1
 	super(to_cell)
-	if cell != _goal:
-		return
-	if state == State.PATROL and patrol_waypoints.size() > 1:
-		current_waypoint_index = (current_waypoint_index + 1) % patrol_waypoints.size()
-	elif state == State.SCENT_DRIFT:
+	if state == State.PATROL and patrol_waypoints.size() > 1 and cell == patrol_waypoints[patrol_goal]:
+		current_waypoint_index = (patrol_goal + 1) % patrol_waypoints.size()
+	elif state == State.SCENT_DRIFT and cell == investigate_target_cell:
 		state = State.PATROL
 		investigate_target_cell = Grid.NO_CELL
 
@@ -166,7 +156,7 @@ func get_intent_preview_cells(world: WorldView, steps: int) -> Array[Vector2i]:
 	var preview: Array[Vector2i] = [cell]
 	if not is_active() or state == State.SUSPICIOUS or world.is_engaged(self):
 		return preview
-	var goal: Vector2i = _goal_without_side_effects(world)
+	var goal: Vector2i = decide_goal(world)
 	if goal == Grid.NO_CELL:
 		return preview
 	var path: Array[Vector2i] = world.map.get_grid_path(cell, goal)
@@ -393,7 +383,7 @@ func _last_seen_on_move(world: WorldView, unit: Unit) -> Vector2i:
 ## Whether, after the `steps` it has left this turn toward its chase goal, it would see `target_cell`.
 func _would_see_after(world: WorldView, target_cell: Vector2i, steps: int, chases_her: bool) -> bool:
 	var goal: Vector2i = get_chase_goal(world)
-	var solid: Dictionary[Vector2i, bool] = _blockers(world, chases_her)
+	var solid: Dictionary[Vector2i, bool] = _blockers(world, chases_her, goal)
 	var at: Vector2i = cell
 	var looking: Vector2 = facing
 	for _i in range(steps):

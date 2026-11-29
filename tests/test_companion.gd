@@ -63,6 +63,19 @@ func test_she_steps_into_the_cell_he_leaves() -> void:
 	assert_eq(sim.heroine.cell, his + Vector2i.RIGHT, "And she is still one tile behind")
 
 
+func test_her_deciding_changes_nothing() -> void:
+	scene([
+		"##########",
+		"#@......&#",
+		"#........#",
+		"##########",
+	])
+	var first: Action = sim.companion.decide(sim.world)
+	sim.companion.decide(sim.world)
+	assert_true(first is StepAction, "Far from him, she steps back toward him")
+	assert_eq(sim.heroine.steps_this_tick, 0, "Asking does not count a step; taking it does")
+
+
 func test_her_regroup_goal_is_a_free_cell_next_to_him() -> void:
 	scene([
 		"###########",

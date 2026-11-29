@@ -11,7 +11,7 @@ enum Stance {
 ## Set by `[Q]` (`ToggleStanceAction`).
 var stance: Stance = Stance.PASSIVE_FOLLOW
 
-## Follow steps taken in the current combat tick (drives the 2nd-step vision-cone brake).
+## Steps she has taken this tick (`StepAction`; drives the 2nd-step vision-cone brake of her follow step).
 var steps_this_tick: int = 0
 
 var body: HeroineBody

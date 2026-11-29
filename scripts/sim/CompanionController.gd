@@ -48,7 +48,6 @@ func decide(world: WorldView) -> Action:
 	var next: Vector2i = plan_follow_step(world, heroine.cell, heroine.steps_this_tick)
 	if next == heroine.cell:
 		return WaitAction.new() if heroine.steps_this_tick >= 1 else null # Braked before the 2nd step
-	heroine.steps_this_tick += 1
 	return StepAction.new(next, false, not _is_regrouping(world, next))
 
 

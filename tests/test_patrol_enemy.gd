@@ -42,6 +42,39 @@ func _a_chaser_after_a_stale_sighting() -> PatrolEnemy:
 	return stale
 
 
+func test_deciding_changes_nothing() -> void:
+	scene([
+		"#########",
+		"#.......#",
+		"#@&..a..#",
+		"#.......#",
+		"#########",
+	], {"a": Vector2.RIGHT})
+	var guard_a: PatrolEnemy = enemy(&"a")
+	guard_a.patrol_waypoints = [guard_a.cell, Vector2i(7, 2)] as Array[Vector2i]
+	var first: Action = guard_a.decide(sim.world)
+	var second: Action = guard_a.decide(sim.world)
+	assert_eq(guard_a.current_waypoint_index, 0, "Standing on its waypoint, deciding does not move it on")
+	assert_eq((second as StepAction).to_cell, (first as StepAction).to_cell, "Asked again, it gives the same answer")
+	assert_eq(guard_a.get_intent_preview_cells(sim.world, 2), [guard_a.cell, Vector2i(6, 2), Vector2i(7, 2)] as Array[Vector2i], "Which the preview shows")
+
+
+func test_a_patrol_moves_on_when_it_reaches_its_waypoint() -> void:
+	scene([
+		"#########",
+		"#.......#",
+		"#@&..a..#",
+		"#.......#",
+		"#########",
+	], {"a": Vector2.RIGHT})
+	var guard_a: PatrolEnemy = enemy(&"a")
+	guard_a.patrol_waypoints = [guard_a.cell, Vector2i(6, 2)] as Array[Vector2i]
+	hold_her_still()
+	sim.command_wait()
+	assert_eq(guard_a.cell, Vector2i(6, 2), "It walked to its next waypoint")
+	assert_eq(guard_a.decide_goal(sim.world), Vector2i(5, 2), "And now heads back to the first")
+
+
 func test_inside_her_aura_an_enemy_starts_a_slow_drift() -> void:
 	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
 	assert_true(guard_a.smell(sim.world), "It is inside her 3.5-tile aura")
@@ -109,7 +142,7 @@ func test_a_drifting_enemy_loses_the_trail_when_her_scent_is_gone() -> void:
 	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
 	guard_a.smell(sim.world)
 	assert_true(sim.command_hold_close(true), "Next to a pillar he can hold her close")
-	guard_a.decide_goal(sim.world)
+	guard_a.smell(sim.world)
 	assert_eq(guard_a.state, PatrolEnemy.State.PATROL, "With no scent it goes back to its patrol")
 
 

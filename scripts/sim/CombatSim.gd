@@ -145,6 +145,8 @@ func advance_tick() -> Array[CombatEvent]:
 	for enemy in enemies.duplicate():
 		if world.is_in_fire(enemy):
 			fled_fire.append(enemy)
+		else:
+			blackboard.clear_post(enemy.id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET) # Out of the fire, its post goes
 		_take_enemy_turn(enemy, grant)
 
 	# 4. Resolution. Contact comes before the exchange, so an enemy that arrives fights on that tick, and again
