@@ -294,16 +294,25 @@ func _new_pawn(unit: Unit) -> PawnView:
 # Fades: tall props and walls open up in front of whoever the player knows about
 # ==============================================================================
 
-## The cells of everyone the player knows about: the two of them, detected enemies and fog pings.
+## The tiles of everyone the player sees: his own, and every tile of each unit `PlayerSight.sees` (her while she is
+## shown, an enemy while it is also active). A fade never opens over someone hidden, so it gives nobody away.
 func get_known_cells() -> Array[Vector2i]:
-	var cells: Array[Vector2i] = [sim.protagonist.cell, sim.heroine.cell]
-	for enemy in sim.enemies:
-		if enemy.is_active() and sim.player_sight.is_detected(enemy) and not cells.has(enemy.cell):
-			cells.append(enemy.cell)
-	for ping in sim.player_sight.pings:
-		if not cells.has(ping.cell):
-			cells.append(ping.cell)
+	var cells: Array[Vector2i] = [sim.protagonist.cell]
+	for unit in sim.units:
+		if unit == sim.protagonist or not _is_shown(unit):
+			continue
+		for cell in unit.get_cells():
+			if not cells.has(cell):
+				cells.append(cell)
 	return cells
+
+
+func _is_shown(unit: Unit) -> bool:
+	if unit == sim.heroine:
+		return overlay.is_heroine_shown()
+	if unit is Enemy and not (unit as Enemy).is_active():
+		return false
+	return sim.player_sight.sees(unit)
 
 
 ## A tall prop fades while someone known stands behind it (`RoomProp.get_fade_offsets`).

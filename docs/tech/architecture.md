@@ -8,7 +8,7 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 |---|---|---|
 | Pathfinding | `AStar2D`, 4 directions | Same |
 | Map | `TileMapLayer` painted in the editor, `RoomProp` scenes for furniture | Same (see [room-authoring.md](room-authoring.md)) |
-| Vision and fog | Exact visibility shapes from the sim, lit through a mask shader | Same: `Sight.polygon`, `VisionMask`, `scene_lit.gdshader` |
+| Vision and fog | Exact visibility shapes from the sim, lit through a mask shader | Same: `Sight.shape`, `VisionMask`, `scene_lit.gdshader` |
 | AI | `LimboAI` behaviour trees and state machines | Hand-written state machines (`PatrolEnemy`, `CompanionController`) |
 | UI | `CanvasLayer` + global `Theme` | Not built (Phase 3) |
 | Tests | Headless suites | GUT 9.7 (`addons/gut`): one file per class in `tests/` (`test_pins.gd`, `test_sight.gd`, ...), one behaviour per test, run from the command line or the GUT panel. Tests that need a combat extend `tests/SimTest.gd` |
@@ -56,7 +56,7 @@ The room is shown as it is painted (`scenes/combat/`). Views read the sim and de
 
 | Class | Does |
 |---|---|
-| `RoomView` (`room/`) | The room node. `build` reads its painted children into a `SimGridMap` and sets the room up once: floor layers with the lit material, each `RoomProp` and one `WallPiece` scene per wall cell under a Y-sorted node, wall cameras. `bind_sim` gives it a combat: one pawn per unit. Each tick, and after a free order, it plays the events (`_play_event`): a slide per `UnitMoved`, a flash per `Hit`, a start per `AwarenessChanged`, a bloom per `Peak`. It also fades tall props and opens walls in front of whoever the player knows about. |
+| `RoomView` (`room/`) | The room node. `build` reads its painted children into a `SimGridMap` and sets the room up once: floor layers with the lit material, each `RoomProp` and one `WallPiece` scene per wall cell under a Y-sorted node, wall cameras. `bind_sim` gives it a combat: one pawn per unit. Each tick, and after a free order, it plays the events (`_play_event`): a slide per `UnitMoved`, a flash per `Hit`, a start per `AwarenessChanged`, a bloom per `Peak`. It also fades tall props and opens walls in front of him and of every unit `PlayerSight` sees, never over someone hidden. |
 | `RoomLoader` | Painted `TileMapLayer`s and `RoomProp`s in, a `SimGridMap` out. The only place authoring nodes become game data. |
 | `WallAutotile` | Picks the wall piece scene for a wall cell from its neighbours. |
 | `RoomOverlay` | The drawing on the floor: enemy vision fans and watched tiles, scent ring, fire, traps, intent paths, fog pings, dash reticle. |
@@ -70,7 +70,7 @@ The room is shown as it is painted (`scenes/combat/`). Views read the sim and de
 
 Fog of war is a sim rule (`PlayerSight`); the pawns, the overlay, the light mask and the HUD ask it.
 
-Lighting: `VisionMask` (a `SubViewport`) draws the player's light (his vision shape, camera light, fire, his own tile) as a white mask, using `Sight.polygon(..., into_blockers = true)` so the near side of walls and furniture is lit. `scene_lit.gdshader` keeps lit pixels in colour and greys out the rest. The floor reads the mask where each pixel is; walls, props and pawns read it on their ground footprint, so tall things are lit by where they stand, not by where they are drawn. Every upright thing shares one material; where it stands is an instance uniform set per node (`RoomView.light_upright`). The shader also carries the wall cutaway fade. Tune the look with its `lit_*` and `shadow_*` uniforms.
+Lighting: `VisionMask` (a `SubViewport`) draws the player's light (his vision shape, camera light, fire, his own tile) as a white mask, using `Sight.shape(..., into_blockers = true)` so the near side of walls and furniture is lit. `scene_lit.gdshader` keeps lit pixels in colour and greys out the rest. The floor reads the mask where each pixel is; walls, props and pawns read it on their ground footprint, so tall things are lit by where they stand, not by where they are drawn. Every upright thing shares one material; where it stands is an instance uniform set per node (`RoomView.light_upright`). The shader also carries the wall cutaway fade. Tune the look with its `lit_*` and `shadow_*` uniforms.
 
 ## Tuning values
 

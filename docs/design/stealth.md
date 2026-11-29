@@ -69,7 +69,7 @@ Low cover is a desk, a crate or a half-wall. It blocks movement, and everyone se
 
 A chaser that loses its target heads for the last tile where it saw it, so it arrives beside the cover and sees behind it. Cover hides a body from one side only; one crate hides one of them, and a hiding spot for both needs cover two tiles long.
 
-**3/4 view readability.** South walls are drawn as thin cutaways. Tall props fade to 45% when a detected character stands behind them. The camera looks ahead 2.5 tiles when you move north or south.
+**3/4 view readability.** South walls are drawn as thin cutaways. Tall props fade to 45% when a character he sees stands behind them; nothing fades or opens over someone hidden, so the cutaway never gives anyone away. The camera looks ahead 2.5 tiles when you move north or south.
 
 ## Scent
 

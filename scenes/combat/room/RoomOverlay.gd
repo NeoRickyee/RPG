@@ -125,9 +125,9 @@ func is_scent_ring_shown() -> bool:
 	return sim != null and sim.body.aura_scent_radius > 0.05 and is_heroine_shown()
 
 
-## Every cell an intent path passes (hers and the lit enemies'), for the wall cutaway.
+## Every cell an intent path that is drawn passes (hers while she is shown, the lit enemies'), for the wall cutaway.
 func get_intent_waypoints() -> Array[Vector2i]:
-	var cells: Array[Vector2i] = heroine_intent_cells.duplicate()
+	var cells: Array[Vector2i] = heroine_intent_cells.duplicate() if is_heroine_shown() else ([] as Array[Vector2i])
 	for path: Array[Vector2i] in intent_arrows:
 		cells.append_array(path)
 	return cells

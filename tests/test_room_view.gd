@@ -309,9 +309,40 @@ func test_props_fade_and_walls_open_for_whoever_the_player_knows_about() -> void
 
 	var hidden := PatrolEnemy.new(&"hidden", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
 	sim.add_enemy(hidden)
-	assert_false(room.get_known_cells().has(hidden.cell), "An enemy the player has not detected opens nothing")
-	sim.log.add(CombatEvents.ScentPicked.new(hidden))
-	assert_true(room.get_known_cells().has(hidden.cell), "A fog ping on its cell does")
+	assert_false(room.get_known_cells().has(hidden.cell), "An enemy the player does not see opens nothing")
+
+
+## Her on (5, 3), behind the tall cabinet on (5, 4), and him three tiles east of her: `he_faces` decides whether he
+## sees her.
+func _her_behind_the_cabinet(he_faces: Vector2) -> RoomView:
+	var room: RoomView = _sandbox_with_sim()
+	var sim: CombatSim = room.sim
+	sim.place_units(Vector2i(8, 3), he_faces, Vector2i(5, 3), Vector2.UP)
+	room.refresh()
+	return room
+
+
+func _cabinet(room: RoomView) -> RoomProp:
+	for prop: RoomProp in room.prop_anchors:
+		if room.prop_anchors[prop] == Vector2i(5, 4):
+			return prop
+	return null
+
+
+func test_a_prop_opens_in_front_of_her_only_while_he_sees_her() -> void:
+	var seen: RoomView = _her_behind_the_cabinet(Vector2.LEFT)
+	assert_true(seen.sim.player_sight.sees(seen.sim.heroine), "Facing her, he sees her")
+	_assert_alpha(_cabinet(seen), RoomProp.FADED_ALPHA, "So the cabinet fades")
+	var hidden: RoomView = _her_behind_the_cabinet(Vector2.RIGHT)
+	assert_false(hidden.sim.player_sight.sees(hidden.sim.heroine), "Facing away, she is in the fog")
+	_assert_alpha(_cabinet(hidden), 1.0, "And the cabinet stays solid, giving her away to no one")
+	assert_false(hidden.get_known_cells().has(hidden.sim.heroine.cell), "No lobe opens over her")
+
+
+func test_her_intent_path_opens_no_lobe_while_she_is_hidden() -> void:
+	var room: RoomView = _her_behind_the_cabinet(Vector2.RIGHT)
+	room.overlay.heroine_intent_cells = [Vector2i(5, 3), Vector2i(6, 3)] as Array[Vector2i]
+	assert_eq(room.overlay.get_intent_waypoints(), [] as Array[Vector2i], "Her next steps are not a cutaway target while hidden")
 
 
 # ==============================================================================
