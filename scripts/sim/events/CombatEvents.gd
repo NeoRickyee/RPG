@@ -25,6 +25,21 @@ class UnitMoved extends CombatEvent:
 		return "%s %s %s -> %s" % [unit_name(unit), "steps" if is_step else "is moved", from_cell, to_cell]
 
 
+## A unit turned in place (`TurnAction`) from facing `from_facing` to `to_facing`.
+class Turned extends CombatEvent:
+	var unit: Unit
+	var from_facing: Vector2
+	var to_facing: Vector2
+
+	func _init(p_unit: Unit, p_from: Vector2, p_to: Vector2) -> void:
+		unit = p_unit
+		from_facing = p_from
+		to_facing = p_to
+
+	func _to_string() -> String:
+		return "%s turns to %s" % [unit_name(unit), to_facing]
+
+
 ## An enemy picked up her scent (the `~` fog ping).
 class ScentPicked extends CombatEvent:
 	var enemy: Enemy
@@ -163,6 +178,17 @@ class ProtagonistRevived extends CombatEvent:
 # Her body (written by `HeroineBody`)
 # ==============================================================================
 
+## `[Hold Close]` went on or off, by his order or because something ended it (his step, a grab, her Peak).
+class HoldCloseChanged extends CombatEvent:
+	var enabled: bool
+
+	func _init(p_enabled: bool) -> void:
+		enabled = p_enabled
+
+	func _to_string() -> String:
+		return "Hold Close %s" % ("on" if enabled else "off")
+
+
 class Peak extends CombatEvent:
 	var is_muffled_hold: bool
 	var bloom_radius_tiles: float
@@ -185,6 +211,21 @@ class StoodUp extends CombatEvent:
 class GameOver extends CombatEvent:
 	func _to_string() -> String:
 		return "game over (fire on her at TIER_0)"
+
+
+# ==============================================================================
+# Orders
+# ==============================================================================
+
+## `[Q]` switched her stance.
+class StanceChanged extends CombatEvent:
+	var stance: Heroine.Stance
+
+	func _init(p_stance: Heroine.Stance) -> void:
+		stance = p_stance
+
+	func _to_string() -> String:
+		return "she switches to %s" % Heroine.Stance.keys()[stance]
 
 
 # ==============================================================================

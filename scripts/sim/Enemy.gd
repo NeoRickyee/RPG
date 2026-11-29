@@ -31,7 +31,16 @@ var type: EnemyType = EnemyType.new():
 		type = value
 		hp = value.max_hp
 var hp: float = type.max_hp
-var state: State = State.PATROL
+## Every change is reported into the combat's log as `CombatEvents.AwarenessChanged` while it is active.
+var state: State = State.PATROL:
+	set(value):
+		if value == state:
+			return
+		var before: State = state
+		state = value
+		var log := _log_ref.get_ref() as CombatLog if _log_ref != null else null
+		if log != null and is_active():
+			log.add(CombatEvents.AwarenessChanged.new(self, before, value))
 ## Out of the fight (HP 0, or a Peak discharge).
 var is_incapacitated: bool = false
 ## Cell a drifting or investigating enemy is heading to: the scent origin, or the noise it heard.
@@ -39,6 +48,13 @@ var investigate_target_cell: Vector2i = Grid.NO_CELL
 
 ## Board shared by every enemy in the combat (set by `CombatSim.add_enemy`).
 var blackboard: SquadBlackboard = null
+## The log of the combat it is in (`bind_log`), held weakly: the log's events hold the enemy.
+var _log_ref: WeakRef = null
+
+
+## Puts it in a combat whose log hears its state changes.
+func bind_log(log: CombatLog) -> void:
+	_log_ref = weakref(log) if log != null else null
 
 
 ## Scent pulse from the heroine's aura. Returns true when this pulse made the enemy pick up the scent.

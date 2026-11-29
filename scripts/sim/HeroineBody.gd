@@ -75,7 +75,7 @@ func reset() -> void:
 	recovery_cooldown = 0
 	weakened_ticks = 0
 	heroine_dash_cd = 0
-	is_holding_close = false
+	_set_hold_close_flag(false)
 	_derive_state()
 
 
@@ -134,7 +134,7 @@ func spend_mana(amount: float) -> void:
 func trigger_peak(is_muffled_hold: bool = false) -> void:
 	peak_count += 1
 	weakened_ticks = 0
-	is_holding_close = false
+	_set_hold_close_flag(false)
 	instability_gauge = 100.0
 	mana_current = 0.0
 	recovery_cooldown = balance.peak_recovery_cooldown_ticks
@@ -331,8 +331,16 @@ func get_effective_mana_ratio() -> float:
 
 
 func set_holding_close(enabled: bool) -> void:
-	is_holding_close = enabled
+	_set_hold_close_flag(enabled)
 	_derive_state()
+
+
+## The one write of `is_holding_close`: a change is reported into the combat's log.
+func _set_hold_close_flag(enabled: bool) -> void:
+	if enabled == is_holding_close:
+		return
+	is_holding_close = enabled
+	_report(CombatEvents.HoldCloseChanged.new(enabled))
 
 
 ## Starts the Dash-Strike cooldown.

@@ -28,6 +28,8 @@ extends RefCounted
 
 ## A tick ended. `events` is what happened since the previous one, in order.
 signal tick_completed(tick_index: int, events: Array[CombatEvent])
+## His action passed no tick (a free order) and changed something: `events` is what it logged.
+signal changed(events: Array[CombatEvent])
 
 var map: SimGridMap
 ## The heroine's mana and Peak state (`GameState.heroine` in the game, a fresh one in tests).
@@ -60,8 +62,6 @@ var blackboard := SquadBlackboard.new()
 ## What the units' brains read (`Unit.decide`). Views and tests read it too.
 var world: WorldView
 
-## Each enemy's `State` when it was last logged (`_log_awareness_changes`).
-var _logged_states: Dictionary[Enemy, Enemy.State] = {}
 
 
 ## `p_inventory` is what the protagonist carries in; without one he starts with empty hands.
@@ -101,7 +101,7 @@ func add_enemy(enemy: Enemy) -> void:
 	enemy.blackboard = blackboard
 	enemies.append(enemy)
 	units.append(enemy)
-	_logged_states[enemy] = enemy.state
+	enemy.bind_log(log)
 
 
 # ==============================================================================
@@ -114,9 +114,10 @@ func perform(action: Action) -> bool:
 	if is_game_over or not action.can_apply(self, protagonist):
 		return false
 	action.apply(self, protagonist)
-	_log_awareness_changes()
 	if action.takes_a_tick and not is_game_over:
 		advance_tick()
+	else:
+		changed.emit(log.take_new())
 	return true
 
 
@@ -144,7 +145,6 @@ func advance_tick() -> Array[CombatEvent]:
 		if world.is_in_fire(enemy):
 			fled_fire.append(enemy)
 		_take_enemy_turn(enemy, grant)
-	_log_awareness_changes()
 
 	# 4. Resolution. Contact comes before the exchange, so an enemy that arrives fights on that tick, and again
 	# after it, for a fighter her strike turned her back on (or a collapse from its hits).
@@ -155,7 +155,6 @@ func advance_tick() -> Array[CombatEvent]:
 	detection.make_contacts(fled_fire)
 	fights.tick()
 	detection.make_contacts(fled_fire)
-	_log_awareness_changes()
 
 	# 5. Views.
 	var events: Array[CombatEvent] = log.take_new()
@@ -272,16 +271,6 @@ func _knock_aside_protagonist(enemy: Enemy) -> void:
 			place_unit(protagonist, dest)
 			return
 	place_unit(protagonist, enemy.cell) # Both sides blocked: swap
-
-
-## Logs every enemy whose `State` changed since the last call (it noticed someone, raised the alarm, lost the
-## trail). Brains change their own state while deciding, so the sim compares instead of logging at each place.
-func _log_awareness_changes() -> void:
-	for enemy in enemies:
-		var before: Enemy.State = _logged_states.get(enemy, enemy.state)
-		if before != enemy.state and enemy.is_active():
-			log.add(CombatEvents.AwarenessChanged.new(enemy, before, enemy.state))
-		_logged_states[enemy] = enemy.state
 
 
 # ==============================================================================

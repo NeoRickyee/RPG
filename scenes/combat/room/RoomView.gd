@@ -206,6 +206,7 @@ static func light_upright(node: CanvasItem, base_y: float, footprint_depth: floa
 func bind_sim(p_sim: CombatSim) -> void:
 	if sim != null and sim.tick_completed.is_connected(_on_tick_completed):
 		sim.tick_completed.disconnect(_on_tick_completed)
+		sim.changed.disconnect(_on_changed)
 	for pawn: PawnView in pawns.values():
 		pawn.queue_free()
 	pawns.clear()
@@ -213,6 +214,7 @@ func bind_sim(p_sim: CombatSim) -> void:
 	overlay.bind(map, sim)
 	if sim != null:
 		sim.tick_completed.connect(_on_tick_completed)
+		sim.changed.connect(_on_changed)
 	refresh()
 
 
@@ -234,8 +236,13 @@ func set_footprints_shown(shown: bool) -> void:
 		prop.show_footprint = shown
 
 
-## A tick ended: the view plays what happened, then everything else catches up.
+## A tick ended.
 func _on_tick_completed(_tick_index: int, events: Array[CombatEvent]) -> void:
+	_on_changed(events)
+
+
+## Something changed, on a tick or by a free order: the view plays what happened, then everything else catches up.
+func _on_changed(events: Array[CombatEvent]) -> void:
 	_ensure_pawns()
 	for event in events:
 		_play_event(event)

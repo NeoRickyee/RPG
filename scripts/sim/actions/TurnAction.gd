@@ -23,5 +23,7 @@ func can_apply(sim: CombatSim, actor: Unit) -> bool:
 
 
 func apply(sim: CombatSim, actor: Unit) -> void:
+	var before: Vector2 = actor.facing
 	actor.turn_to(direction)
+	sim.log.add(CombatEvents.Turned.new(actor, before, actor.facing))
 	actor.turned_in_place = actor != sim.protagonist

@@ -10,28 +10,13 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| D. Break up `CombatSim` | 15 | The rules already live in systems (`PinSystem`, `FightSystem`, `FireSystem`, `TrapSystem`, `DetectionSystem`, `NoiseSystem`); what is left is presentation |
-| E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
+| E. Units, brains and actions | 16–21 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 22–23 | Before the first new light item |
 | G. Scene, input and views | 24–29 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 30–35 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 36 | Last, when files have stopped moving |
 
-Stage D is the core. G and H can be taken in any order once D is done.
-
-## D. Break up `CombatSim`
-
-`CombatSim` is about 370 lines: the tick order, the unit list, seven `command_*` wrappers and a dash helper. The rules are in systems; what is left is presentation and input.
-
-### 15. Everything that changes is logged where it changes
-
-**Why.** Two gaps in the log. Brains change `enemy.state` silently, so `CombatSim` keeps `_logged_states` and calls `_log_awareness_changes()` in three places to find out afterwards. Orders (stance, `[Hold Close]`) change state with no event, so the controller calls `room.refresh()` by hand after every key.
-
-**Gain.** The log is complete, which lets the view follow one signal (step 28) and hold-to-move read its stop conditions from events (step 26).
-
-**Do.**
-- [ ] `Enemy.set_state()` reports the change into the log the sim hands it in `add_enemy` (as it already hands over the blackboard). Delete `_logged_states` and the three calls.
-- [ ] Events for a stance change, `[Hold Close]` on and off, and a turn. `perform` emits `changed` when it ends no tick.
+Stage E is the core. G and H can be taken in any order.
 
 ## E. Units, brains and actions
 
@@ -185,7 +170,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 **Do.**
 - [ ] `MoveRepeater`, a small headless class: `press(dir)`, `release(dir)`, `cancel()`, and `advance(delta) -> Vector2i`, the step due now or zero. It knows nothing about the sim.
 - [ ] `CombatInput` feeds it from input and calls `advance` each frame.
-- [ ] The stop list is one function that reads the tick's events and names the kinds that stop him (it relies on step 15 for a complete log and on `PlayerSight.sees` for "he can see").
+- [ ] The stop list is one function that reads the tick's events and names the kinds that stop him (the log is complete, and `PlayerSight.sees` says what he can see).
 - [ ] `move_repeat_delay_sec` and `move_repeat_interval_sec` in `BalanceConfig`, next to the auto-play intervals.
 - [ ] Tests (`tests/test_move_repeater.gd`): a tap gives no repeat; a hold repeats after the delay, then at the interval; a long frame gives one step, not a burst; the last key wins and release falls back; `cancel` needs a fresh press. One test at the input level that a visible enemy raising `?` stops the walk and an unseen one does not.
 - [ ] Write the rule into the Time section of stealth.md.
@@ -215,7 +200,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 
 **Do.**
 - [ ] `RoomBuilder` (the one-time build), `Cutaway` (lobes and prop fades), and `RoomView` as the node that holds them and reacts to ticks. `_play_event` becomes a table from event class to method.
-- [ ] The view refreshes on `tick_completed` and on `changed` (step 15). Delete the manual `room.refresh()`.
+- [ ] The view refreshes on `tick_completed` and on `CombatSim.changed` (a free order). Delete the manual `room.refresh()`.
 - [ ] Ripples and pulses run from the shader's `TIME` or an `AnimationPlayer`, not `_process`.
 
 ### 29. Pixel helpers and the screen layout

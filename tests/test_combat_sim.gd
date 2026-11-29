@@ -119,6 +119,58 @@ func test_the_log_prints_as_a_readable_story() -> void:
 	assert_true(str(sim.log).contains("she is pinned by a"), "One line per event, in plain words")
 
 
+func test_an_enemy_noticing_her_is_logged_on_the_tick_it_happens() -> void:
+	scene([
+		"########",
+		"#@&..a.#",
+		"#......#",
+		"########",
+	], {"a": Vector2.LEFT})
+	hold_her_still()
+	sim.command_wait()
+	var change := sim.log.last_of_kind(CombatEvents.AwarenessChanged) as CombatEvents.AwarenessChanged
+	assert_true(change != null and change.enemy == enemy(&"a"), "Its change is logged")
+	assert_eq([change.from_state, change.to_state], [Enemy.State.PATROL, Enemy.State.SUSPICIOUS], "From patrol to ?")
+	assert_eq(change.tick, 1, "On the tick it saw her")
+
+
+func test_a_state_change_is_logged_once() -> void:
+	scene([
+		"######",
+		"#@&.a#",
+		"#....#",
+		"######",
+	])
+	alert(enemy(&"a"), sim.heroine)
+	alert(enemy(&"a"), sim.heroine)
+	var changes: Array = sim.log.history.filter(func(e: CombatEvent) -> bool: return e is CombatEvents.AwarenessChanged)
+	assert_eq(changes.size(), 1, "Raising ! twice is one change")
+
+
+func test_a_free_order_is_logged_and_reported_without_a_tick() -> void:
+	var reported: Array[CombatEvent] = []
+	sim.changed.connect(func(events: Array[CombatEvent]) -> void: reported.append_array(events))
+	sim.command_toggle_heroine_mode()
+	assert_eq(sim.tick_count, 0, "No tick passed")
+	assert_eq(reported.size(), 1, "The order reports what it logged")
+	assert_true(reported[0] is CombatEvents.StanceChanged, "Her stance change")
+	assert_eq((reported[0] as CombatEvents.StanceChanged).stance, Heroine.Stance.HOLD_COVER, "To holding cover")
+
+
+func test_hold_close_ending_with_her_peak_is_logged() -> void:
+	body.set_holding_close(true)
+	body.trigger_peak(true)
+	var change := sim.log.last_of_kind(CombatEvents.HoldCloseChanged) as CombatEvents.HoldCloseChanged
+	assert_true(change != null and not change.enabled, "Her Peak turns it off, and the log says so")
+
+
+func test_his_turn_in_place_is_logged() -> void:
+	sim.perform(TurnAction.new(Vector2.UP))
+	var turned := sim.log.last_of_kind(CombatEvents.Turned) as CombatEvents.Turned
+	assert_true(turned != null and turned.unit == sim.protagonist, "His turn is logged")
+	assert_eq([turned.from_facing, turned.to_facing], [Vector2.RIGHT, Vector2.UP], "From right to up")
+
+
 func test_in_a_tick_she_moves_before_the_enemies() -> void:
 	scene([
 		"##############",

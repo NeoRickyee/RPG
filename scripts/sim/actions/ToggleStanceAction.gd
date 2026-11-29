@@ -17,3 +17,4 @@ func apply(sim: CombatSim, _actor: Unit) -> void:
 		heroine.stance = Heroine.Stance.HOLD_COVER
 	else:
 		heroine.stance = Heroine.Stance.PASSIVE_FOLLOW
+	sim.log.add(CombatEvents.StanceChanged.new(heroine.stance))
