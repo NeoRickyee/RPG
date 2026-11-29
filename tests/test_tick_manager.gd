@@ -88,22 +88,6 @@ func test_a_pin_does_not_run_in_real_time_while_auto_play_is_off() -> void:
 	assert_approx(body.instability_gauge, 55.0, "Her instability does not rise")
 
 
-func test_the_observation_loop_runs_while_she_is_pinned_and_he_is_unspotted() -> void:
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Nobody is held: step-driven")
-	_pin_her_at_tier_2()
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.OBSERVATION_LOOP, "She is pinned and nobody has seen him")
-	free_her()
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Step-driven again once she is free")
-
-
-func test_play_stays_step_driven_while_he_is_held() -> void:
-	_pin_her_at_tier_2()
-	hold_him()
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "A held protagonist is a spotted one")
-	free_him()
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.OBSERVATION_LOOP, "Back to the loop once he is free")
-
-
 func test_a_held_protagonists_direction_key_advances_a_tick_without_moving_him() -> void:
 	hold_him()
 	var cell: Vector2i = sim.protagonist.cell

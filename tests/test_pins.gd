@@ -214,7 +214,6 @@ func test_a_healthy_heroine_breaks_free_after_the_unpin_delay() -> void:
 	assert_false(sim.pins.is_held(sim.heroine), "At TIER_4 she breaks free after one pinned tick")
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.SELF_UNPIN], "It ended by a self-unpin")
 	assert_approx(body.mana_total, total_before - gs.balance.self_unpin_mana_cost, "Which costs self_unpin_mana_cost")
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Play is step-driven again")
 
 
 func test_below_tier_3_she_cannot_break_free() -> void:
@@ -302,7 +301,6 @@ func test_her_peak_drops_the_pinner_and_a_second_enemy_pins_her_at_once() -> voi
 	assert_false(first.is_active(), "Her Peak drops the enemy holding her")
 	assert_true(second.is_active(), "The other is neither dropped nor pushed back")
 	assert_eq(her_holder(), second, "It pins her during the collapse")
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.OBSERVATION_LOOP, "The observation loop goes on")
 
 
 func test_an_enemy_going_for_her_never_restrains_him() -> void:
@@ -322,7 +320,6 @@ func test_an_enemy_going_for_her_never_restrains_him() -> void:
 	tick_until(func() -> bool: return not sim.pins.is_held(sim.heroine), 5)
 	assert_false(pinner.is_active(), "Her Peak drops it")
 	assert_false(sim.pins.is_held(sim.protagonist), "He is still free")
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "Play is step-driven once the pin is over")
 
 
 # ==============================================================================
@@ -371,7 +368,6 @@ func test_while_she_is_pinned_an_enemy_goes_for_him_and_holds_him() -> void:
 	assert_eq(hunter.select_chase_target(sim.world), sim.protagonist, "She is pinned: he is the target")
 	assert_true(sim.pins.is_held(sim.protagonist), "Contact pins him")
 	assert_eq(his_holder(), hunter, "PinSystem records who holds him")
-	assert_eq(sim.get_tick_mode(), CombatSim.TickMode.STEP_DRIVEN, "He is spotted: no observation loop")
 
 
 func test_she_frees_him_by_striking_his_attacker_from_beside_him() -> void:

@@ -5,7 +5,6 @@ extends Node
 ## or **Play** runs 1 tick every `auto_tick_interval_sec`, **Fast** every `auto_tick_fast_interval_sec`.
 ## Pressing the active button again, moving, or using an item stops auto-play. Event cutaways pause the clock.
 
-signal tick_mode_changed(new_mode: CombatSim.TickMode)
 signal auto_play_changed(mode: AutoPlay)
 
 enum AutoPlay { OFF, PLAY, FAST }
@@ -22,12 +21,8 @@ var _timer_sec: float = 0.0
 func bind_sim(p_sim: CombatSim) -> void:
 	if sim == p_sim:
 		return
-	if sim != null:
-		sim.tick_mode_changed.disconnect(_on_tick_mode_changed)
 	sim = p_sim
 	reset_tick_manager()
-	if sim != null:
-		sim.tick_mode_changed.connect(_on_tick_mode_changed)
 
 
 func reset_tick_manager() -> void:
@@ -35,10 +30,6 @@ func reset_tick_manager() -> void:
 	space_held = false
 	paused = false
 	_timer_sec = 0.0
-
-
-func get_tick_mode() -> CombatSim.TickMode:
-	return sim.get_tick_mode() if sim != null else CombatSim.TickMode.STEP_DRIVEN
 
 
 ## Seconds between automatic ticks right now, or 0 when time only moves on actions.
@@ -94,7 +85,3 @@ func _set_auto_play(mode: AutoPlay) -> void:
 	auto_play = mode
 	_timer_sec = 0.0
 	auto_play_changed.emit(mode)
-
-
-func _on_tick_mode_changed(new_mode: CombatSim.TickMode) -> void:
-	tick_mode_changed.emit(new_mode)

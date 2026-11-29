@@ -26,15 +26,8 @@ extends RefCounted
 ##   5. `tick_completed` is emitted with the events logged since the last tick (his action included), and every
 ##      unit's `moved_through` and `turned_in_place` start over.
 
-## Presentation mode, derived from pin state (time controls are the same in both).
-enum TickMode {
-	STEP_DRIVEN = 0, ## Normal play, including when the protagonist is pinned
-	OBSERVATION_LOOP = 1, ## She is pinned and he is unspotted: the encounter fills the screen
-}
-
 ## A tick ended. `events` is what happened since the previous one, in order.
 signal tick_completed(tick_index: int, events: Array[CombatEvent])
-signal tick_mode_changed(new_mode: TickMode)
 
 var map: SimGridMap
 ## The heroine's mana and Peak state (`GameState.heroine` in the game, a fresh one in tests).
@@ -67,7 +60,6 @@ var blackboard := SquadBlackboard.new()
 ## What the units' brains read (`Unit.decide`). Views and tests read it too.
 var world: WorldView
 
-var _tick_mode: TickMode = TickMode.STEP_DRIVEN
 ## Each enemy's `State` when it was last logged (`_log_awareness_changes`).
 var _logged_states: Dictionary[Enemy, Enemy.State] = {}
 
@@ -91,7 +83,6 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	noise = NoiseSystem.new(self)
 	world = WorldView.new(self)
 	player_sight = PlayerSight.new(self)
-	pins.changed.connect(_on_pins_changed)
 	log.logged.connect(_on_event_logged)
 	body.bind_combat(pins, log)
 
@@ -111,38 +102,6 @@ func add_enemy(enemy: Enemy) -> void:
 	enemies.append(enemy)
 	units.append(enemy)
 	_logged_states[enemy] = enemy.state
-
-
-# ==============================================================================
-# Tick mode
-# ==============================================================================
-
-func get_tick_mode() -> TickMode:
-	return _tick_mode
-
-
-## He counts as spotted while held or while any alerted enemy is going for him.
-func is_protagonist_spotted() -> bool:
-	if pins.is_held(protagonist):
-		return true
-	for enemy in enemies:
-		if enemy.is_alerted() and not world.is_engaged(enemy):
-			if enemy.select_chase_target(world) == protagonist:
-				return true
-	return false
-
-
-func _on_pins_changed() -> void:
-	_update_tick_mode()
-
-
-func _update_tick_mode() -> void:
-	var mode: TickMode = TickMode.STEP_DRIVEN
-	if pins.is_held(heroine) and not is_protagonist_spotted():
-		mode = TickMode.OBSERVATION_LOOP
-	if mode != _tick_mode:
-		_tick_mode = mode
-		tick_mode_changed.emit(mode)
 
 
 # ==============================================================================
@@ -197,7 +156,6 @@ func advance_tick() -> Array[CombatEvent]:
 	fights.tick()
 	detection.make_contacts(fled_fire)
 	_log_awareness_changes()
-	_update_tick_mode()
 
 	# 5. Views.
 	var events: Array[CombatEvent] = log.take_new()

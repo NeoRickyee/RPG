@@ -29,7 +29,7 @@ func _telemetry_lines() -> Array[String]:
 	var inventory: Inventory = sim.protagonist.inventory
 	var lines: Array[String] = [
 		"=== KLEI STEALTH SANDBOX (F1 TELEMETRY) ===",
-		"Tick: %d | Mode: %s" % [sim.tick_count, CombatSim.TickMode.keys()[sim.get_tick_mode()]],
+		"Tick: %d" % sim.tick_count,
 		"Mana Total: %.1f / %.1f | Usable (Current): %.1f" % [body.mana_total, body.mana_max, body.mana_current],
 		"Instability: %.1f%% | Outfit Tier: %s" % [body.instability_gauge, HeroineBody.OutfitIntegrityTier.keys()[body.outfit_integrity_tier]],
 		"Aura Scent Radius: %.2f tiles | Collapse: %d | Weakened: %d | Crystal [1]: %.0f" % [

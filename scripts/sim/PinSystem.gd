@@ -5,9 +5,6 @@ extends RefCounted
 ## an enemy's grab, a room trap or a scripted hold (`Hold`); a unit can be under several at once, and every
 ## question takes the unit it is about.
 
-## Emitted whenever a hold starts or ends.
-signal changed()
-
 ## How a hold ended.
 enum Resolution {
 	PEAK = 0, ## Her Peak discharge knocked its holder out (a boss takes `peak_discharge_damage` instead)
@@ -145,7 +142,6 @@ func _start(hold: Hold, first: CombatEvent = null) -> void:
 		sim.log.add(CombatEvents.ProtagonistHeld.new(hold.holder))
 	else:
 		sim.log.add(CombatEvents.PinStarted.new(hold.holder, hold.trap_id))
-	changed.emit()
 
 
 # ==============================================================================
@@ -261,6 +257,5 @@ func release(hold: Hold, resolution: Resolution) -> void:
 		sim.log.add(CombatEvents.ProtagonistReleased.new(holder, leaves_him_down))
 	else:
 		sim.log.add(CombatEvents.PinEnded.new(resolution, holder))
-	changed.emit()
 	if hold.held == sim.heroine and not is_held(sim.heroine):
 		sim.on_heroine_freed(holder)

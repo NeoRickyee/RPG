@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| D. Break up `CombatSim` | 14–15 | The rules already live in systems (`PinSystem`, `FightSystem`, `FireSystem`, `TrapSystem`, `DetectionSystem`, `NoiseSystem`); what is left is presentation |
+| D. Break up `CombatSim` | 15 | The rules already live in systems (`PinSystem`, `FightSystem`, `FireSystem`, `TrapSystem`, `DetectionSystem`, `NoiseSystem`); what is left is presentation |
 | E. Units, brains and actions | 16–21 | Easier once systems exist; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 22–23 | Before the first new light item |
 | G. Scene, input and views | 24–29 | Before a second room, the HUD and hold-to-move |
@@ -21,17 +21,7 @@ Stage D is the core. G and H can be taken in any order once D is done.
 
 ## D. Break up `CombatSim`
 
-`CombatSim` is about 410 lines: the tick order, the unit list, the tick mode, seven `command_*` wrappers and a dash helper. The rules are in systems; what is left is presentation and input.
-
-### 14. Delete the tick mode
-
-**Why.** `TickMode`, `_update_tick_mode`, `is_protagonist_spotted` and `tick_mode_changed` exist for `OBSERVATION_LOOP`, which the design has dropped: a hold shows in the portrait (ui.md) and special scenes are full-screen event art (events.md). `TickManager` re-emits the signal and nothing listens.
-
-**Gain.** The sim holds no presentation state. `PinSystem.changed` loses its only listener and goes too.
-
-**Do.**
-- [ ] Delete the stored mode, `is_protagonist_spotted` if nothing else reads it, both signals and their tests. Remove `TickMode` from architecture.md.
-- [ ] Auto-play stays: Play and Fast are `TickManager.AutoPlay`, which this step does not touch.
+`CombatSim` is about 370 lines: the tick order, the unit list, seven `command_*` wrappers and a dash helper. The rules are in systems; what is left is presentation and input.
 
 ### 15. Everything that changes is logged where it changes
 
