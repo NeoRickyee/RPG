@@ -1,6 +1,7 @@
 class_name EnemyPawn
 extends PawnView
-## An enemy: its colour is what it knows, the line is where it looks, the badge is what it is doing.
+## An enemy: its colour is what it knows, the line is where it looks (none while it looks for no one, busy with her),
+## the badge is what it is doing.
 
 ## Share of a tile it leans into the unit it is holding, so the grab reads at a glance.
 const GRAB_LEAN: float = 0.35
@@ -42,7 +43,8 @@ func _draw_figure(font: Font) -> void:
 	draw_rect(body_rect, color.darkened(0.30), true)
 	draw_rect(body_rect, color.lightened(0.20), false, 2.0)
 	draw_circle(head, 11.0, color)
-	draw_line(head, head + enemy.facing * 18.0, Color.WHITE, 2.5)
+	if enemy.is_watching(sim.world):
+		draw_line(head, head + enemy.facing * 18.0, Color.WHITE, 2.5)
 
 	var badge: String = status_badge(sim, enemy)
 	if font != null and not badge.is_empty():

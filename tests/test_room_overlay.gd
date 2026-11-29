@@ -77,6 +77,22 @@ func test_hold_close_leans_his_pawn_toward_her() -> void:
 	assert_eq(ProtagonistPawn.hold_close_offset(Vector2i(4, 5), Vector2i(4, 6), false), Vector2.ZERO, "Not while he is not holding her")
 
 
+func test_an_enemy_fighting_her_has_no_cone_and_no_look_line() -> void:
+	scene([
+		"#########",
+		"#.......#",
+		"#.@.&a..#",
+		"#.......#",
+		"#########",
+	], {"a": Vector2.LEFT})
+	alert(enemy(&"a"), sim.heroine)
+	sim.fights.start(enemy(&"a"))
+	overlay.refresh()
+	assert_true(sim.player_sight.sees(enemy(&"a")), "He sees it")
+	assert_eq(overlay.active_enemy_cones.size(), 0, "Busy with her, it shows no cone")
+	assert_true(overlay.watched_enemy_cells.is_empty(), "And watches no tile")
+
+
 func test_an_enemy_holding_him_is_drawn_with_a_full_circle() -> void:
 	scene([
 		"#########",

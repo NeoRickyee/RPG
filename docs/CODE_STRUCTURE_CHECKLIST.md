@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| D. What the player is shown | 19–20 | Small, and every later step builds on what the screen shows |
+| D. What the player is shown | 20 | Small, and every later step builds on what the screen shows |
 | E. Units, brains and actions | 21–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 26–27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
@@ -22,18 +22,6 @@ Stage D first, then E, which is the core. G and H can be taken in any order.
 ## D. What the player is shown
 
 stealth.md promises that what the screen shows comes from what he sees, and that there is no free radar. These steps close the places where the code breaks that promise or shows a danger that is not there.
-
-### 19. Only an enemy that looks shows a cone
-
-**Why.** A fighter skips its end-of-tick look (`evaluate_vision`), so it spots no one new, but its cone is drawn and her follow step avoids it. The player is shown a danger that is not there, and he cannot tell that a fighter is blind to him. An enemy holding her already watches nothing; an enemy holding him looks all around.
-
-**Gain.** A cone means "this enemy will see you", always.
-
-**Do.**
-- [ ] `Enemy.is_watching` is false while it fights her (`FightSystem`) as well as while it holds her. An enemy holding him, and later the Inspector, still looks.
-- [ ] Its cone is not drawn and is not in `get_enemy_vision_cells`. The pawn shows that it is busy with her instead (a mark drawn on the pawn while he sees it).
-- [ ] Write the rule into stealth.md, Vision: an enemy that fights her or holds her looks for no one; an enemy holding him or the Inspector does.
-- [ ] Tests: a fighter's cone is not drawn; he walks in front of a fighter unseen; the holder of him still sees all around.
 
 ### 20. Every turn is logged
 

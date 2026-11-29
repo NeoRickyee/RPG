@@ -463,3 +463,34 @@ func test_an_enemy_holding_her_watches_nothing() -> void:
 	sim.pins.grab(holder, sim.heroine)
 	assert_false(holder.is_watching(sim.world), "Holding her, it is busy with her")
 	assert_true(sim.world.get_enemy_vision_cells().is_empty(), "So its cone is nobody's danger")
+
+
+## An enemy fighting her on (5, 2), its back to the room below, and him far to its left in the dark.
+func _an_enemy_fighting_her() -> PatrolEnemy:
+	scene([
+		"##########",
+		"#........#",
+		"#....&a..#",
+		"#........#",
+		"#@.......#",
+		"##########",
+	], {"a": Vector2.LEFT, "@": Vector2.UP})
+	var fighter: PatrolEnemy = enemy(&"a")
+	alert(fighter, sim.heroine)
+	sim.fights.start(fighter)
+	return fighter
+
+
+func test_an_enemy_fighting_her_watches_nothing() -> void:
+	var fighter: PatrolEnemy = _an_enemy_fighting_her()
+	assert_false(fighter.is_watching(sim.world), "Fighting her, it is busy with her")
+	assert_true(sim.world.get_enemy_vision_cells().is_empty(), "So its cone is nobody's danger")
+
+
+func test_he_walks_in_front_of_a_fighter_unseen() -> void:
+	var fighter: PatrolEnemy = _an_enemy_fighting_her()
+	put(sim.protagonist, Vector2i(4, 3))
+	assert_true(Sight.sees(sim.map, Viewer.new(fighter.cell, fighter.facing, fighter.type.vision_tiles, 90.0), sim.protagonist.cell), "He stands where its cone would be")
+	sim.command_wait()
+	assert_true(sim.fights.has(fighter), "Still fighting her")
+	assert_false(fighter.knows_of(sim.protagonist), "It did not see him")

@@ -125,7 +125,8 @@ func is_cell_lit(cell: Vector2i) -> bool:
 # Sight
 # ==============================================================================
 
-## Union of what every watching enemy (`Enemy.is_watching`) sees, an enemy holding him all around. Kept until a
+## Union of what every watching enemy (`Enemy.is_watching`) sees, an enemy holding him all around; a fighter of hers
+## and her holder add nothing. Kept until a
 ## watcher's eyes change or it stops watching, so asking again costs nothing. Read it, do not change it.
 func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 	var viewers: Array[Viewer] = []

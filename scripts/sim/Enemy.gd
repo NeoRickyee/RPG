@@ -166,10 +166,10 @@ func get_viewer(world: WorldView) -> Viewer:
 	return Viewer.new(cell, facing, type.vision_tiles, angle)
 
 
-## Its cone is drawn, and she avoids it, while this holds: every active enemy except one holding her, which is busy
-## with her. (A fighter still counts here, although its end-of-tick look is skipped while it fights.)
+## It looks for anyone (stealth.md, Vision): every active enemy except one busy with her, fighting her or holding
+## her. Its cone is drawn, and she avoids it, only while this holds. An enemy holding him still looks, all around.
 func is_watching(world: WorldView) -> bool:
-	return is_active() and not world.pins.is_holding_unit(self, world.heroine)
+	return is_active() and not world.fights.has(self) and not world.pins.is_holding_unit(self, world.heroine)
 
 
 ## The tile is inside its sight.

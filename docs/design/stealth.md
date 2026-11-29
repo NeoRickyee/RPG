@@ -55,6 +55,7 @@ Full-screen event cutaways freeze the map (see [events.md](events.md)).
 - **The player's light.** His cone and camera light are not drawn as tiles. They light the scene: everything they reach keeps its colour, and the rest of the map is grey, dark and cool. A wall, prop or character half inside the light is lit only on that half. A character's overlays (its cone, red borders, badges, her path) show only while it stands on a tile he sees.
 - Enemy vision is drawn as a soft cone plus a crisp red border on every tile the enemy actually watches, so the edge of a cone is never ambiguous.
 - **Holding him.** An enemy that holds the protagonist sees all around itself at its normal range. Its cone opens into a full circle when the grab starts and closes again when it lets go; the circle is drawn like a cone and does not sweep.
+- **Busy with her.** An enemy that fights her or holds her looks for no one: it spots nobody new, its cone is not drawn and is nobody's danger, and its pawn shows no look line, so he can walk in front of it unseen. An enemy holding him, or later the Inspector, still looks.
 - **Fog.** Without camera light, an enemy and its cone stay hidden until it enters the player's own cone. There is no free peeking around corners. The heroine follows the same rule: outside his cone and any light she is hidden, and her own sight never reveals anything to the player.
 - **Camera light.** Inside a Wall Camera or Spinning Camera area, enemies show their red borders and 3-tick patrol arrows. Light does not change the scent ring.
 
