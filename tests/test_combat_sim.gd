@@ -171,6 +171,40 @@ func test_his_turn_in_place_is_logged() -> void:
 	assert_eq([turned.from_facing, turned.to_facing], [Vector2.RIGHT, Vector2.UP], "From right to up")
 
 
+func _turns_of(unit: Unit) -> Array[CombatEvents.Turned]:
+	var turns: Array[CombatEvents.Turned] = []
+	for event: CombatEvents.Turned in sim.log.of_kind(CombatEvents.Turned):
+		if event.unit == unit:
+			turns.append(event)
+	return turns
+
+
+func test_a_turn_that_comes_with_an_action_is_logged() -> void:
+	scene([
+		"######",
+		"#@&a.#",
+		"#....#",
+		"######",
+	], {"a": Vector2.UP})
+	sim.fights.start(enemy(&"a"))
+	var turns: Array[CombatEvents.Turned] = _turns_of(enemy(&"a"))
+	assert_eq(turns.size(), 1, "Starting a fight turns it to her, and the log says so")
+	assert_eq([turns[0].from_facing, turns[0].to_facing], [Vector2.UP, Vector2.LEFT], "From up to facing her")
+
+
+func test_a_step_that_changes_the_facing_is_logged_as_a_turn() -> void:
+	sim.command_move(Vector2i.DOWN)
+	var turns: Array[CombatEvents.Turned] = _turns_of(sim.protagonist)
+	assert_eq(turns.size(), 1, "Stepping down turns him down")
+	assert_eq(turns[0].to_facing, Vector2.DOWN, "To the way he stepped")
+
+
+func test_keeping_or_placing_a_facing_logs_no_turn() -> void:
+	sim.protagonist.facing = sim.protagonist.facing
+	sim.protagonist.place(sim.protagonist.cell, Vector2.UP)
+	assert_eq(_turns_of(sim.protagonist).size(), 0, "The same facing is no turn, and placing a unit is not turning it")
+
+
 func test_in_a_tick_she_moves_before_the_enemies() -> void:
 	scene([
 		"##############",

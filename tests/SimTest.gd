@@ -105,9 +105,7 @@ func use_open_room() -> void:
 
 ## Puts a unit on a cell without a step, keeping its facing unless one is given. For arranging a test only.
 func put(unit: Unit, cell: Vector2i, facing := Vector2.ZERO) -> void:
-	unit.cell = cell
-	if facing != Vector2.ZERO:
-		unit.facing = facing
+	unit.place(cell, facing if facing != Vector2.ZERO else unit.facing)
 
 
 ## Sets the energy a unit has saved up, which decides how many steps its next tick pays for.

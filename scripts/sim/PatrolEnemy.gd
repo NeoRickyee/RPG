@@ -27,8 +27,7 @@ func _init(
 ) -> void:
 	id = p_id
 	type = p_type if p_type != null else load(DEFAULT_TYPE_PATH) as EnemyType
-	cell = p_start_cell
-	facing = p_facing.normalized() if p_facing.length_squared() > 0.01 else Vector2.LEFT
+	place(p_start_cell, p_facing.normalized() if p_facing.length_squared() > 0.01 else Vector2.LEFT)
 	patrol_waypoints = p_waypoints.duplicate()
 	if patrol_waypoints.is_empty():
 		patrol_waypoints.append(cell)

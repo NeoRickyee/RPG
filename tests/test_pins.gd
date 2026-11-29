@@ -550,7 +550,7 @@ func test_the_basic_trap_adds_no_instability_and_an_enemy_with_it_adds_its_own()
 
 func test_held_by_a_trap_she_is_grabbed_from_any_side() -> void:
 	var holder: PatrolEnemy = _her_with_a_guard_behind()
-	sim.heroine.facing = Vector2.UP # It is on her front tile
+	put(sim.heroine, sim.heroine.cell, Vector2.UP) # It is on her front tile
 	trap_her()
 	alert(holder, sim.heroine)
 	sim.detection.check_contact(holder)

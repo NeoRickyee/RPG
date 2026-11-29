@@ -10,29 +10,13 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| D. What the player is shown | 20 | Small, and every later step builds on what the screen shows |
 | E. Units, brains and actions | 21–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 26–27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
 
-Stage D first, then E, which is the core. G and H can be taken in any order.
-
-## D. What the player is shown
-
-stealth.md promises that what the screen shows comes from what he sees, and that there is no free radar. These steps close the places where the code breaks that promise or shows a danger that is not there.
-
-### 20. Every turn is logged
-
-**Why.** `TurnAction` logs `Turned`, but most turns set `facing` elsewhere: `face_target` (a fight, a grab, a revive, her strike), `EscapeDashAction` and the facing a Dash lands with. Nothing reads them today, but hold-to-move (step 30), the readout (step 31) and replays will, and a turn that is not in the log is a bug waiting for them.
-
-**Gain.** The log holds every change of facing, from one place, so a new way to turn cannot forget it.
-
-**Do.**
-- [ ] `Unit.facing` gets a setter that logs `Turned` while the unit is in a combat, like `Enemy.state`. `bind_log` moves from `Enemy` up to `Unit`, and `add_enemy` and the sim's setup bind all three of them.
-- [ ] `TurnAction` stops logging by hand. A step logs its turn too, so `Turned` is any change of facing, and a reader that only wants turns in place checks the `UnitMoved` before it.
-- [ ] Tests: a grab, a strike and an escape dash each log a `Turned`; setting the same facing logs nothing.
+Stage E is the core. G and H can be taken in any order.
 
 ## E. Units, brains and actions
 

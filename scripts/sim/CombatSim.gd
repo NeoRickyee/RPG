@@ -76,6 +76,8 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	protagonist.inventory = p_inventory if p_inventory != null else Inventory.new(balance.heavy_slots_max)
 	heroine = Heroine.new(body, companion)
 	units = [protagonist, heroine]
+	protagonist.bind_log(log)
+	heroine.bind_log(log)
 	pins = PinSystem.new(self)
 	fights = FightSystem.new(self)
 	fires = FireSystem.new(self)
@@ -89,10 +91,8 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 
 
 func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing: Vector2) -> void:
-	protagonist.cell = p_cell
-	protagonist.facing = p_facing
-	heroine.cell = h_cell
-	heroine.facing = h_facing
+	protagonist.place(p_cell, p_facing)
+	heroine.place(h_cell, h_facing)
 	heroine.steps_this_tick = 0
 	heroine.energy.clear()
 

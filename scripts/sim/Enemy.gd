@@ -38,7 +38,7 @@ var state: State = State.PATROL:
 			return
 		var before: State = state
 		state = value
-		var log := _log_ref.get_ref() as CombatLog if _log_ref != null else null
+		var log: CombatLog = combat_log()
 		if log != null and is_active():
 			log.add(CombatEvents.AwarenessChanged.new(self, before, value))
 ## Out of the fight (HP 0, or a Peak discharge).
@@ -48,13 +48,6 @@ var investigate_target_cell: Vector2i = Grid.NO_CELL
 
 ## Board shared by every enemy in the combat (set by `CombatSim.add_enemy`).
 var blackboard: SquadBlackboard = null
-## The log of the combat it is in (`bind_log`), held weakly: the log's events hold the enemy.
-var _log_ref: WeakRef = null
-
-
-## Puts it in a combat whose log hears its state changes.
-func bind_log(log: CombatLog) -> void:
-	_log_ref = weakref(log) if log != null else null
 
 
 ## Her scent ring, checked every tick. Returns true when it picks up her scent on this tick (it was not drifting).

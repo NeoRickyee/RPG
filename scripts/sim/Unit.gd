@@ -3,7 +3,8 @@ extends RefCounted
 ## A character on the combat grid. Owns its cell, facing and action energy.
 ## Its facing changes in three places only (stealth.md, Turning): a step faces the step (`step_to`), an action aimed
 ## at a unit next to it faces that unit (`face_target`: an attack, a grab, a revive), and a turn sets it outright
-## (`turn_to`: `TurnAction`, a Dash landing, the turn that comes with breaking free).
+## (`turn_to`: `TurnAction`, a Dash landing, the turn that comes with breaking free). Every change is logged where it
+## happens, as `CombatEvents.Turned`, while the unit is in a combat (`bind_log`); `place` puts it somewhere silently.
 
 ## Where a tile is relative to a unit's facing (`side_of`).
 enum Side {
@@ -16,7 +17,18 @@ enum Side {
 ## Its name in the log and on the squad blackboard: an enemy's own id, `&"protagonist"`, `&"heroine"`.
 var id: StringName = &"unit"
 var cell: Vector2i = Vector2i.ZERO
-var facing: Vector2 = Vector2.RIGHT
+## Which way it looks. Setting it to a new value is a turn, logged as `CombatEvents.Turned`, a step's turn included.
+var facing: Vector2:
+	get:
+		return _facing
+	set(value):
+		if value == _facing:
+			return
+		var before: Vector2 = _facing
+		_facing = value
+		var log: CombatLog = combat_log()
+		if log != null:
+			log.add(CombatEvents.Turned.new(self, before, value))
 var energy: ActionEnergy = ActionEnergy.new()
 ## The tiles it has passed through since the end of the last tick, in order, starting where it stood then. What an
 ## enemy that lost sight of it knows of its move is read from this (`PatrolEnemy`, stealth.md Tracking).
@@ -26,10 +38,30 @@ var awareness: Dictionary[Unit, Awareness] = {}
 ## It has turned in place (`TurnAction`) this tick, so it may not again until the next one (stealth.md, Turning).
 var turned_in_place: bool = false
 
+var _facing: Vector2 = Vector2.RIGHT
+## The log of the combat it is in (`bind_log`), held weakly: the log's events hold the unit.
+var _log_ref: WeakRef = null
+
 
 func _init(p_cell: Vector2i = Vector2i.ZERO, p_facing: Vector2 = Vector2.RIGHT) -> void:
+	place(p_cell, p_facing)
+
+
+## Puts it in a combat whose log hears its changes.
+func bind_log(log: CombatLog) -> void:
+	_log_ref = weakref(log) if log != null else null
+
+
+## The log of the combat it is in, or null.
+func combat_log() -> CombatLog:
+	return _log_ref.get_ref() as CombatLog if _log_ref != null else null
+
+
+## Puts it on `p_cell` facing `p_facing` without a step or a turn (setting up a combat, arranging a test): nothing is
+## logged.
+func place(p_cell: Vector2i, p_facing: Vector2) -> void:
 	cell = p_cell
-	facing = p_facing
+	_facing = p_facing
 
 
 ## Energy one action costs in the unit's current state (its speed).
