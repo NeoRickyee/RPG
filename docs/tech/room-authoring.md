@@ -78,7 +78,7 @@ A prop is a small scene whose root is a `RoomProp` node. Ready-made props live i
 > Adding props changes the room layout, so `test_painted_room_layers_load_into_grid_with_tileset_art` (which compares the
 > painted room to the code-built reference room) must be updated once you add props to `StealthSandbox.tscn`.
 
-Behaviour: a *detected* character (vision, camera or ping) in any art cell north of a tall prop's footprint fades the whole prop
+Behaviour: a character the player sees (his sight or camera and fire light) in any art cell north of a tall prop's footprint fades the whole prop
 to 45%. Undetected characters never fade anything. The tile palette (below) only holds 1-cell-wide tiles; it has no multi-tile stamps.
 ## Adding new tiles to the palette
 

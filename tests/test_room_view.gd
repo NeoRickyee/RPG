@@ -424,3 +424,17 @@ func test_a_big_unit_stands_centred_on_all_its_tiles() -> void:
 	room.refresh()
 	var unit: Unit = wide
 	assert_eq(room.pawns[unit].position.x, float((anchor.x + 1) * Grid.TILE_PX), "On the edge between its two tiles")
+
+
+func test_her_scent_ring_ripples_inward_while_someone_follows_it_seen_or_not() -> void:
+	var room: RoomView = _sandbox_with_sim()
+	var sim: CombatSim = room.sim
+	assert_false(room.overlay.is_scent_pulling(), "Nobody follows her scent: the ripples run outward")
+	var unseen := PatrolEnemy.new(&"unseen", Vector2i(2, 10), Vector2.DOWN, [Vector2i(2, 10)])
+	sim.add_enemy(unseen)
+	sim.heroine.stance = Heroine.Stance.HOLD_COVER # She stays where she is
+	sim.command_wait()
+	assert_false(sim.player_sight.sees(unseen), "It is in the fog")
+	assert_eq(unseen.state, Enemy.State.SCENT_DRIFT, "It picked up her scent")
+	assert_true(room.overlay.is_scent_pulling(), "So the ripples run inward, with no direction to give it away")
+	assert_gt(room.overlay._pickup_flash_sec, 0.0, "And flare for the pickup")

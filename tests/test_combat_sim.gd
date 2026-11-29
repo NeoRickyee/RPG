@@ -130,7 +130,7 @@ func test_an_enemy_noticing_her_is_logged_on_the_tick_it_happens() -> void:
 	sim.command_wait()
 	var change := sim.log.last_of_kind(CombatEvents.AwarenessChanged) as CombatEvents.AwarenessChanged
 	assert_true(change != null and change.enemy == enemy(&"a"), "Its change is logged")
-	assert_eq([change.from_state, change.to_state], [Enemy.State.PATROL, Enemy.State.SUSPICIOUS], "From patrol to ?")
+	assert_eq([change.from_state, change.to_state], [Enemy.State.SCENT_DRIFT, Enemy.State.SUSPICIOUS], "From the drift her scent started that tick to ?")
 	assert_eq(change.tick, 1, "On the tick it saw her")
 
 

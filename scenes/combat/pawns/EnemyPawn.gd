@@ -31,7 +31,7 @@ func _draw_figure(font: Font) -> void:
 	var color := Palette.THREAT if enemy.is_active() else Color(0.42, 0.44, 0.50, 0.55)
 	if enemy.state == Enemy.State.SCENT_DRIFT:
 		color = Palette.SCENT
-	elif enemy.state == Enemy.State.SUSPICIOUS:
+	elif enemy.state in [Enemy.State.SUSPICIOUS, Enemy.State.INVESTIGATE]:
 		color = Palette.SUSPICION
 
 	var height_px: float = 52.0 if enemy.is_active() else 22.0
@@ -62,10 +62,8 @@ static func status_badge(p_sim: CombatSim, p_enemy: Enemy) -> String:
 	match p_enemy.state:
 		Enemy.State.SCENT_DRIFT:
 			return "~"
-		Enemy.State.SUSPICIOUS:
+		Enemy.State.SUSPICIOUS, Enemy.State.INVESTIGATE:
 			return "?"
-		Enemy.State.INVESTIGATE_NOISE:
-			return TranslationServer.translate("UI_BADGE_INVESTIGATING")
 		Enemy.State.ALERT:
 			return "!"
 	return ""

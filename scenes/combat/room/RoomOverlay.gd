@@ -1,9 +1,14 @@
 class_name RoomOverlay
 extends Node2D
 ## What is drawn on the floor on top of the room art: enemy vision fans and watched tiles, her scent ring, fire,
-## traps, intent paths, fog pings and the dash reticle. It reads the sim (`refresh`) and decides nothing.
+## traps, intent paths and the dash reticle. It reads the sim (`refresh`) and decides nothing.
 ## Drawn in room pixels, unlit, under the walls, props and pawns.
 
+## Seconds a scent ripple takes to cross the ring, and how many are on it at once.
+const SCENT_RIPPLE_SEC: float = 2.4
+const SCENT_RIPPLES: int = 3
+## How long the inward ripple stays strong after an enemy picks up her scent.
+const SCENT_PICKUP_FLASH_SEC: float = 1.2
 const TILE: float = Grid.TILE_PX
 ## Patrol intent arrow length shown for lit enemies (`docs/design/stealth.md`).
 const ENEMY_INTENT_PREVIEW_STEPS: int = 3
@@ -44,6 +49,8 @@ var show_heroine_debug: bool = false
 
 var _anim_time: float = 0.0
 var _blooms: Array[Bloom] = []
+## Seconds left of the strong inward ripple shown when an enemy picks up her scent (`show_scent_pickup`).
+var _pickup_flash_sec: float = 0.0
 
 
 func _process(delta: float) -> void:
@@ -52,7 +59,8 @@ func _process(delta: float) -> void:
 		_blooms[i].age_sec += delta
 		if _blooms[i].age_sec >= BLOOM_SEC:
 			_blooms.remove_at(i)
-	queue_redraw() # Pings and fire are animated
+	_pickup_flash_sec = maxf(0.0, _pickup_flash_sec - delta)
+	queue_redraw() # The scent ripples and fire are animated
 
 
 func bind(p_map: SimGridMap, p_sim: CombatSim) -> void:
@@ -91,7 +99,7 @@ func refresh() -> void:
 			var cone := ConeOverlay.new()
 			cone.poly = _to_px(Sight.shape(map, eyes))
 			cone.color = Palette.THREAT
-			if enemy.state == Enemy.State.SUSPICIOUS:
+			if enemy.state in [Enemy.State.SUSPICIOUS, Enemy.State.INVESTIGATE]:
 				cone.color = Palette.SUSPICION
 			elif enemy.state == Enemy.State.SCENT_DRIFT:
 				cone.color = Palette.SCENT
@@ -125,6 +133,20 @@ func is_scent_ring_shown() -> bool:
 	return sim != null and sim.body.aura_scent_radius > 0.05 and is_heroine_shown()
 
 
+## Someone picked up her scent, seen or not: the ring's inward ripple flares for a moment. It has no direction, so it
+## says that someone is coming, never where from.
+func show_scent_pickup() -> void:
+	_pickup_flash_sec = SCENT_PICKUP_FLASH_SEC
+
+
+## Some enemy, seen or not, is drifting toward her on her scent: the ring ripples inward instead of outward.
+func is_scent_pulling() -> bool:
+	for enemy in sim.enemies:
+		if enemy.is_active() and enemy.state == Enemy.State.SCENT_DRIFT:
+			return true
+	return false
+
+
 ## Every cell an intent path that is drawn passes (hers while she is shown, the lit enemies'), for the wall cutaway.
 func get_intent_waypoints() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = heroine_intent_cells.duplicate() if is_heroine_shown() else ([] as Array[Vector2i])
@@ -146,7 +168,7 @@ func _draw() -> void:
 	_draw_scent_ring()
 	_draw_fire_and_traps()
 	_draw_intent_paths(font)
-	_draw_fog_pings_and_dash_reticle(font)
+	_draw_dash_reticle(font)
 	for bloom in _blooms:
 		var t: float = bloom.age_sec / BLOOM_SEC
 		draw_arc(bloom.center_px, bloom.radius_px * ease(t, 0.4), 0.0, TAU, 48, Color(Palette.HELD.r, Palette.HELD.g, Palette.HELD.b, 1.0 - t), 3.0)
@@ -174,7 +196,9 @@ func _draw_watched_cells() -> void:
 		_draw_corner_brackets(inner.grow(-1.5), 4.0, Color(1.0, 0.60, 0.65, 0.90), 1.2)
 
 
-## Pink circle at `aura_scent_radius` plus a highlight on every affected walkable tile.
+## Pink circle at `aura_scent_radius`, a highlight on every affected walkable tile, and ripples: outward from her
+## like rings on a pond while nothing follows the scent, inward toward her while something does
+## (`is_scent_pulling`), stronger for a moment after a pickup (`show_scent_pickup`).
 func _draw_scent_ring() -> void:
 	if not is_scent_ring_shown():
 		return
@@ -184,7 +208,18 @@ func _draw_scent_ring() -> void:
 		var rect := _cell_rect(cell).grow(-1.5)
 		draw_rect(rect, Color(0.96, 0.44, 0.72, 0.10), true)
 		draw_rect(rect, Color(0.98, 0.50, 0.78, 0.32), false, 1.0)
-	draw_arc(_cell_center(sim.heroine.cell), sim.body.aura_scent_radius * TILE, 0.0, TAU, 64, Color(1.0, 0.52, 0.80, 0.72), 1.6)
+	var center: Vector2 = _cell_center(sim.heroine.cell)
+	var radius_px: float = sim.body.aura_scent_radius * TILE
+	draw_arc(center, radius_px, 0.0, TAU, 64, Color(1.0, 0.52, 0.80, 0.72), 1.6)
+	var inward: bool = is_scent_pulling()
+	var flash: float = _pickup_flash_sec / SCENT_PICKUP_FLASH_SEC
+	for i in range(SCENT_RIPPLES):
+		var phase: float = fposmod(_anim_time / SCENT_RIPPLE_SEC + float(i) / SCENT_RIPPLES, 1.0)
+		if inward:
+			var alpha: float = (0.30 + 0.45 * flash) * (0.35 + 0.65 * phase)
+			draw_arc(center, radius_px * (1.0 - phase), 0.0, TAU, 64, Color(1.0, 0.42, 0.74, alpha), 1.8 + 1.6 * flash)
+		else:
+			draw_arc(center, radius_px * phase, 0.0, TAU, 64, Color(1.0, 0.62, 0.86, 0.28 * (1.0 - phase)), 1.2)
 
 
 ## Burning cells (orange) and armed room traps (dim marker; how traps are revealed is still open).
@@ -230,16 +265,7 @@ func _draw_intent_paths(font: Font) -> void:
 				draw_colored_polygon(PackedVector2Array([p1 + dir * 3.0, p1 - dir * 6.0 + perp * 4.5, p1 - dir * 6.0 - perp * 4.5]), Palette.INTENT)
 
 
-func _draw_fog_pings_and_dash_reticle(font: Font) -> void:
-	if sim != null:
-		for ping in sim.player_sight.pings:
-			var center: Vector2 = _cell_center(ping.cell)
-			var ring: float = 9.0 + 4.0 * (0.5 + 0.5 * sin(_anim_time * 8.0))
-			draw_arc(center, ring, 0.0, TAU, 28, Palette.SCENT, 2.0)
-			draw_arc(center, ring + 4.5, 0.0, TAU, 28, Color(Palette.SCENT.r, Palette.SCENT.g, Palette.SCENT.b, 0.45), 1.2)
-			if font != null:
-				draw_string(font, center + Vector2(-4, 4), "~", HORIZONTAL_ALIGNMENT_CENTER, -1, 11, Palette.SCENT)
-
+func _draw_dash_reticle(font: Font) -> void:
 	if map.is_in_bounds(dash_target_cell):
 		var rect := _cell_rect(dash_target_cell).grow(-1.0)
 		_draw_corner_brackets(rect, 7.0, Palette.ALLY, 2.0)

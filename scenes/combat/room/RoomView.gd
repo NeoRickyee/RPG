@@ -263,6 +263,8 @@ func _play_event(event: CombatEvent) -> void:
 		var change := event as CombatEvents.AwarenessChanged
 		if pawns.has(change.enemy) and change.to_state in [Enemy.State.SUSPICIOUS, Enemy.State.ALERT]:
 			pawns[change.enemy].show_start()
+	elif event is CombatEvents.ScentPicked:
+		overlay.show_scent_pickup()
 	elif event is CombatEvents.Peak:
 		if overlay.is_heroine_shown():
 			overlay.show_bloom(sim.heroine.cell, (event as CombatEvents.Peak).bloom_radius_tiles)

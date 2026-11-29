@@ -125,7 +125,9 @@ func test_she_regroups_around_an_enemy_and_never_drops_it() -> void:
 		"#............#",
 		"##############",
 	], {"a": Vector2.DOWN})
-	gs.balance.aura_pulse_interval_ticks = 999 # No scent pulse: the enemy stays where it is
+	gs.balance.aura_scent_radius_min = 0.0 # No scent: the enemy stays where it is
+	gs.balance.aura_scent_radius_max = 0.0
+	sim.body.decay_instability(0.0)
 	var blocker: PatrolEnemy = enemy(&"a")
 	for _i in range(30):
 		if map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell) == 1:

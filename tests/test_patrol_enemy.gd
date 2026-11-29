@@ -42,14 +42,56 @@ func _a_chaser_after_a_stale_sighting() -> PatrolEnemy:
 	return stale
 
 
-func test_a_scent_pulse_within_her_aura_starts_a_slow_drift() -> void:
+func test_inside_her_aura_an_enemy_starts_a_slow_drift() -> void:
 	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
-	assert_true(guard_a.receive_mana_scent_pulse(sim.world), "It is inside her 3.5-tile aura")
+	assert_true(guard_a.smell(sim.world), "It is inside her 3.5-tile aura")
 	assert_eq(guard_a.state, PatrolEnemy.State.SCENT_DRIFT, "It drifts toward the scent")
 	assert_eq(guard_a.get_action_energy_cost(sim.world), guard_a.type.scent_drift_energy_cost, "At its drift speed")
 
 
-func test_a_scent_pulse_beyond_her_aura_is_not_noticed() -> void:
+func test_her_scent_reaches_an_enemy_on_the_first_tick_it_is_inside_the_ring() -> void:
+	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
+	put(guard_a, guard_a.cell, Vector2.DOWN) # Looking away from them
+	hold_her_still()
+	sim.command_wait()
+	assert_eq(guard_a.state, PatrolEnemy.State.SCENT_DRIFT, "There is no pulse to wait for")
+	assert_eq(sim.log.of_kind(CombatEvents.ScentPicked).size(), 1, "The pickup is logged")
+	sim.command_wait()
+	assert_eq(sim.log.of_kind(CombatEvents.ScentPicked).size(), 1, "Once, not every tick it keeps drifting")
+
+
+func test_a_drifter_follows_the_tile_she_stands_on_now() -> void:
+	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
+	guard_a.smell(sim.world)
+	put(sim.heroine, sim.heroine.cell + Vector2i.RIGHT)
+	guard_a.smell(sim.world)
+	assert_eq(guard_a.investigate_target_cell, sim.heroine.cell, "Each tick it smells where she is")
+
+
+func test_an_enemy_investigating_a_noise_ignores_her_scent() -> void:
+	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
+	guard_a.hear(sim.world, Vector2i(6, 5))
+	assert_false(guard_a.smell(sim.world), "Noise draws it more than scent")
+	assert_eq(guard_a.state, PatrolEnemy.State.INVESTIGATE, "It keeps going to the noise")
+	assert_eq(guard_a.investigate_target_cell, Vector2i(6, 5), "And to the same tile")
+
+
+func test_a_drifter_that_hears_a_noise_goes_to_the_noise() -> void:
+	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
+	guard_a.smell(sim.world)
+	guard_a.hear(sim.world, Vector2i(6, 5))
+	assert_eq(guard_a.state, PatrolEnemy.State.INVESTIGATE, "Noise overrides scent")
+
+
+func test_a_drifter_that_sees_her_freezes_on_a_question_mark_first() -> void:
+	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
+	guard_a.smell(sim.world)
+	put(guard_a, guard_a.cell, Vector2.LEFT)
+	assert_true(guard_a.evaluate_vision(sim.world).spotted, "She is in its cone")
+	assert_eq(guard_a.state, PatrolEnemy.State.SUSPICIOUS, "A drifter does not skip `?`")
+
+
+func test_her_scent_outside_the_ring_is_not_noticed() -> void:
 	scene([
 		"############",
 		"#@.........#",
@@ -59,13 +101,13 @@ func test_a_scent_pulse_beyond_her_aura_is_not_noticed() -> void:
 		"#.........a#",
 		"############",
 	])
-	assert_false(enemy(&"a").receive_mana_scent_pulse(sim.world), "Too far away")
+	assert_false(enemy(&"a").smell(sim.world), "Too far away")
 	assert_eq(enemy(&"a").state, PatrolEnemy.State.PATROL, "It keeps patrolling")
 
 
 func test_a_drifting_enemy_loses_the_trail_when_her_scent_is_gone() -> void:
 	var guard_a: PatrolEnemy = _a_guard_inside_her_aura()
-	guard_a.receive_mana_scent_pulse(sim.world)
+	guard_a.smell(sim.world)
 	assert_true(sim.command_hold_close(true), "Next to a pillar he can hold her close")
 	guard_a.decide_goal(sim.world)
 	assert_eq(guard_a.state, PatrolEnemy.State.PATROL, "With no scent it goes back to its patrol")
@@ -79,12 +121,75 @@ func test_the_first_tick_in_a_cone_is_only_a_suspicion() -> void:
 	assert_eq(guard_a.state, PatrolEnemy.State.SUSPICIOUS, "It stops on `?`")
 
 
-func test_breaking_sight_during_the_suspicion_drops_it_to_a_quiet_check() -> void:
+func test_breaking_sight_during_the_suspicion_sends_it_to_investigate_that_tile() -> void:
 	var guard_a: PatrolEnemy = _a_guard_with_him_in_its_cone()
+	var seen_on: Vector2i = sim.protagonist.cell
 	guard_a.evaluate_vision(sim.world)
 	put(sim.protagonist, sim.heroine.cell + Vector2i.LEFT) # Out of its range, like her
 	assert_false(guard_a.evaluate_vision(sim.world).spotted, "Nobody is in its cone any more")
-	assert_eq(guard_a.state, PatrolEnemy.State.SCENT_DRIFT, "It goes to look, without the alert")
+	assert_eq(guard_a.state, PatrolEnemy.State.INVESTIGATE, "It goes to look, without the alert")
+	assert_eq(guard_a.investigate_target_cell, seen_on, "At the tile it saw him on")
+	assert_eq(guard_a.get_action_energy_cost(sim.world), guard_a.type.patrol_energy_cost, "At its walking pace")
+	assert_eq(EnemyPawn.status_badge(sim, guard_a), "?", "Keeping its `?`")
+
+
+func test_a_lost_sighting_is_searched_one_step_along_the_move_it_saw() -> void:
+	scene([
+		"##########",
+		"#........#",
+		"#.&...@.a#",
+		"#..###.###",
+		"#..###.###",
+		"##########",
+	], {"a": Vector2.LEFT})
+	hold_her_still()
+	var guard_a: PatrolEnemy = enemy(&"a")
+	guard_a.evaluate_vision(sim.world)
+	assert_eq(guard_a.state, PatrolEnemy.State.SUSPICIOUS, "It froze on him on (6, 2)")
+	sim.command_move(Vector2i.DOWN) # Into the gap, out of its sight
+	assert_eq(guard_a.state, PatrolEnemy.State.INVESTIGATE, "It lost him and goes to look")
+	assert_eq(guard_a.investigate_target_cell, Vector2i(6, 3), "One step past where it last saw him, the way he went")
+
+
+func test_a_newer_noise_replaces_a_lost_sighting_and_scent_moves_neither() -> void:
+	var guard_a: PatrolEnemy = _a_guard_with_him_in_its_cone()
+	guard_a.evaluate_vision(sim.world)
+	put(sim.protagonist, sim.heroine.cell + Vector2i.LEFT)
+	guard_a.evaluate_vision(sim.world)
+	var searched: Vector2i = guard_a.investigate_target_cell
+	assert_false(guard_a.smell(sim.world), "Scent does not move an investigator")
+	assert_eq(guard_a.investigate_target_cell, searched, "It keeps the tile it saw him on")
+	guard_a.hear(sim.world, Vector2i(8, 1))
+	assert_eq([guard_a.state, guard_a.investigate_target_cell], [PatrolEnemy.State.INVESTIGATE, Vector2i(8, 1)], "The newest noise wins")
+
+
+func test_an_investigator_that_sees_someone_goes_straight_to_alert() -> void:
+	var guard_a: PatrolEnemy = _a_guard_with_him_in_its_cone()
+	guard_a.hear(sim.world, Vector2i(1, 1))
+	var seen: Enemy.VisionResult = guard_a.evaluate_vision(sim.world)
+	assert_true(seen.transitioned_to_alert, "Already on `?`, it skips the freeze")
+	assert_eq(guard_a.state, PatrolEnemy.State.ALERT, "And raises `!`")
+
+
+func test_someone_walking_into_an_investigators_cone_is_chased_on_that_tick() -> void:
+	scene([
+		"############",
+		"#..........#",
+		"#.&.@.....a#",
+		"#.........b#",
+		"############",
+	], {"a": Vector2.DOWN, "b": Vector2.DOWN})
+	hold_her_still()
+	var guard_a: PatrolEnemy = enemy(&"a")
+	guard_a.hear(sim.world, Vector2i(10, 3))
+	enemy(&"b").hear(sim.world, Vector2i(10, 1))
+	put(guard_a, guard_a.cell, Vector2.LEFT)
+	put(sim.protagonist, Vector2i(5, 2))
+	var before: Vector2i = guard_a.cell
+	sim.command_wait()
+	assert_eq(guard_a.state, PatrolEnemy.State.ALERT, "Seeing him before its turn, it raises `!`")
+	assert_lt(guard_a.cell.x, before.x, "And chases him on the same tick")
+	assert_eq(enemy(&"b").state, PatrolEnemy.State.ALERT, "Its `!` alerts the enemy next to it")
 
 
 func test_a_guard_does_not_see_him_behind_low_cover() -> void:

@@ -1,6 +1,8 @@
 class_name PatrolEnemy
 extends Enemy
-## Standard patrol enemy: `PATROL` -> `SCENT_DRIFT (~)` -> `SUSPICIOUS (?, 1-tick grace)` -> `ALERT (!)`.
+## Standard patrol enemy: `PATROL` -> `SCENT_DRIFT (~)` -> `SUSPICIOUS (?, 1-tick grace)` -> `ALERT (!)`. What draws
+## it more overrides scent, and the newest noise or sighting wins (stealth.md, Detection). A patrol or a drifter
+## that sees someone freezes on `?` first; an investigator, already on `?`, goes straight to `!`.
 ## It decides where to step; `CombatSim` moves it (knock-aside, contact, fights and pins live there).
 
 ## The kind an enemy built without a type is (`EnemyTypes.PATROL`). Loaded when needed: the type file names this
@@ -59,7 +61,7 @@ func decide(world: WorldView) -> Action:
 		var his_tile: Vector2i = last_seen_cell(world.protagonist)
 		if is_waiting_by_her(world) and his_tile != Grid.NO_CELL and not sees_cell(world, his_tile):
 			return TurnAction.new(snap_cardinal(Vector2(his_tile - cell))) # Waiting by her, it looks where it last saw him
-		if state == State.ALERT and Grid.is_next_to(cell, _goal) and not sees_cell(world, _goal):
+		if state in [State.ALERT, State.INVESTIGATE] and Grid.is_next_to(cell, _goal) and not sees_cell(world, _goal):
 			return TurnAction.new(Vector2(_goal - cell)) # Next to the tile it is after, looking away: it turns
 		return null
 	return StepAction.new(next)
@@ -89,7 +91,7 @@ func _goal_without_side_effects(world: WorldView) -> Vector2i:
 			if goal == cell and patrol_waypoints.size() > 1:
 				goal = patrol_waypoints[(current_waypoint_index + 1) % patrol_waypoints.size()]
 			return goal
-		State.SCENT_DRIFT, State.INVESTIGATE_NOISE:
+		State.SCENT_DRIFT, State.INVESTIGATE:
 			return investigate_target_cell if investigate_target_cell != Grid.NO_CELL else cell
 		State.ALERT:
 			return get_chase_goal(world)
@@ -178,35 +180,41 @@ func get_intent_preview_cells(world: WorldView, steps: int) -> Array[Vector2i]:
 # Sensing
 # ==============================================================================
 
-## A noise reaches it (stealth.md, Noise): patrolling, drifting or already investigating, it goes to
-## `INVESTIGATE_NOISE` and heads for the source, the newest noise replacing the one it was after. On `?` or `!`, or
-## fighting or holding someone, it ignores noise.
+## A noise reaches it (stealth.md, Noise): patrolling, drifting or already investigating, it goes to `INVESTIGATE`
+## and heads for the source, the newest noise replacing the tile it was after (a lost sighting too). Frozen on `?`,
+## on `!`, or fighting or holding someone, it ignores noise.
 func hear(world: WorldView, noise_cell: Vector2i) -> void:
 	if not is_active() or world.is_engaged(self):
 		return
-	if state in [State.PATROL, State.SCENT_DRIFT, State.INVESTIGATE_NOISE]:
-		state = State.INVESTIGATE_NOISE
+	if state in [State.PATROL, State.SCENT_DRIFT, State.INVESTIGATE]:
+		state = State.INVESTIGATE
 		investigate_target_cell = noise_cell
 
 
-## Unalerted enemies inside her aura radius start drifting toward her.
-func receive_mana_scent_pulse(world: WorldView) -> bool:
-	if not is_active() or is_alerted() or state == State.SUSPICIOUS:
+## Patrolling or drifting inside her ring, it drifts toward the tile she stands on now. Anything else it is doing
+## (investigating, `?`, `!`, a fight or a hold) draws it more, and the scent is ignored. Outside the ring a drifter
+## keeps going to the last tile it smelled her on.
+func smell(world: WorldView) -> bool:
+	if not is_active() or world.is_engaged(self) or not (state == State.PATROL or state == State.SCENT_DRIFT):
 		return false
 	var aura_radius_tiles: float = world.body.aura_scent_radius
 	if aura_radius_tiles <= 0.01:
 		if state == State.SCENT_DRIFT:
 			state = State.PATROL
+			investigate_target_cell = Grid.NO_CELL
 		return false
-	if Grid.within(cell, world.heroine.cell, aura_radius_tiles):
-		state = State.SCENT_DRIFT
-		investigate_target_cell = world.heroine.cell
-		return true
-	return false
+	if not Grid.within(cell, world.heroine.cell, aura_radius_tiles):
+		return false
+	var picked_up: bool = state == State.PATROL
+	state = State.SCENT_DRIFT
+	investigate_target_cell = world.heroine.cell
+	return picked_up
 
 
 ## Sight check: first sighting freezes for one tick (`?` toward who it saw); still in sight next check -> `!` ALERT
-## on them. Breaking sight during the grace tick downgrades to a quiet scent drift toward the last seen cell.
+## on them. Breaking sight during the grace tick sends it to `INVESTIGATE`, at its walking pace and still on `?`: to
+## the last tile of their move it saw, plus one step in that move's direction (`_last_seen_on_move`). An
+## investigator that sees someone goes straight to `!`.
 ## Every sighting updates what it remembers of that unit (`Unit.awareness`); reaching a remembered cell and not
 ## seeing the target there forgets it, and an ALERT enemy with nothing left to chase returns to its patrol. A chaser
 ## that sees someone new freezes on `?` for them (`_new_target`).
@@ -243,7 +251,7 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 		result.target = seen
 		result.target_cell = seen.cell
 		investigate_target_cell = seen.cell
-		if state == State.SUSPICIOUS:
+		if state == State.SUSPICIOUS or state == State.INVESTIGATE:
 			state = State.ALERT
 			set_awareness_level(seen, Awareness.Level.ALERT)
 			result.transitioned_to_alert = true
@@ -254,16 +262,19 @@ func evaluate_vision(world: WorldView) -> VisionResult:
 		return result
 
 	if state == State.SUSPICIOUS:
-		state = State.SCENT_DRIFT
+		state = State.INVESTIGATE
 		suspicious_grace_ticks = 0
 		for unit: Unit in [her, him]:
 			if awareness_level(unit) == Awareness.Level.SUSPICIOUS:
+				var on_move: Vector2i = _last_seen_on_move(world, unit)
+				if on_move != Grid.NO_CELL:
+					investigate_target_cell = on_move
 				set_awareness_level(unit, Awareness.Level.NONE) # It lost them during the grace tick
 	elif state == State.ALERT and not knows_of(her) and not knows_of(him):
 		state = State.PATROL
 		investigate_target_cell = Grid.NO_CELL
-	elif state == State.INVESTIGATE_NOISE and _check_remembered_cell(world, investigate_target_cell) == Grid.NO_CELL:
-		state = State.PATROL # It sees the source tile and nothing is there
+	elif state == State.INVESTIGATE and _check_remembered_cell(world, investigate_target_cell) == Grid.NO_CELL:
+		state = State.PATROL # It sees the tile and nothing is there
 		investigate_target_cell = Grid.NO_CELL
 	return result
 
@@ -283,6 +294,8 @@ func _update_memory(world: WorldView, unit: Unit, sees: bool) -> void:
 ## its turn: the free heroine while it is after him, or him once it has lost her, meaning it does not see her now
 ## and will not at the end of the steps it has left this turn.
 func look_mid_turn(world: WorldView, steps_left: int, first: bool) -> bool:
+	if state == State.INVESTIGATE and not world.is_engaged(self) and not world.is_in_fire(self):
+		return _alert_on_sight(world) != null # It walked into view of someone: `!`, and it chases from the next tick
 	if not is_alerted() or world.is_engaged(self) or world.is_in_fire(self):
 		return false
 	var chased: Unit = select_chase_target(world)
@@ -311,6 +324,21 @@ func look_mid_turn(world: WorldView, steps_left: int, first: bool) -> bool:
 	_freeze_on(world, noticed)
 	_froze_mid_tick = true
 	return true
+
+
+func look_before_turn(world: WorldView) -> Unit:
+	if state != State.INVESTIGATE or not is_active() or world.is_engaged(self):
+		return null
+	return _alert_on_sight(world)
+
+
+## An investigator that sees her or him (her first: she takes priority) raises `!` on them. Returns who, or null.
+func _alert_on_sight(world: WorldView) -> Unit:
+	for unit: Unit in [world.heroine, world.protagonist]:
+		if sees_unit_on(world, unit.cell):
+			alert_on(unit, unit.cell)
+			return unit
+	return null
 
 
 ## Waiting by her (`Enemy.is_waiting_by_her`): seeing him puts it on `!` for him, so it goes for him; seeing the tile

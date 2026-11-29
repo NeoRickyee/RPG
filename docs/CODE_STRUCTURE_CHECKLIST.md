@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| D. What the player is shown | 18–20 | Small, and every later step builds on what the screen shows |
+| D. What the player is shown | 19–20 | Small, and every later step builds on what the screen shows |
 | E. Units, brains and actions | 21–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 26–27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
@@ -22,25 +22,6 @@ Stage D first, then E, which is the core. G and H can be taken in any order.
 ## D. What the player is shown
 
 stealth.md promises that what the screen shows comes from what he sees, and that there is no free radar. These steps close the places where the code breaks that promise or shows a danger that is not there.
-
-### 18. No `~` in the fog; the scent ring shows who it pulls
-
-**Why.** stealth.md says the `~` shows only over enemies he can see. `PlayerSight` instead keeps a fog ping for every `ScentPicked`, `RoomOverlay` draws it in the fog, and `is_detected` counts it, so a hidden enemy that smells her is marked, fades the props in front of it and can be Dash-Struck. The ring itself says nothing about the enemies it reaches.
-
-**Gain.** The rule holds, and the ring becomes a tool: the player sees which visible enemies her scent is pulling and where they are going.
-
-**Do.**
-- [ ] Delete `FogPing`, `pings`, `SCENT_PING_TTL_TICKS`, `has_ping_at`, `PlayerSight.tick` and the `ScentPicked` listener and the ping drawing in `RoomOverlay`. `is_detected` becomes `sees`; delete it and call `sees` if nothing else is left in it. Delete or port the ping tests.
-- [ ] The `~` icon over a drifter is drawn on the pawn, only while he sees it, as `?` and `!` are.
-- [ ] The scent ring's look while she is shown (the design is agreed first and written into stealth.md, Mana scent; the choices are in **To decide**).
-
-**To decide.**
-- [ ] A thread from each seen drifter to the tile it drifts to (`investigate_target_cell`, the tile she pulsed from), so the player learns that drifters go where she was, not where she is.
-- [ ] A mark on that scent origin while she is shown. It is her own old tile, so it gives nothing away.
-- [ ] The pulse countdown: the ring pulses every 3 ticks, and three pips on it (or the ring's brightness) show the ticks to the next pulse, so the player can step her out of reach in time.
-- [ ] A flare on the ring at the pulse that catches a seen enemy, drawn toward it.
-- [ ] Whether a pulse that catches only hidden enemies shows anything. Suggested: nothing. Even a flare with no direction is radar: it tells the player that someone is near.
-- [ ] Whether the `~` pickup of a seen enemy stops hold-to-move (step 30).
 
 ### 19. Only an enemy that looks shows a cone
 
@@ -94,7 +75,7 @@ stealth.md promises that what the screen shows comes from what he sees, and that
 
 ### 23. Every AI unit has a brain; a kind of enemy is data
 
-**Why.** `Heroine` has a `brain`. `PatrolEnemy` is instead a 220-line subclass mixing behaviour (`decide`), senses (`evaluate_vision`, `receive_mana_scent_pulse`) and its route, and `EnemyType.behaviour` is a `Script` that must accept `(id, cell, facing, waypoints, type)`. The Brute, the Inspector and the bosses each differ from a patrol in one of those three parts, not in all of them.
+**Why.** `Heroine` has a `brain`. `PatrolEnemy` is instead a 220-line subclass mixing behaviour (`decide`), senses (`evaluate_vision`, `smell`, `hear`) and its route, and `EnemyType.behaviour` is a `Script` that must accept `(id, cell, facing, waypoints, type)`. The Brute, the Inspector and the bosses each differ from a patrol in one of those three parts, not in all of them.
 
 **Gain.** New kinds mix parts instead of copying the subclass. A brain object is also the slot a LimboAI tree fits into (planned for the Inspector and bosses; check first that its trees can be stepped from a `RefCounted` sim).
 
@@ -333,7 +314,7 @@ Not steps: each lands with the feature that needs it.
 
 - **Targeting.** Hotkeys aim an item with `Item.default_target`. items.md now has him aim the Molotov at any tile in range that is not a wall, a pillar or a full-height prop, with a preview of the 3x3 footprint. That is an aim mode in `CombatInput` (after step 29) that asks the item `can_target(sim, cell)` and `get_area(sim, cell)`, and a footprint in the readout (step 31); `default_target` goes. The readout also says what the fire would do to her tile (shielded or injured), which is a question the item answers without throwing.
 - **Several pinners at once.** Deferred with the enemy types that do it. `PinSystem`'s list of holds and `can_join` are what they need; the per-tick rate is open question 4.
-- **Shouting enemies.** Open question 8. If it lands as suggested, a shout is `_broadcast_alert` over a noise radius to enemies of the caller's kind, and needs no follower state.
+- **Shouting enemies.** Open question 8. If it lands as suggested, a shout is `DetectionSystem.broadcast_alert` over a noise radius to enemies of the caller's kind, and needs no follower state.
 - **Sprint.** Two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so every key press stays one tick and he still needs no accumulator.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.

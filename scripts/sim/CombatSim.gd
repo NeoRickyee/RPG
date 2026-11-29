@@ -16,10 +16,11 @@ extends RefCounted
 ##      frees her, she may turn or escape-dash on the same tick (`on_heroine_freed`).
 ##   3. Actions: every AI unit gets `base_tick_energy_threshold` energy. The heroine, then the enemies in list
 ##      order, act while they can pay their current cost: each action is decided by the unit and applied here
-##      (`_take_action`). A chasing enemy looks for its target before each of its actions (`Enemy.look_mid_turn`),
-##      which may stop its turn.
-##   4. Resolution, system by system: fire burns and dies down (`FireSystem.tick`), fog pings age (`PlayerSight.tick`), enemies hear the
-##      noises still going (`NoiseSystem.tick`), the scent pulse fires and enemies look and alert each other
+##      (`_take_action`). An investigating enemy looks before its turn and may go to `!` and chase at once
+##      (`Enemy.look_before_turn`); a chasing or investigating one looks before each of its actions
+##      (`Enemy.look_mid_turn`), which may stop its turn.
+##   4. Resolution, system by system: fire burns and dies down (`FireSystem.tick`), enemies hear the
+##      noises still going (`NoiseSystem.tick`), her scent spreads and enemies look and alert each other
 ##      (`DetectionSystem.tick`), every enemy on `!` next to her or him
 ##      makes contact (`DetectionSystem.make_contacts`), fights exchange blows, those that arrived this tick
 ##      included (`FightSystem.tick`), and contact is checked once more for a fighter now on her back tile.
@@ -149,7 +150,6 @@ func advance_tick() -> Array[CombatEvent]:
 	# 4. Resolution. Contact comes before the exchange, so an enemy that arrives fights on that tick, and again
 	# after it, for a fighter her strike turned her back on (or a collapse from its hits).
 	fires.tick()
-	player_sight.tick()
 	noise.tick()
 	detection.tick()
 	detection.make_contacts(fled_fire)
@@ -165,16 +165,25 @@ func advance_tick() -> Array[CombatEvent]:
 	return events
 
 
-## One enemy's turn. Before each action a chasing enemy looks for its target; if that look stops its turn
-## (it freezes on `?` for someone new), the rest of the turn is dropped. Contact comes at the end of the tick,
-## except for an enemy that started its turn in fire: it spends the tick getting out and grabs nobody.
+## One enemy's turn. First a look that may put it on `!`, which alerts its allies and sets its pace for this turn.
+## Before each action a chasing or investigating enemy looks again; if that look stops its turn (it freezes on `?`
+## for someone new, or an investigator spots someone and chases from the next tick), the rest of the turn is
+## dropped. Contact comes at the end of the tick, except for an enemy that started its turn in fire: it spends the
+## tick getting out and grabs nobody.
 func _take_enemy_turn(enemy: Enemy, grant: int) -> void:
+	var spotted: Unit = enemy.look_before_turn(world)
+	if spotted != null:
+		detection.broadcast_alert(enemy, spotted, spotted.cell)
 	var cost: int = enemy.get_action_energy_cost(world)
 	var turn := {"first": true}
 	enemy.energy.run_turn(grant, cost, func() -> void:
 		var steps_left: int = 1 + enemy.energy.value / maxi(1, cost)
+		var was_alerted: bool = enemy.is_alerted()
 		var stops: bool = enemy.look_mid_turn(world, steps_left, turn.first)
 		turn.first = false
+		if not was_alerted and enemy.is_alerted():
+			var target: Unit = enemy.select_chase_target(world)
+			detection.broadcast_alert(enemy, target, enemy.last_seen_cell(target))
 		if stops:
 			enemy.energy.clear()
 			return

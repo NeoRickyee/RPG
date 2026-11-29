@@ -81,20 +81,3 @@ func test_a_unit_is_seen_when_any_of_its_tiles_is() -> void:
 	assert_true(sim.player_sight.sees(wide), "Its anchor is out of sight, its other tile is in his halo")
 	put(wide, Vector2i(5, 4))
 	assert_false(sim.player_sight.sees(wide), "Neither tile is in sight")
-
-
-func test_a_scent_ping_marks_an_enemy_in_the_fog_for_two_ticks() -> void:
-	_he_looks_away([
-		"##########",
-		"#&@......#",
-		"#........#",
-		"#.......a#",
-		"##########",
-	])
-	hold_her_still()
-	sim.log.add(CombatEvents.ScentPicked.new(enemy(&"a")))
-	assert_true(sim.player_sight.is_detected(enemy(&"a")), "The ping marks it")
-	sim.command_wait()
-	assert_true(sim.player_sight.has_ping_at(Vector2i(8, 3)), "Still there after one tick")
-	sim.command_wait()
-	assert_false(sim.player_sight.has_ping_at(Vector2i(8, 3)), "Gone after two")

@@ -26,7 +26,6 @@ extends Resource
 @export_group("Scent and Suppression")
 @export var aura_scent_radius_min: float = 3.5 ## Radius in tiles at 0 instability
 @export var aura_scent_radius_max: float = 8.0 ## Radius in tiles at 100 instability
-@export var aura_pulse_interval_ticks: int = 3 ## A scent pulse every N combat ticks
 @export var hold_close_instability_per_tick: float = 2.5 ## Instability per tick during [Hold Close]
 
 @export_group("Pins")

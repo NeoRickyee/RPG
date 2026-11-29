@@ -14,20 +14,16 @@ func _init(p_sim: CombatSim) -> void:
 	_sim_ref = weakref(p_sim)
 
 
-## Her scent pulse, then every enemy looks and alerts spread.
+## Her scent, then every enemy looks and alerts spread.
 func tick() -> void:
-	_emit_scent_pulse()
+	_spread_scent()
 	_look()
 
 
-## Every `aura_pulse_interval_ticks`, enemies inside her scent ring pick up her scent (`Enemy.receive_mana_scent_pulse`)
-## (the player sees a fog ping where they stand, `PlayerSight`).
-func _emit_scent_pulse() -> void:
-	var interval: int = sim.balance.aura_pulse_interval_ticks
-	if interval <= 0 or sim.tick_count % interval != 0:
-		return
+## Every tick, enemies inside her scent ring smell her (`Enemy.smell`); one that just picked it up is logged.
+func _spread_scent() -> void:
 	for enemy in sim.enemies:
-		if enemy.receive_mana_scent_pulse(sim.world):
+		if enemy.smell(sim.world):
 			sim.log.add(CombatEvents.ScentPicked.new(enemy))
 
 
@@ -40,7 +36,7 @@ func _look() -> void:
 			continue
 		var seen: Enemy.VisionResult = enemy.evaluate_vision(sim.world)
 		if seen.transitioned_to_alert:
-			_broadcast_alert(enemy, seen.target, seen.target_cell)
+			broadcast_alert(enemy, seen.target, seen.target_cell)
 
 
 ## An enemy holding him watches all around (stealth.md, Vision). Seeing her, it notices her a step at a time (`?`,
@@ -59,7 +55,7 @@ func _look_while_holding_him(enemy: Enemy) -> void:
 
 
 ## An enemy that raised `!` on `target` alerts its allies in range, about that target only.
-func _broadcast_alert(source: Enemy, target: Unit, target_cell: Vector2i) -> void:
+func broadcast_alert(source: Enemy, target: Unit, target_cell: Vector2i) -> void:
 	for other in sim.enemies:
 		if other == source or not other.is_active() or sim.world.is_engaged(other):
 			continue

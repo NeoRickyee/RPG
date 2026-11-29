@@ -2,25 +2,8 @@ class_name PlayerSight
 extends RefCounted
 ## Fog of war (stealth.md, Vision): what the player sees and what he has sensed without seeing. He sees with his
 ## cone, his sense halo and his own tile, plus camera and fire light; her sight is never shared. `sees(unit)` is the
-## one question for a unit, asked for enemies and for her alike: the pawns, her scent ring, the portrait and
-## full-screen event art read it. Fog pings are the `~` an enemy leaves where it picks up her scent
-## (`CombatEvents.ScentPicked`), shown in the fog for `SCENT_PING_TTL_TICKS`.
-
-## Ticks a scent ping stays on the map.
-const SCENT_PING_TTL_TICKS: int = 2
-
-
-## A `~` left where an enemy picked up her scent.
-class FogPing:
-	var cell: Vector2i
-	var ttl_ticks: int
-
-	func _init(p_cell: Vector2i, p_ttl: int) -> void:
-		cell = p_cell
-		ttl_ticks = p_ttl
-
-
-var pings: Array[FogPing] = []
+## one question for a unit, asked for enemies and for her alike: the pawns, the fades, her scent ring, the portrait
+## and full-screen event art read it. Nothing out of sight is marked: there is no free radar (stealth.md).
 
 ## The combat it belongs to, held weakly (the combat owns this object).
 var sim: CombatSim:
@@ -34,15 +17,6 @@ var _seen_key: Array = []
 
 func _init(p_sim: CombatSim) -> void:
 	_sim_ref = weakref(p_sim)
-	p_sim.log.logged.connect(_on_event_logged)
-
-
-## Pings age by one tick.
-func tick() -> void:
-	for i in range(pings.size() - 1, -1, -1):
-		pings[i].ttl_ticks -= 1
-		if pings[i].ttl_ticks <= 0:
-			pings.remove_at(i)
 
 
 ## His vision cone (tile units). `into_blockers` extends it across the first wall or prop it hits (for lighting).
@@ -85,25 +59,3 @@ func sees(unit: Unit) -> bool:
 		if sees_cell(cell):
 			return true
 	return false
-
-
-## He sees it, or a fog ping marks one of its tiles.
-func is_detected(enemy: Enemy) -> bool:
-	if sees(enemy):
-		return true
-	for cell in enemy.get_cells():
-		if has_ping_at(cell):
-			return true
-	return false
-
-
-func has_ping_at(cell: Vector2i) -> bool:
-	for ping in pings:
-		if ping.cell == cell:
-			return true
-	return false
-
-
-func _on_event_logged(event: CombatEvent) -> void:
-	if event is CombatEvents.ScentPicked:
-		pings.append(FogPing.new((event as CombatEvents.ScentPicked).enemy.cell, SCENT_PING_TTL_TICKS))

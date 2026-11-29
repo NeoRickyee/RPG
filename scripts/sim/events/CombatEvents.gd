@@ -40,7 +40,7 @@ class Turned extends CombatEvent:
 		return "%s turns to %s" % [unit_name(unit), to_facing]
 
 
-## An enemy picked up her scent (the `~` fog ping).
+## An enemy picked up her scent (it shows `~` while he sees it).
 class ScentPicked extends CombatEvent:
 	var enemy: Enemy
 

@@ -27,7 +27,7 @@ func test_his_walking_step_right_behind_a_guard_makes_it_investigate() -> void:
 	var guard_a: PatrolEnemy = _a_guard_with_him_behind()
 	sim.command_move(Vector2i.RIGHT)
 	sim.command_move(Vector2i.RIGHT) # Now on the tile next to it
-	assert_eq(guard_a.state, PatrolEnemy.State.INVESTIGATE_NOISE, "It heard him")
+	assert_eq(guard_a.state, PatrolEnemy.State.INVESTIGATE, "It heard him")
 	assert_eq(guard_a.investigate_target_cell, sim.protagonist.cell, "And heads for where the step was")
 
 
@@ -44,13 +44,13 @@ func test_the_newest_noise_replaces_the_one_it_investigates() -> void:
 	sim.noise.emit(guard_a.cell + Vector2i(0, 1), 4.0)
 	sim.command_wait()
 	assert_eq(guard_a.investigate_target_cell, Vector2i(5, 2), "The newer source")
-	assert_eq(guard_a.state, PatrolEnemy.State.INVESTIGATE_NOISE, "Still investigating")
+	assert_eq(guard_a.state, PatrolEnemy.State.INVESTIGATE, "Still investigating")
 
 
 func test_it_gives_up_once_it_sees_the_source_tile_empty() -> void:
 	var guard_a: PatrolEnemy = _a_guard_with_him_behind()
 	sim.noise.emit(guard_a.cell + Vector2i(2, 0), 3.0) # Ahead of it, in its cone
-	tick_until(func() -> bool: return guard_a.state != PatrolEnemy.State.INVESTIGATE_NOISE, 6)
+	tick_until(func() -> bool: return guard_a.state != PatrolEnemy.State.INVESTIGATE, 6)
 	assert_eq(guard_a.state, PatrolEnemy.State.PATROL, "Nothing there: back to its patrol")
 
 

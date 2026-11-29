@@ -2,7 +2,7 @@ class_name Enemy
 extends Unit
 ## Base class for hostile units: identity, alert state, HP, what it remembers seeing, and the energy cost
 ## its state implies. `CombatSim` only knows this class. Its numbers are its `type` (an `EnemyType` file); how it
-## behaves is a subclass that overrides `decide` (from `Unit`), `evaluate_vision`, `receive_mana_scent_pulse` and
+## behaves is a subclass that overrides `decide` (from `Unit`), `evaluate_vision`, `smell` and
 ## `get_intent_preview_cells`, as `PatrolEnemy` does. Contact, fights and pins are applied by `CombatSim`.
 
 ## What it is doing. Who it knows about, and how alert it is to each, is its `awareness` (`Unit`). Whether it is
@@ -10,10 +10,10 @@ extends Unit
 ## `ALERT`).
 enum State {
 	PATROL = 0,
-	SCENT_DRIFT = 1, ## `~` drifts at half speed toward a scent origin
+	SCENT_DRIFT = 1, ## `~` drifts at half speed toward the tile it last smelled her on
 	SUSPICIOUS = 2, ## `?` 1-tick freeze after first spotting a target
 	ALERT = 3, ## `!` chases the last place it saw a target; alerts allies in range
-	INVESTIGATE_NOISE = 4, ## Heads for the last noise it heard, until it sees that tile and nothing is there
+	INVESTIGATE = 4, ## `?` walks to the newest noise it heard or sighting it lost, until it sees that tile empty
 }
 
 ## Result of one sight check.
@@ -57,14 +57,20 @@ func bind_log(log: CombatLog) -> void:
 	_log_ref = weakref(log) if log != null else null
 
 
-## Scent pulse from the heroine's aura. Returns true when this pulse made the enemy pick up the scent.
-func receive_mana_scent_pulse(_world: WorldView) -> bool:
+## Her scent ring, checked every tick. Returns true when it picks up her scent on this tick (it was not drifting).
+func smell(_world: WorldView) -> bool:
 	return false
 
 
 ## It heard a noise on `noise_cell` (`NoiseSystem`). Its own way of reacting; `PatrolEnemy` investigates.
 func hear(_world: WorldView, _noise_cell: Vector2i) -> void:
 	pass
+
+
+## A look before its turn, before its energy cost is read: an investigating enemy (`?`) that sees him or her goes
+## to `!` here and chases on this tick (stealth.md, Detection). Returns who it raised `!` on, or null.
+func look_before_turn(_world: WorldView) -> Unit:
+	return null
 
 
 ## A look for its target before one of its actions in its turn (`steps_left` counts that action), `first` before the
