@@ -14,11 +14,9 @@ extends RefCounted
 ##   2. Holds: `PinSystem.tick()` adds the instability of the holds on her (a Peak discharges at once, `_on_peak`),
 ##      counts every hold's tick, lets a trap whose time is up go, and lets her break free if she can. Whatever
 ##      frees her, she may turn or escape-dash on the same tick (`on_heroine_freed`).
-##   3. Actions: every AI unit gets `base_tick_energy_threshold` energy. The heroine, then the enemies in list
-##      order, act while they can pay their current cost: each action is decided by the unit and applied here
-##      (`_take_action`). An investigating enemy looks before its turn and may go to `!` and chase at once
-##      (`Enemy.look_before_turn`); a chasing or investigating one looks before each of its actions
-##      (`Enemy.look_mid_turn`), which may stop its turn.
+##   3. Actions: every AI unit gets `base_tick_energy_threshold` energy and acts while it can pay its current cost.
+##      The heroine first, each action decided by her and applied here (`_take_action`); then the enemies, all
+##      together in rounds (`EnemyMoves.run`), so the order of the enemy list changes nothing.
 ##   4. Resolution, system by system: fire burns and dies down (`FireSystem.tick`), enemies hear the
 ##      noises still going (`NoiseSystem.tick`), her scent spreads and enemies look and alert each other
 ##      (`DetectionSystem.tick`), every enemy on `!` next to her or him
@@ -45,6 +43,7 @@ var fires: FireSystem
 var traps: TrapSystem
 var detection: DetectionSystem
 var noise: NoiseSystem
+var enemy_moves: EnemyMoves
 ## Fog of war: what the player sees and senses (`PlayerSight`). Views read it.
 var player_sight: PlayerSight
 var companion: CompanionController
@@ -58,8 +57,6 @@ var tick_count: int = 0
 var is_game_over: bool = false
 ## Drives the random side of a knock-aside. Seed it for reproducible runs.
 var rng := RandomNumberGenerator.new()
-## Parameters the enemy AIs share (`Enemy.blackboard`).
-var blackboard := SquadBlackboard.new()
 ## What the units' brains read (`Unit.decide`). Views and tests read it too.
 var world: WorldView
 
@@ -84,6 +81,7 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	traps = TrapSystem.new(self)
 	detection = DetectionSystem.new(self)
 	noise = NoiseSystem.new(self)
+	enemy_moves = EnemyMoves.new(self)
 	world = WorldView.new(self)
 	player_sight = PlayerSight.new(self)
 	log.logged.connect(_on_event_logged)
@@ -99,7 +97,6 @@ func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing
 
 func add_enemy(enemy: Enemy) -> void:
 	enemy.energy.clear()
-	enemy.blackboard = blackboard
 	enemies.append(enemy)
 	units.append(enemy)
 	enemy.bind_log(log)
@@ -141,13 +138,7 @@ func advance_tick() -> Array[CombatEvent]:
 	# 3. Actions: her, then the enemies.
 	var grant: int = balance.base_tick_energy_threshold
 	heroine.energy.run_turn(grant, heroine.get_action_energy_cost(world), _take_action.bind(heroine))
-	var fled_fire: Array[Enemy] = []
-	for enemy in enemies.duplicate():
-		if world.is_in_fire(enemy):
-			fled_fire.append(enemy)
-		else:
-			blackboard.clear_post(enemy.id, SquadBlackboard.KEY_FIRE_ESCAPE_TARGET) # Out of the fire, its post goes
-		_take_enemy_turn(enemy, grant)
+	var fled_fire: Array[Enemy] = enemy_moves.run(grant)
 
 	# 4. Resolution. Contact comes before the exchange, so an enemy that arrives fights on that tick, and again
 	# after it, for a fighter her strike turned her back on (or a collapse from its hits).
@@ -167,36 +158,9 @@ func advance_tick() -> Array[CombatEvent]:
 	return events
 
 
-## One enemy's turn. First a look that may put it on `!`, which alerts its allies and sets its pace for this turn.
-## Before each action a chasing or investigating enemy looks again; if that look stops its turn (it freezes on `?`
-## for someone new, or an investigator spots someone and chases from the next tick), the rest of the turn is
-## dropped. Contact comes at the end of the tick, except for an enemy that started its turn in fire: it spends the
-## tick getting out and grabs nobody.
-func _take_enemy_turn(enemy: Enemy, grant: int) -> void:
-	var spotted: Unit = enemy.look_before_turn(world)
-	if spotted != null:
-		detection.broadcast_alert(enemy, spotted, spotted.cell)
-	var cost: int = enemy.get_action_energy_cost(world)
-	var turn := {"first": true}
-	enemy.energy.run_turn(grant, cost, func() -> void:
-		var steps_left: int = 1 + enemy.energy.value / maxi(1, cost)
-		var was_alerted: bool = enemy.is_alerted()
-		var stops: bool = enemy.look_mid_turn(world, steps_left, turn.first)
-		turn.first = false
-		if not was_alerted and enemy.is_alerted():
-			var target: Unit = enemy.select_chase_target(world)
-			detection.broadcast_alert(enemy, target, enemy.last_seen_cell(target))
-		if stops:
-			enemy.energy.clear()
-			return
-		_take_action(enemy)
-	)
-
-
-## One action of an AI unit: the unit decides, the sim applies. A turn in place is free: it is applied, and the
-## unit decides again on the same energy; a second turn in place on the same tick is refused
-## (`TurnAction.can_apply`) and does nothing.
-func _take_action(unit: Unit) -> void:
+## What an AI unit does with its next action, after the free turn in place it may take first: the turn is applied
+## and the unit decides again; a second turn on the same tick is dropped (null).
+func decide_for(unit: Unit) -> Action:
 	var action: Action = unit.decide(world)
 	if action is TurnAction:
 		if action.can_apply(self, unit):
@@ -204,6 +168,14 @@ func _take_action(unit: Unit) -> void:
 			action = unit.decide(world)
 		if action is TurnAction:
 			action = null
+	return action
+
+
+## One action of an AI unit: the unit decides, the sim applies. A turn in place is free: it is applied, and the
+## unit decides again on the same energy; a second turn in place on the same tick is refused
+## (`TurnAction.can_apply`) and does nothing.
+func _take_action(unit: Unit) -> void:
+	var action: Action = decide_for(unit)
 	if action != null:
 		action.apply(self, unit)
 		if action.ends_turn:

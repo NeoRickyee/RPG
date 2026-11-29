@@ -4,13 +4,13 @@ The steps that take the code from where it is to where Phase 4 can be built on i
 
 When a step lands, update [architecture.md](tech/architecture.md) if it moved something, and delete the step. Every step deletes the code it replaces in the same change and ports or deletes that code's tests.
 
-What works and stays: the sim is headless and takes its dependencies through `_init`, views only read it, every unit decides an `Action`, everything that happens is in one `CombatLog`, and the room is shown as it is painted. Also kept as they are: the exact vision polygons and the mask shader, `AStar2D` for paths, JSON saves, the mana math and the energy accumulator.
+What works and stays: the sim is headless and takes its dependencies through `_init`, views only read it, every unit decides an `Action`, everything that happens is in one `CombatLog`, and the room is shown as it is painted. Also kept as they are: the exact vision polygons and the mask shader, `AStar2D` for her paths, JSON saves, the mana math and the energy accumulator.
 
 ## The order in short
 
 | Stage | Steps | Why here |
 |---|---|---|
-| E. Units, brains and actions | 22–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
+| E. Units, brains and actions | 23–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 26–27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
@@ -19,21 +19,6 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 Stage E is the core. G and H can be taken in any order.
 
 ## E. Units, brains and actions
-
-### 22. Enemies move by distance maps and one resolver
-
-**Why.** Each enemy decides and steps before the next one decides, so the order of the enemy list leaks into outcomes. stealth.md also asks for a preview of where a chaser will be after its next tick, and heroine.md has her act on the same answer (she Dash-Strikes a chaser that will reach him on its next move); both run an enemy's move ahead of time, which only this resolver can answer truthfully. Deciding already changes nothing, so it is safe to ask. In a corridor the rear enemy of a line loses its step when it comes first in the list; a group running out of fire through one door burns an extra tick by list order (open question 3); two patrols meeting head-on in a corridor one tile wide block each other for good. Goals are also sets of tiles: a chaser wants any of the 4 tiles next to its target, an enemy in fire any tile that does not burn.
-
-**Gain.** No outcome depends on list order. Chasers surround her instead of queueing. The fire escape is one more goal. The chase preview runs the same code as the real move, and the drawn preview and her protective Dash read one answer, so what is shown is what happens.
-
-**Do.**
-- [ ] `DistanceMap`: one breadth-first search from a set of goal tiles, shared by every enemy with the same goal and the same blockers. Moving enemies are passable and standing ones (fighting, pinning, waiting) are walls; he is passable to a chaser of her (knock-aside) and the goal of a chaser of him.
-- [ ] The enemy pass runs in rounds: round 1 is every enemy's first action, round 2 the second action of those that have one. In a round each enemy ranks its choices from the positions at the start of the round: every neighbouring tile that lowers its distance, best first, and among equals one after which its target is in its cone (stealth.md). The looks between steps (stealth.md, Tracking) run between rounds.
-- [ ] Enemies take their turn in a round closest to their goal first, then by id. Each takes its best choice that is empty at that moment; nobody swaps places. Whoever is left gets one more sweep, then waits, and its action is spent.
-- [ ] Head-on: a blocked enemy rebuilds its map with the blocker as a wall and takes another route if there is one; a patrol blocked for `patrol_blocked_ticks` turns back to its previous waypoint.
-- [ ] The fire escape is the goal set "every tile that does not burn". Write the answer to open question 3 into its doc, and delete the `SquadBlackboard` post if nothing else reads it.
-- [ ] `WorldView.cells_reached_next_tick(enemy)`: the tiles its next tick takes it through, run by the same resolver without changing anything. Drawn for chasers he can see (step 31) and read by her brain (step 24), where the forecast also uses it for the tick each enemy arrives. A chaser's move depends on where he and she step first, so the drawn preview assumes they stand still, and her brain asks it once for each step she considers.
-- [ ] Delete `PatrolEnemy.next_step_toward` and the per-enemy path calls the maps replace.
 
 ### 23. Every AI unit has a brain; a kind of enemy is data
 
@@ -64,8 +49,8 @@ Stage E is the core. G and H can be taken in any order.
 - [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 31).
 - [ ] What a known chaser behind her changes, by stance: in `PASSIVE_FOLLOW` nothing (she keeps following, and the `[F]` mark on the chaser is the player's answer); in `HOLD_COVER` she holds her tile and turns to it; in `AUTONOMOUS_PURGE` her brain decides. Her ambush from cover is a step and an attack on one tick (step 7).
 - [ ] Her turn stops when a spend Peaks her: whatever else she planned for the tick is dropped and costs nothing (mana.md, "Spending to zero"). The loop that runs her actions checks what `spend_mana` returns (step 37).
-- [ ] The follow step refuses a tile that a cone she sees will cover after its enemy's next move (`cells_reached_next_tick`, step 22), given that step of hers, for every step. This replaces the `step_index` brake in `plan_follow_step`.
-- [ ] The protective Dash-Strike is the first thing `decide` checks, in every stance: a chaser whose next tick reaches him (step 22) and that she could Dash-Strike (step 25).
+- [ ] The follow step refuses a tile that a cone she sees will cover after its enemy's next move (`WorldView.cells_reached_next_tick`), given that step of hers, for every step. This replaces the `step_index` brake in `plan_follow_step`.
+- [ ] The protective Dash-Strike is the first thing `decide` checks, in every stance: a chaser whose next tick reaches him (`cells_reached_next_tick`) and that she could Dash-Strike (step 25).
 
 ### 25. Orders, actions, and one validity rule
 
@@ -275,10 +260,9 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 Not steps: each lands with the feature that needs it.
 
 - **Targeting.** Hotkeys aim an item with `Item.default_target`. items.md now has him aim the Molotov at any tile in range that is not a wall, a pillar or a full-height prop, with a preview of the 3x3 footprint. That is an aim mode in `CombatInput` (after step 29) that asks the item `can_target(sim, cell)` and `get_area(sim, cell)`, and a footprint in the readout (step 31); `default_target` goes. The readout also says what the fire would do to her tile (shielded or injured), which is a question the item answers without throwing.
-- **Several pinners at once.** Deferred with the enemy types that do it. `PinSystem`'s list of holds and `can_join` are what they need; the per-tick rate is open question 4.
-- **Shouting enemies.** Open question 8. If it lands as suggested, a shout is `DetectionSystem.broadcast_alert` over a noise radius to enemies of the caller's kind, and needs no follower state.
+- **Several pinners at once.** Deferred with the enemy types that do it. `PinSystem`'s list of holds and `can_join` are what they need; the per-tick rate is open question 3.
+- **Shouting enemies.** Open question 7. If it lands as suggested, a shout is `DetectionSystem.broadcast_alert` over a noise radius to enemies of the caller's kind, and needs no follower state.
 - **Sprint.** Two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so every key press stays one tick and he still needs no accumulator.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
 - **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 39); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.
-- **Fire escape coordination.** The `SquadBlackboard` post is written and not read until open question 3 is answered.

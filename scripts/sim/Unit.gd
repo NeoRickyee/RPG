@@ -14,7 +14,7 @@ enum Side {
 	BACK = 3,
 }
 
-## Its name in the log and on the squad blackboard: an enemy's own id, `&"protagonist"`, `&"heroine"`.
+## Its name in the log: an enemy's own id, `&"protagonist"`, `&"heroine"`.
 var id: StringName = &"unit"
 var cell: Vector2i = Vector2i.ZERO
 ## Which way it looks. Setting it to a new value is a turn, logged as `CombatEvents.Turned`, a step's turn included.

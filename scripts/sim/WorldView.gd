@@ -14,6 +14,7 @@ var heroine: Heroine
 ## The sim's own lists (never copies), so the view is always current.
 var units: Array[Unit]
 var enemies: Array[Enemy]
+var _moves: EnemyMoves
 
 ## The last answer of `get_enemy_vision_cells` and what the enemies looked like when it was computed.
 var _vision_cells: Dictionary[Vector2i, bool] = {}
@@ -31,6 +32,7 @@ func _init(sim: CombatSim) -> void:
 	units = sim.units
 	enemies = sim.enemies
 	fires = sim.fires
+	_moves = sim.enemy_moves
 
 
 # ==============================================================================
@@ -149,6 +151,17 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 # ==============================================================================
 # Who is busy with whom
 # ==============================================================================
+
+## The tiles `enemy` walks through on its next tick (starting with its own), every enemy moving as the real tick
+## would move it, with him and her standing still (`EnemyMoves.cells_reached_next_tick`).
+func cells_reached_next_tick(enemy: Enemy) -> Array[Vector2i]:
+	return _moves.cells_reached_next_tick(enemy)
+
+
+## Its own next `steps` tiles toward where it is going (starting with its own), others standing still.
+func planned_path(enemy: Enemy, steps: int) -> Array[Vector2i]:
+	return _moves.planned_path(enemy, steps)
+
 
 ## Holding someone or fighting her: not free to move, look around or react to alerts.
 func is_engaged(enemy: Enemy) -> bool:

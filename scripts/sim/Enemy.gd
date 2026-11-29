@@ -46,8 +46,6 @@ var is_incapacitated: bool = false
 ## Cell a drifting or investigating enemy is heading to: the scent origin, or the noise it heard.
 var investigate_target_cell: Vector2i = Grid.NO_CELL
 
-## Board shared by every enemy in the combat (set by `CombatSim.add_enemy`).
-var blackboard: SquadBlackboard = null
 
 
 ## Her scent ring, checked every tick. Returns true when it picks up her scent on this tick (it was not drifting).
@@ -57,6 +55,16 @@ func smell(_world: WorldView) -> bool:
 
 ## It heard a noise on `noise_cell` (`NoiseSystem`). Its own way of reacting; `PatrolEnemy` investigates.
 func hear(_world: WorldView, _noise_cell: Vector2i) -> void:
+	pass
+
+
+## What it does instead of a step it cannot take (already where it is going, or blocked): a free turn, or null.
+func idle_action(_world: WorldView) -> Action:
+	return null
+
+
+## At the end of the enemy pass: whether it was blocked this tick and could not move at all (`EnemyMoves`).
+func note_blocked(_world: WorldView, _was_blocked: bool) -> void:
 	pass
 
 

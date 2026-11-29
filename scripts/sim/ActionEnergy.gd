@@ -14,15 +14,29 @@ var _skips_next_turn: bool = false
 ## Grants one tick of energy and calls `act` once per affordable action.
 ## `cost` is fixed for the whole turn; `act` may zero `value` to end the turn early.
 func run_turn(grant: int, cost: int, act: Callable) -> void:
+	if not grant(grant):
+		return
+	while try_spend(cost):
+		act.call()
+
+
+## Grants one tick of energy. False, with nothing granted, when this turn is skipped (`skip_next_turn`).
+func grant(amount: int) -> bool:
 	if _skips_next_turn:
 		_skips_next_turn = false
 		value = 0
-		return
+		return false
+	value += amount
+	return true
+
+
+## Pays for one action at `cost`, when it can.
+func try_spend(cost: int) -> bool:
 	var action_cost: int = maxi(1, cost)
-	value += grant
-	while value >= action_cost:
-		value -= action_cost
-		act.call()
+	if value < action_cost:
+		return false
+	value -= action_cost
+	return true
 
 
 ## How many actions the unit gets on the next tick at `cost`.

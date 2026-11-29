@@ -6,7 +6,7 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 
 | Area | Target | Graybox today |
 |---|---|---|
-| Pathfinding | `AStar2D`, 4 directions | Same |
+| Pathfinding | `AStar2D`, 4 directions | `AStar2D` for her paths; breadth-first distance maps for enemies (`DistanceMap`) |
 | Map | `TileMapLayer` painted in the editor, `RoomProp` scenes for furniture | Same (see [room-authoring.md](room-authoring.md)) |
 | Vision and fog | Exact visibility shapes from the sim, lit through a mask shader | Same: `Sight.shape`, `VisionMask`, `scene_lit.gdshader` |
 | AI | `LimboAI` behaviour trees and state machines | Hand-written state machines (`PatrolEnemy`, `CompanionController`) |
@@ -38,6 +38,7 @@ Combat rules run headless in `scripts/sim/` (`RefCounted`, no scene tree). Views
 | `NoiseSystem` | Noise (stealth.md): `emit(cell, radius, ticks)` is the one way to make one (his and her steps, an enemy's hit, the Molotov, a trap springing, her Peak bloom), and each tick the noises still going reach the enemies in their radius (`Enemy.hear`), which investigate the newest. |
 | `PlayerSight` | Fog of war (`sim.player_sight`): his cone and halo shapes, the tiles he sees (cached until he moves or turns), `sees_cell`, and `sees(unit)`, the one question for a unit, true when any of its tiles is seen or lit; a hold does not show through the fog. Nothing out of sight is marked. |
 | `DetectionSystem` | Her scent, every tick (`Enemy.smell`), the enemies' look at the end of each tick and the alerts it spreads, an enemy holding him watching all round, and contact (`check_contact`: fight or hold by the tile an enemy stands on). |
+| `EnemyMoves`, `DistanceMap`, `WalkAction` | The enemies' part of a tick (`sim.enemy_moves`), in rounds: every enemy looks, decides from the positions at the start of the round, and the walkers' steps are resolved together, closest to its goal first, on a `DistanceMap` (one breadth-first search from a set of goal tiles, shared by enemies with the same goals and walls). An enemy decides a `WalkAction` (where it wants to go), never the tile it steps onto. The same rounds run on paper for `WorldView.cells_reached_next_tick` (the chase preview) and `planned_path` (an enemy's intent arrow and its own plan), which change nothing. |
 | `Inventory` | What the protagonist carries: a count per `Item`, the heavy-slot limit, and the crystal's charge. `GameState` keeps it across days and saves it. |
 | `Item` (`scripts/sim/items/`, files in `data/items/`) | One kind of carried thing. The file says how it is carried (slot, cap, whether using it uses it up); the script says when it can be used and what it does (`MolotovItem`, `CrystalItem`). `UseItemAction` asks the item, so a new item is a new script and file, listed in `Items`. |
 | `EnemyType` (`data/EnemyType.gd`, files in `data/enemies/`) | One kind of enemy: its numbers (HP, hit cost, vision range, speed in each state) and the `Enemy` subclass that decides for it (`behaviour`). `create` builds one; `EnemyTypes` lists them by name. |

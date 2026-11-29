@@ -123,13 +123,9 @@ func test_a_burning_enemy_runs_for_the_nearest_safe_tile() -> void:
 	], {"a": Vector2.LEFT})
 	var burner: PatrolEnemy = enemy(&"a")
 	assert_true(sim.command_use_item(Items.MOLOTOV, burner.cell), "Thrown at it")
-	var posted: Variant = sim.blackboard.get_post(&"a", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET)
-	assert_true(posted is Vector2i and not _burning(posted as Vector2i), "It posts the safe tile it runs for")
 	tick_until(func() -> bool: return not _burning(burner.cell), 3)
 	assert_false(_burning(burner.cell), "It is out within three ticks")
 	assert_true(burner.is_active(), "And alive")
-	sim.command_wait()
-	assert_true(sim.blackboard.get_post(&"a", SquadBlackboard.KEY_FIRE_ESCAPE_TARGET) == null, "Out of the fire it withdraws its post")
 
 
 func test_an_enemy_outside_never_walks_into_fire() -> void:

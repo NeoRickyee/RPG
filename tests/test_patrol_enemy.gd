@@ -1,6 +1,6 @@
 extends "res://tests/SimTest.gd"
 ## `PatrolEnemy` and how enemies move among each other: scent, the `?` grace tick, the chase, knocking him
-## aside, fire, and the squad blackboard (`docs/design/stealth.md`, `docs/design/combat.md`).
+## aside, and fire (`docs/design/stealth.md`, `docs/design/combat.md`).
 
 
 ## A guard two tiles from her, inside her 3.5-tile aura, with a pillar next to him.
@@ -55,7 +55,7 @@ func test_deciding_changes_nothing() -> void:
 	var first: Action = guard_a.decide(sim.world)
 	var second: Action = guard_a.decide(sim.world)
 	assert_eq(guard_a.current_waypoint_index, 0, "Standing on its waypoint, deciding does not move it on")
-	assert_eq((second as StepAction).to_cell, (first as StepAction).to_cell, "Asked again, it gives the same answer")
+	assert_eq((second as WalkAction).target, (first as WalkAction).target, "Asked again, it gives the same answer")
 	assert_eq(guard_a.get_intent_preview_cells(sim.world, 2), [guard_a.cell, Vector2i(6, 2), Vector2i(7, 2)] as Array[Vector2i], "Which the preview shows")
 
 
@@ -73,6 +73,25 @@ func test_a_patrol_moves_on_when_it_reaches_its_waypoint() -> void:
 	sim.command_wait()
 	assert_eq(guard_a.cell, Vector2i(6, 2), "It walked to its next waypoint")
 	assert_eq(guard_a.decide_goal(sim.world), Vector2i(5, 2), "And now heads back to the first")
+
+
+func test_a_patrol_walks_its_whole_route() -> void:
+	scene([
+		"############",
+		"#a.........#",
+		"############",
+		"############",
+		"############",
+		"############",
+		"#@&........#",
+		"############",
+	]) # The pair is out of reach of her scent
+	var guard_a: PatrolEnemy = enemy(&"a")
+	guard_a.patrol_waypoints = [Vector2i(1, 1), Vector2i(10, 1)] as Array[Vector2i]
+	tick_until(func() -> bool: return guard_a.cell == Vector2i(10, 1), 12)
+	assert_eq(guard_a.cell, Vector2i(10, 1), "It walks from its first waypoint to the far one")
+	tick_until(func() -> bool: return guard_a.cell == Vector2i(1, 1), 12)
+	assert_eq(guard_a.cell, Vector2i(1, 1), "And back")
 
 
 func test_inside_her_aura_an_enemy_starts_a_slow_drift() -> void:
@@ -363,17 +382,6 @@ func test_an_engaged_enemy_takes_no_step() -> void:
 	sim.detection.check_contact(front)
 	assert_true(sim.world.is_engaged(front), "It is busy with her")
 	assert_null(front.decide(sim.world).get("to_cell"), "Its action is not a step")
-
-
-func test_enemies_in_one_combat_share_a_blackboard() -> void:
-	scene([
-		"#####",
-		"#&@.#",
-		"#a.b#",
-		"#####",
-	])
-	assert_eq(enemy(&"a").blackboard, sim.blackboard, "The first")
-	assert_eq(enemy(&"b").blackboard, sim.blackboard, "And the second")
 
 
 func test_a_chaser_that_loses_him_heads_one_tile_past_where_it_last_saw_his_move() -> void:
