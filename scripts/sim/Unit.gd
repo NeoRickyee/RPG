@@ -31,12 +31,14 @@ var facing: Vector2:
 			log.add(CombatEvents.Turned.new(self, before, value))
 var energy: ActionEnergy = ActionEnergy.new()
 ## The tiles it has passed through since the end of the last tick, in order, starting where it stood then. What an
-## enemy that lost sight of it knows of its move is read from this (`PatrolEnemy`, stealth.md Tracking).
+## enemy that lost sight of it knows of its move is read from this (`PatrolSenses`, stealth.md Tracking).
 var moved_through: Array[Vector2i] = []
 ## Who it knows about, and how (`Awareness`): an enemy's memory of him and her, and later her record of enemies.
 var awareness: Dictionary[Unit, Awareness] = {}
 ## It has turned in place (`TurnAction`) this tick, so it may not again until the next one (stealth.md, Turning).
 var turned_in_place: bool = false
+## What it does, for an AI unit (`Brain`): its decisions and its pace. Null for him: the player decides.
+var brain: Brain = null
 
 var _facing: Vector2 = Vector2.RIGHT
 ## The log of the combat it is in (`bind_log`), held weakly: the log's events hold the unit.
@@ -64,9 +66,9 @@ func place(p_cell: Vector2i, p_facing: Vector2) -> void:
 	_facing = p_facing
 
 
-## Energy one action costs in the unit's current state (its speed).
+## Energy one action costs the unit now (its speed): its brain's pace.
 func get_action_energy_cost(world: WorldView) -> int:
-	return world.balance.base_tick_energy_threshold
+	return brain.pace(self, world) if brain != null else world.balance.base_tick_energy_threshold
 
 
 ## Up and able to act: not knocked out, down or collapsed.
@@ -89,9 +91,9 @@ func get_viewer(world: WorldView) -> Viewer:
 	return Viewer.new(cell, facing, world.balance.player_vision_tiles, world.balance.vision_cone_angle_deg)
 
 
-## What the unit does with its next action, or null to do nothing and keep its energy.
-func decide(_world: WorldView) -> Action:
-	return null
+## What the unit does with its next action (its brain decides), or null to do nothing and keep its energy.
+func decide(world: WorldView) -> Action:
+	return brain.decide(self, world) if brain != null else null
 
 
 ## Which side of this unit `other_cell` is on, from its facing snapped to the nearest cardinal: the tile ahead is

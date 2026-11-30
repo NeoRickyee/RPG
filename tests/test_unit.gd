@@ -30,11 +30,11 @@ func test_a_slanted_facing_counts_as_the_nearest_cardinal() -> void:
 func test_every_unit_has_an_id_for_the_log() -> void:
 	assert_eq(Protagonist.new().id, &"protagonist", "Him")
 	assert_eq(Heroine.new(HeroineBody.new(), CompanionController.new()).id, &"heroine", "Her")
-	assert_eq(PatrolEnemy.new(&"guard_3").id, &"guard_3", "An enemy keeps the id it was placed with")
+	assert_eq(Enemy.new(&"guard_3").id, &"guard_3", "An enemy keeps the id it was placed with")
 
 
 func test_a_knocked_out_enemy_and_a_downed_protagonist_lie_on_the_floor_and_block_nobody() -> void:
-	var knocked_out := PatrolEnemy.new()
+	var knocked_out := Enemy.new()
 	knocked_out.incapacitate()
 	var downed := Protagonist.new()
 	downed.is_downed = true

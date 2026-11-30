@@ -85,10 +85,10 @@ func scene(rows: Array[String], facings: Dictionary = {}, types: Dictionary = {}
 
 
 ## The enemy with this id: the letter it was drawn with in `scene`.
-func enemy(id: StringName) -> PatrolEnemy:
+func enemy(id: StringName) -> Enemy:
 	for candidate in sim.enemies:
 		if candidate.id == id:
-			return candidate as PatrolEnemy
+			return candidate as Enemy
 	assert(false, "No enemy '%s' in this combat" % id)
 	return null
 
@@ -114,15 +114,15 @@ func set_energy(unit: Unit, value: int) -> void:
 
 
 ## An unalerted enemy standing guard on `cell`, of the patrol type unless one is given.
-func guard(id: StringName, cell: Vector2i, facing := Vector2.LEFT, type: EnemyType = null) -> PatrolEnemy:
-	var new_enemy := PatrolEnemy.new(id, cell, facing, [cell], type)
+func guard(id: StringName, cell: Vector2i, facing := Vector2.LEFT, type: EnemyType = null) -> Enemy:
+	var new_enemy := Enemy.new(id, cell, facing, [cell], type)
 	sim.add_enemy(new_enemy)
 	return new_enemy
 
 
 ## The enemy drawn as `id`, which has now seen the heroine where she stands and is chasing her.
-func chaser(id: StringName) -> PatrolEnemy:
-	var drawn: PatrolEnemy = enemy(id)
+func chaser(id: StringName) -> Enemy:
+	var drawn: Enemy = enemy(id)
 	alert(drawn, sim.heroine)
 	return drawn
 
@@ -188,13 +188,13 @@ func assert_approx(actual: float, expected: float, message: String, eps: float =
 
 
 ## An enemy two tiles wide (its anchor and the tile to its right), for rules that must hold for big units.
-class WideEnemy extends PatrolEnemy:
+class WideEnemy extends Enemy:
 	func get_cells() -> Array[Vector2i]:
 		return [cell, cell + Vector2i.RIGHT] as Array[Vector2i]
 
 
 ## A `WideEnemy` with its anchor on `cell`, alerted on her.
-func wide_chaser(cell: Vector2i) -> PatrolEnemy:
+func wide_chaser(cell: Vector2i) -> Enemy:
 	var wide := WideEnemy.new(&"wide", cell, Vector2.LEFT, [cell])
 	sim.add_enemy(wide)
 	alert(wide, sim.heroine)

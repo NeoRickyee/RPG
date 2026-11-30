@@ -12,7 +12,7 @@ func _step_of(enemy: Enemy, events: Array[CombatEvent]) -> CombatEvents.UnitMove
 
 
 ## An enemy two tiles behind her reaches her and pins her at TIER_2 on the first tick.
-func _sneak_behind_her() -> PatrolEnemy:
+func _sneak_behind_her() -> Enemy:
 	scene([
 		"######",
 		"#a.&@#",
@@ -78,7 +78,7 @@ func test_stepping_into_contaminated_water_spoils_the_crystal_he_carries() -> vo
 # ==============================================================================
 
 func test_a_tick_returns_what_happened_in_order() -> void:
-	var sneak: PatrolEnemy = _sneak_behind_her()
+	var sneak: Enemy = _sneak_behind_her()
 	var events: Array[CombatEvent] = sim.advance_tick()
 	var moved: CombatEvents.UnitMoved = _step_of(sneak, events)
 	assert_true(moved != null and moved.is_step, "The enemy's step")
@@ -98,7 +98,7 @@ func test_a_tick_returns_only_what_happened_since_the_last_one() -> void:
 
 
 func test_a_pin_that_ends_in_a_peak_is_logged_as_peak_discharge_and_release() -> void:
-	var sneak: PatrolEnemy = _sneak_behind_her()
+	var sneak: Enemy = _sneak_behind_her()
 	for _i in range(10):
 		sim.advance_tick()
 		if sim.log.last_of_kind(CombatEvents.PinEnded) != null:

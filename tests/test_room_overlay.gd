@@ -52,7 +52,7 @@ func test_a_lit_enemy_shows_where_it_will_walk() -> void:
 		"#########",
 	])
 	# It walks up and down the column under the camera.
-	sim.add_enemy(PatrolEnemy.new(&"walker", Vector2i(6, 2), Vector2.DOWN, [Vector2i(6, 2), Vector2i(6, 5)]))
+	sim.add_enemy(Enemy.new(&"walker", Vector2i(6, 2), Vector2.DOWN, [Vector2i(6, 2), Vector2i(6, 5)]))
 	overlay.refresh()
 	assert_gt(overlay.intent_arrows.size(), 0, "Its patrol route is drawn under the camera's light")
 

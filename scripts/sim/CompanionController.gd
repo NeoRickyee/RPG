@@ -1,5 +1,5 @@
 class_name CompanionController
-extends RefCounted
+extends Brain
 ## The heroine's brain: what she does with each action (`decide`), the path she will walk next tick, when she
 ## joins the protagonist's step, and the checks behind `[Q]`, `[Hold Close]` and the Dash. It keeps no state of
 ## its own: every method reads a `WorldView`, and `CombatSim` applies the `Action` it returns.
@@ -12,7 +12,7 @@ extends RefCounted
 
 ## Her next action, in priority order: leave fire, keep fighting, go for the enemy holding him, bring him back
 ## when he is down, then regroup with him. Null means "no step, but the turn goes on".
-func decide(world: WorldView) -> Action:
+func decide(_unit: Unit, world: WorldView) -> Action:
 	var heroine: Heroine = world.heroine
 	var map: SimGridMap = world.map
 	if not world.heroine_can_act():
@@ -49,6 +49,14 @@ func decide(world: WorldView) -> Action:
 	if next == heroine.cell:
 		return WaitAction.new() if heroine.steps_this_tick >= 1 else null # Braked before the 2nd step
 	return StepAction.new(next, false, not _is_regrouping(world, next))
+
+
+## `heroine_run_energy_cost` while she catches up with him or comes to free him (`is_running`),
+## `heroine_walk_energy_cost` otherwise, multiplied by `weakened_move_cost_multiplier` while weakened.
+func pace(_unit: Unit, world: WorldView) -> int:
+	var balance: BalanceConfig = world.balance
+	var base: int = balance.heroine_run_energy_cost if world.heroine.is_running(world) else balance.heroine_walk_energy_cost
+	return int(roundf(float(base) * world.body.get_heroine_move_cost_multiplier()))
 
 
 ## Separated from him in `PASSIVE_FOLLOW`: `from_cell` is farther than the leash.

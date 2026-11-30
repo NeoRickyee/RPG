@@ -1,8 +1,8 @@
 @tool
 class_name EnemyType
 extends Resource
-## The numbers of one kind of enemy, one `.tres` per kind in `data/enemies/`. How a kind behaves is its `Enemy`
-## subclass (`PatrolEnemy`); several kinds can share a behaviour and differ only here.
+## One kind of enemy, one `.tres` per kind in `data/enemies/`: its numbers, its brain (what it does) and its senses
+## (what it notices). Kinds mix those parts; several can share a brain and differ only in numbers.
 
 ## Energy per tile of the three chase speeds, on a 120-energy tick.
 enum ChaseSpeed {
@@ -12,8 +12,10 @@ enum ChaseSpeed {
 }
 
 @export var type_id: StringName = &"enemy"
-## The `Enemy` subclass that decides for this kind (`PatrolEnemy.gd`).
-@export var behaviour: Script
+## Its `Brain` script (`PatrolBrain.gd`); each enemy gets its own.
+@export var brain: Script
+## Its `Senses` script (`PatrolSenses.gd`); each enemy gets its own.
+@export var senses: Script
 
 @export_group("Fights")
 @export var max_hp: float = 25.0
@@ -23,6 +25,10 @@ enum ChaseSpeed {
 @export var resists_peak_discharge: bool = false
 ## It goes for him and holds him even while he is down (combat.md, target priority). Most kinds leave him lying.
 @export var grabs_downed_protagonist: bool = false
+## A fight with her holds it in place (every kind but bosses, combat.md).
+@export var fight_holds_in_place: bool = true
+## Going for her, it heads for her back tile instead of the nearest tile next to her (special kinds only, combat.md).
+@export var paths_to_her_back: bool = false
 
 @export_group("Senses")
 @export var vision_tiles: float = 5.0
@@ -34,6 +40,6 @@ enum ChaseSpeed {
 @export var chase_speed: ChaseSpeed = ChaseSpeed.ONE_AND_A_HALF_TILES
 
 
-## A new enemy of this kind. Every `Enemy` subclass takes `(id, cell, facing, waypoints, type)`.
+## A new enemy of this kind, patrolling `waypoints`.
 func create(enemy_id: StringName, cell: Vector2i, facing: Vector2, waypoints: Array[Vector2i]) -> Enemy:
-	return (behaviour as GDScript).new(enemy_id, cell, facing, waypoints, self) as Enemy
+	return Enemy.new(enemy_id, cell, facing, waypoints, self)

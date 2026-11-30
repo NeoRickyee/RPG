@@ -1,9 +1,13 @@
 class_name Enemy
 extends Unit
-## Base class for hostile units: identity, alert state, HP, what it remembers seeing, and the energy cost
-## its state implies. `CombatSim` only knows this class. Its numbers are its `type` (an `EnemyType` file); how it
-## behaves is a subclass that overrides `decide` (from `Unit`), `evaluate_vision`, `smell` and
-## `get_intent_preview_cells`, as `PatrolEnemy` does. Contact, fights and pins are applied by `CombatSim`.
+## A hostile unit: identity, HP, alert state, what it remembers and its route. Every kind of enemy is this class;
+## a kind is data (`type`, an `EnemyType` file) that names its numbers, its `brain` (what it does, `PatrolBrain`) and
+## its `senses` (what it notices, `PatrolSenses`), so kinds mix parts instead of copying code. Contact, fights and
+## pins are applied by `CombatSim`.
+
+## The kind an enemy built without a type is (`EnemyTypes.PATROL`). Loaded when needed: the type file names scripts
+## that read this class, so this class cannot preload the file.
+const DEFAULT_TYPE_PATH: String = "res://data/enemies/patrol.tres"
 
 ## What it is doing. Who it knows about, and how alert it is to each, is its `awareness` (`Unit`). Whether it is
 ## holding someone or fighting her is not stored here: ask `PinSystem` and `FightSystem` (an enemy doing either stays
@@ -25,11 +29,13 @@ class VisionResult:
 	var target: Unit = null
 
 
-## Its numbers (`data/enemies/`). Setting it refills its HP.
+## Its kind (`data/enemies/`). Setting it refills its HP and gives it a fresh brain and senses of that kind.
 var type: EnemyType = EnemyType.new():
 	set(value):
 		type = value
 		hp = value.max_hp
+		brain = value.brain.new() as Brain if value.brain != null else Brain.new()
+		senses = value.senses.new() as Senses if value.senses != null else Senses.new()
 var hp: float = type.max_hp
 ## Every change is reported into the combat's log as `CombatEvents.AwarenessChanged` while it is active.
 var state: State = State.PATROL:
@@ -45,50 +51,77 @@ var state: State = State.PATROL:
 var is_incapacitated: bool = false
 ## Cell a drifting or investigating enemy is heading to: the scent origin, or the noise it heard.
 var investigate_target_cell: Vector2i = Grid.NO_CELL
+## The route it patrols (its own cell when it stands guard).
+var patrol_waypoints: Array[Vector2i] = []
+## What it notices (`Senses`), from its type. Its `brain` is on `Unit`.
+var senses: Senses = Senses.new()
+
+
+func _init(
+	p_id: StringName = &"enemy_01",
+	p_cell: Vector2i = Vector2i.ZERO,
+	p_facing: Vector2 = Vector2.LEFT,
+	p_waypoints: Array[Vector2i] = [],
+	p_type: EnemyType = null
+) -> void:
+	id = p_id
+	type = p_type if p_type != null else load(DEFAULT_TYPE_PATH) as EnemyType
+	place(p_cell, p_facing.normalized() if p_facing.length_squared() > 0.01 else Vector2.LEFT)
+	patrol_waypoints = p_waypoints.duplicate()
+	if patrol_waypoints.is_empty():
+		patrol_waypoints.append(cell)
 
 
 
 ## Her scent ring, checked every tick. Returns true when it picks up her scent on this tick (it was not drifting).
-func smell(_world: WorldView) -> bool:
-	return false
+func smell(world: WorldView) -> bool:
+	return senses.smell(self, world)
 
 
-## It heard a noise on `noise_cell` (`NoiseSystem`). Its own way of reacting; `PatrolEnemy` investigates.
-func hear(_world: WorldView, _noise_cell: Vector2i) -> void:
-	pass
+## It heard a noise on `noise_cell` (`NoiseSystem`).
+func hear(world: WorldView, noise_cell: Vector2i) -> void:
+	senses.hear(self, world, noise_cell)
 
 
-## What it does instead of a step it cannot take (already where it is going, or blocked): a free turn, or null.
-func idle_action(_world: WorldView) -> Action:
-	return null
-
-
-## At the end of the enemy pass: whether it was blocked this tick and could not move at all (`EnemyMoves`).
-func note_blocked(_world: WorldView, _was_blocked: bool) -> void:
-	pass
-
-
-## A look before its turn, before its energy cost is read: an investigating enemy (`?`) that sees him or her goes
-## to `!` here and chases on this tick (stealth.md, Detection). Returns who it raised `!` on, or null.
-func look_before_turn(_world: WorldView) -> Unit:
-	return null
+## A look before its turn, before its pace is read: an investigating enemy (`?`) that sees him or her goes to `!`
+## here and chases on this tick (stealth.md, Detection). Returns who it raised `!` on, or null.
+func look_before_turn(world: WorldView) -> Unit:
+	return senses.look_before_turn(self, world)
 
 
 ## A look for its target before one of its actions in its turn (`steps_left` counts that action), `first` before the
-## first. Not shown, and it changes what the enemy remembers only, except that it may freeze it on `?` for someone
-## new (stealth.md, A new target). Returns true when the rest of its turn is dropped.
-func look_mid_turn(_world: WorldView, _steps_left: int, _first: bool) -> bool:
-	return false
+## first. Not shown. Returns true when the rest of its turn is dropped.
+func look_mid_turn(world: WorldView, steps_left: int, first: bool) -> bool:
+	return senses.look_mid_turn(self, world, steps_left, first)
 
 
 ## One sight check at the end of a tick: updates what it remembers and how alert it is.
-func evaluate_vision(_world: WorldView) -> VisionResult:
-	return VisionResult.new()
+func evaluate_vision(world: WorldView) -> VisionResult:
+	return senses.look(self, world)
+
+
+## What it does instead of a step it cannot take (already where it is going, or blocked): a free turn, or null.
+func idle_action(world: WorldView) -> Action:
+	return brain.idle_action(self, world)
+
+
+## At the end of the enemy pass: whether it was blocked this tick and could not move at all (`EnemyMoves`).
+func note_blocked(world: WorldView, was_blocked: bool) -> void:
+	brain.note_blocked(self, world, was_blocked)
+
+
+## The step, then its brain's bookkeeping for it (a waypoint reached).
+func step_to(to_cell: Vector2i) -> void:
+	var from_cell: Vector2i = cell
+	super(to_cell)
+	brain.stepped(self, from_cell)
 
 
 ## The path it intends to walk (starting with `cell`), shown under light.
-func get_intent_preview_cells(_world: WorldView, _steps: int) -> Array[Vector2i]:
-	return [cell]
+func get_intent_preview_cells(world: WorldView, steps: int) -> Array[Vector2i]:
+	if not is_active() or world.is_engaged(self):
+		return [cell] as Array[Vector2i]
+	return world.planned_path(self, steps)
 
 
 func is_active() -> bool:
@@ -181,15 +214,3 @@ func sees_cell(world: WorldView, target_cell: Vector2i) -> bool:
 ## It sees him or her standing on that tile: inside its sight and not hidden behind low cover.
 func sees_unit_on(world: WorldView, target_cell: Vector2i) -> bool:
 	return sees_cell(world, target_cell) and not Sight.is_hidden_behind_low_cover(world.map, cell, target_cell)
-
-
-## Energy cost per action for the accumulator, derived from the current state.
-func get_action_energy_cost(_world: WorldView) -> int:
-	match state:
-		State.SCENT_DRIFT:
-			return type.scent_drift_energy_cost
-		State.ALERT:
-			return type.chase_speed
-		_:
-			return type.patrol_energy_cost
-

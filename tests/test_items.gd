@@ -23,7 +23,7 @@ func _open_floor() -> void:
 
 
 ## She is pinned from behind at TIER_2 by an enemy above her (she faces down), with him three tiles to her right.
-func _pinned_with_him_in_reach() -> PatrolEnemy:
+func _pinned_with_him_in_reach() -> Enemy:
 	scene([
 		"#########",
 		"#.......#",
@@ -32,7 +32,7 @@ func _pinned_with_him_in_reach() -> PatrolEnemy:
 		"#.......#",
 		"#########",
 	], {"&": Vector2.DOWN})
-	var pinner: PatrolEnemy = chaser(&"a")
+	var pinner: Enemy = chaser(&"a")
 	sim.detection.check_contact(pinner)
 	body.add_instability(55.0)
 	return pinner
@@ -107,7 +107,7 @@ func test_he_never_throws_a_molotov_that_would_burn_him() -> void:
 
 
 func test_fire_on_the_enemy_holding_her_breaks_the_pin() -> void:
-	var pinner: PatrolEnemy = _pinned_with_him_in_reach()
+	var pinner: Enemy = _pinned_with_him_in_reach()
 	assert_true(sim.command_use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim)), "Thrown at whoever holds her")
 	assert_false(sim.pins.is_held(sim.heroine), "It lets go")
 	assert_true(sim.world.is_burning(pinner.cell) and sim.world.is_cell_lit(pinner.cell), "Its cell burns and gives light")

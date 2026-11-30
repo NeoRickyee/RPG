@@ -38,7 +38,7 @@ func _her_apart_from_him() -> void:
 
 
 ## He is up the room; she is at the bottom of it looking down, with an enemy right behind her.
-func _an_enemy_behind_her_down_the_room() -> PatrolEnemy:
+func _an_enemy_behind_her_down_the_room() -> Enemy:
 	scene([
 		"#######",
 		"#..@..#",
@@ -104,7 +104,7 @@ func test_fire_damages_an_enemy_every_tick_it_stands_in_it() -> void:
 		"#.......#",
 		"#########",
 	])
-	var trapped: PatrolEnemy = enemy(&"a")
+	var trapped: Enemy = enemy(&"a")
 	assert_true(sim.command_use_item(Items.MOLOTOV, trapped.cell), "Thrown")
 	assert_approx(trapped.hp, trapped.type.max_hp - gs.balance.molotov_fire_damage_per_tick, "The first tick of fire")
 	sim.command_wait()
@@ -121,7 +121,7 @@ func test_a_burning_enemy_runs_for_the_nearest_safe_tile() -> void:
 		"#.........#",
 		"###########",
 	], {"a": Vector2.LEFT})
-	var burner: PatrolEnemy = enemy(&"a")
+	var burner: Enemy = enemy(&"a")
 	assert_true(sim.command_use_item(Items.MOLOTOV, burner.cell), "Thrown at it")
 	tick_until(func() -> bool: return not _burning(burner.cell), 3)
 	assert_false(_burning(burner.cell), "It is out within three ticks")
@@ -139,7 +139,7 @@ func test_an_enemy_outside_never_walks_into_fire() -> void:
 		"#..........#",
 		"############",
 	], {"a": Vector2.LEFT})
-	var bystander: PatrolEnemy = enemy(&"a")
+	var bystander: Enemy = enemy(&"a")
 	sim.command_use_item(Items.MOLOTOV, bystander.cell + 2 * Vector2i.LEFT)
 	for _i in range(gs.balance.molotov_duration_ticks):
 		sim.command_wait()
@@ -168,7 +168,7 @@ func test_free_she_walks_out_of_the_fire() -> void:
 
 
 func test_saved_from_a_pin_she_moves_on_the_same_tick() -> void:
-	var grabber: PatrolEnemy = _an_enemy_behind_her_down_the_room()
+	var grabber: Enemy = _an_enemy_behind_her_down_the_room()
 	var held_on: Vector2i = sim.heroine.cell
 	body.add_instability(55.0)
 	sim.detection.check_contact(grabber)
@@ -179,7 +179,7 @@ func test_saved_from_a_pin_she_moves_on_the_same_tick() -> void:
 
 
 func test_saved_from_a_pin_while_collapsed_she_stays_down() -> void:
-	var grabber: PatrolEnemy = _an_enemy_behind_her_down_the_room()
+	var grabber: Enemy = _an_enemy_behind_her_down_the_room()
 	var held_on: Vector2i = sim.heroine.cell
 	body.trigger_peak()
 	sim.detection.check_contact(grabber)
@@ -207,6 +207,6 @@ func test_fire_on_her_at_tier_0_is_the_only_game_over() -> void:
 
 
 func test_a_big_enemy_is_in_fire_when_any_of_its_tiles_burns() -> void:
-	var wide: PatrolEnemy = wide_chaser(sim.heroine.cell + Vector2i(0, 3))
+	var wide: Enemy = wide_chaser(sim.heroine.cell + Vector2i(0, 3))
 	sim.fires.ignite([wide.cell + Vector2i.RIGHT] as Array[Vector2i], 2)
 	assert_true(sim.world.is_in_fire(wide), "Only its right tile burns")

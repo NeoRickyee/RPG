@@ -270,8 +270,8 @@ func test_room_view_shows_what_is_painted() -> void:
 func test_pawns_follow_their_units_and_hide_in_the_fog() -> void:
 	var room: RoomView = _sandbox_with_sim()
 	var sim: CombatSim = room.sim
-	var in_fog := PatrolEnemy.new(&"in_fog", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
-	var in_light := PatrolEnemy.new(&"in_light", Vector2i(14, 3), Vector2.DOWN, [Vector2i(14, 3)])
+	var in_fog := Enemy.new(&"in_fog", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
+	var in_light := Enemy.new(&"in_light", Vector2i(14, 3), Vector2.DOWN, [Vector2i(14, 3)])
 	sim.add_enemy(in_fog)
 	sim.add_enemy(in_light)
 	room.refresh()
@@ -307,7 +307,7 @@ func test_props_fade_and_walls_open_for_whoever_the_player_knows_about() -> void
 	var camera_lobes: Array[RoomView.Lobe] = room.fade_lobes.filter(func(l: RoomView.Lobe) -> bool: return l.cell == Vector2i(14, 1))
 	assert_eq(camera_lobes.size(), 1, "A wall camera keeps the wall in front of it open")
 
-	var hidden := PatrolEnemy.new(&"hidden", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
+	var hidden := Enemy.new(&"hidden", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
 	sim.add_enemy(hidden)
 	assert_false(room.get_known_cells().has(hidden.cell), "An enemy the player does not see opens nothing")
 
@@ -357,7 +357,7 @@ func test_encounter_markers_fill_the_combat() -> void:
 	assert_eq([sim.protagonist.cell, sim.heroine.cell], [Vector2i(3, 7), Vector2i(2, 7)], "The two of them start on their markers")
 	assert_eq(sim.protagonist.facing, Vector2.RIGHT, "Facing the way the marker says")
 	assert_eq(sim.enemies.size(), 2, "One enemy per spawn marker")
-	var first := sim.enemies[0] as PatrolEnemy
+	var first := sim.enemies[0] as Enemy
 	assert_eq(first.id, &"enemy_01", "The marker's name is the enemy's id")
 	assert_eq(first.cell, Vector2i(9, 5), "It starts on its marker")
 	assert_eq(first.patrol_waypoints, [Vector2i(9, 5), Vector2i(7, 5), Vector2i(7, 9), Vector2i(9, 9)] as Array[Vector2i], "Its route is its cell, then its child markers")
@@ -369,9 +369,9 @@ func test_encounter_markers_fill_the_combat() -> void:
 
 func test_enemy_type_builds_its_behaviour() -> void:
 	var enemy: Enemy = EnemyTypes.PATROL.create(&"made", Vector2i(4, 4), Vector2.UP, [Vector2i(4, 4), Vector2i(4, 6)] as Array[Vector2i])
-	assert_true(enemy is PatrolEnemy, "The patrol type builds a PatrolEnemy")
+	assert_true(enemy is Enemy, "The patrol type builds a Enemy")
 	assert_eq(enemy.type, EnemyTypes.PATROL, "With that type's numbers")
-	assert_eq((enemy as PatrolEnemy).patrol_waypoints.size(), 2, "And the route it was given")
+	assert_eq((enemy as Enemy).patrol_waypoints.size(), 2, "And the route it was given")
 
 
 func test_camera_follows_him_without_leaving_the_room() -> void:
@@ -387,7 +387,7 @@ func test_camera_follows_him_without_leaving_the_room() -> void:
 func test_events_play_without_changing_the_sim() -> void:
 	var room: RoomView = _sandbox_with_sim()
 	var sim: CombatSim = room.sim
-	var guard := PatrolEnemy.new(&"guard", Vector2i(5, 7), Vector2.LEFT, [Vector2i(5, 7)])
+	var guard := Enemy.new(&"guard", Vector2i(5, 7), Vector2.LEFT, [Vector2i(5, 7)])
 	sim.add_enemy(guard)
 	sim.command_wait() # He notices them
 	sim.command_wait() # And raises the alarm
@@ -403,14 +403,14 @@ func test_events_play_without_changing_the_sim() -> void:
 func test_a_unit_lying_on_the_floor_is_drawn_under_one_standing_on_its_tile() -> void:
 	var room: RoomView = _sandbox_with_sim()
 	var sim: CombatSim = room.sim
-	var knocked_out := PatrolEnemy.new(&"down", sim.heroine.cell, Vector2.LEFT, [sim.heroine.cell])
+	var knocked_out := Enemy.new(&"down", sim.heroine.cell, Vector2.LEFT, [sim.heroine.cell])
 	sim.add_enemy(knocked_out)
 	knocked_out.incapacitate()
 	room.refresh()
 	assert_lt(room.pawns[knocked_out].position.y, room.pawns[sim.heroine].position.y, "It sorts before her, so she is drawn over it")
 
 
-class WideEnemy extends PatrolEnemy:
+class WideEnemy extends Enemy:
 	func get_cells() -> Array[Vector2i]:
 		return [cell, cell + Vector2i.RIGHT] as Array[Vector2i]
 
@@ -430,7 +430,7 @@ func test_her_scent_ring_ripples_inward_while_someone_follows_it_seen_or_not() -
 	var room: RoomView = _sandbox_with_sim()
 	var sim: CombatSim = room.sim
 	assert_false(room.overlay.is_scent_pulling(), "Nobody follows her scent: the ripples run outward")
-	var unseen := PatrolEnemy.new(&"unseen", Vector2i(2, 10), Vector2.DOWN, [Vector2i(2, 10)])
+	var unseen := Enemy.new(&"unseen", Vector2i(2, 10), Vector2.DOWN, [Vector2i(2, 10)])
 	sim.add_enemy(unseen)
 	sim.heroine.stance = Heroine.Stance.HOLD_COVER # She stays where she is
 	sim.command_wait()

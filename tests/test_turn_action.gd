@@ -26,7 +26,7 @@ func test_held_he_cannot_turn() -> void:
 		"#&####",
 		"######",
 	], {"a": Vector2.RIGHT})
-	var holder: PatrolEnemy = enemy(&"a")
+	var holder: Enemy = enemy(&"a")
 	alert(holder, sim.protagonist)
 	sim.detection.check_contact(holder)
 	assert_true(sim.pins.is_held(sim.protagonist), "It holds him")
@@ -41,7 +41,7 @@ func test_a_chaser_next_to_him_but_looking_away_turns_to_him_as_its_turn() -> vo
 		"#&####",
 		"######",
 	], {"a": Vector2.LEFT})
-	var turning: PatrolEnemy = enemy(&"a")
+	var turning: Enemy = enemy(&"a")
 	alert(turning, sim.protagonist)
 	var stood_on: Vector2i = turning.cell
 	sim.command_wait()
@@ -58,7 +58,7 @@ func test_an_enemy_turns_in_place_at_most_once_a_tick() -> void:
 		"#&#@.#",
 		"######",
 	], {"a": Vector2.LEFT})
-	var turning: PatrolEnemy = enemy(&"a")
+	var turning: Enemy = enemy(&"a")
 	assert_true(TurnAction.new(Vector2.RIGHT).can_apply(sim, turning), "A first turn")
 	TurnAction.new(Vector2.RIGHT).apply(sim, turning)
 	assert_false(TurnAction.new(Vector2.UP).can_apply(sim, turning), "No second turn on the same tick")

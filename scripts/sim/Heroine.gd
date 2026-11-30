@@ -15,10 +15,9 @@ var stance: Stance = Stance.PASSIVE_FOLLOW
 var steps_this_tick: int = 0
 
 var body: HeroineBody
-var brain: CompanionController
 
 
-func _init(p_body: HeroineBody, p_brain: CompanionController) -> void:
+func _init(p_body: HeroineBody, p_brain: Brain) -> void:
 	id = &"heroine"
 	body = p_body
 	brain = p_brain
@@ -31,18 +30,6 @@ func is_standing() -> bool:
 ## Collapsed, she still blocks her tile.
 func blocks_its_tile() -> bool:
 	return true
-
-
-func decide(world: WorldView) -> Action:
-	return brain.decide(world)
-
-
-## `heroine_run_energy_cost` while she catches up with him or comes to free him (`is_running`),
-## `heroine_walk_energy_cost` otherwise, multiplied by `weakened_move_cost_multiplier` while weakened.
-func get_action_energy_cost(world: WorldView) -> int:
-	var balance: BalanceConfig = world.balance
-	var base: int = balance.heroine_run_energy_cost if is_running(world) else balance.heroine_walk_energy_cost
-	return int(roundf(float(base) * body.get_heroine_move_cost_multiplier()))
 
 
 ## On her way to free him, or following him in `PASSIVE_FOLLOW` while not next to him.

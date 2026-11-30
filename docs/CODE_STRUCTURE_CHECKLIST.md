@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| E. Units, brains and actions | 23–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
+| E. Units, brains and actions | 24–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 26–27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
@@ -20,18 +20,6 @@ Stage E is the core. G and H can be taken in any order.
 
 ## E. Units, brains and actions
 
-### 23. Every AI unit has a brain; a kind of enemy is data
-
-**Why.** `Heroine` has a `brain`. `PatrolEnemy` is instead a 220-line subclass mixing behaviour (`decide`), senses (`evaluate_vision`, `smell`, `hear`) and its route, and `EnemyType.behaviour` is a `Script` that must accept `(id, cell, facing, waypoints, type)`. The Brute, the Inspector and the bosses each differ from a patrol in one of those three parts, not in all of them.
-
-**Gain.** New kinds mix parts instead of copying the subclass. A brain object is also the slot a LimboAI tree fits into (planned for the Inspector and bosses; check first that its trees can be stepped from a `RefCounted` sim).
-
-**Do.**
-- [ ] `Brain` with `decide(unit, world) -> Action` and `pace(unit, world) -> int` (the energy per action; this is where her run at 80 lives).
-- [ ] `PatrolEnemy` becomes `PatrolBrain` plus a `Senses` object (sight, scent, hearing); `Enemy` keeps HP, state and memory. She has senses of the same shape: her cone, and hearing for chase steps.
-- [ ] `EnemyType` names the brain and the senses. `create` no longer depends on a constructor signature.
-- [ ] Two things combat.md leaves to the kind of enemy are data on `EnemyType`, read by the brain: whether a fight holds it in place (every kind but bosses), and whether it paths to her back tile or takes the shortest route (special kinds only). The fight forecast (step 24) reads the same two.
-
 ### 24. `CompanionController` is her brain only
 
 **Why.** Half of it is rule checks that actions reach through two hops (`sim.companion.can_hold_close(sim.world)`): `can_toggle_stance`, `can_hold_close`, `joins_protagonist_step`, `can_dash_now`, `can_dash_to`, `pay_for_dash`. The last one spends mana through `WorldView`, which is documented as changing nothing. heroine.md meanwhile gives the brain itself more to decide: no step into a cone she sees, a protective Dash-Strike, what a chaser behind her changes in each stance, and when to Dash out of a fight, which she judges by rolling the fight forward. All three Dashes choose where to land and which way to face, and only the escape dash has that scoring today (`plan_escape_dash`).
@@ -40,11 +28,12 @@ Stage E is the core. G and H can be taken in any order.
 
 **Do.**
 - [ ] `HoldCloseAction.can_apply` holds the cover rule, `ToggleStanceAction` the sight rule, `MoveAction` the swap-and-follow rule and "a fight holds her", and a `DashAction` holds range, cost and cooldown.
-- [ ] The controller keeps `decide`, the follow step and the Dash plans.
+- [ ] The controller keeps `decide`, `pace`, the follow step and the Dash plans (it is already a `Brain`).
+- [ ] Her senses are a `Senses` of her own, of the same shape as an enemy's: her cone, and hearing for chase steps. They fill her record of enemies (below).
 - [ ] Her record of enemies is her `Unit.awareness`, as theirs is of her: an entry for every enemy she has seen or heard, saying how she knows. A heard enemy has a tile and no known type, and becomes a seen one when it enters her cone. Her brain, the fight forecast and her own Dashes read only this record, never the enemy list.
 - [ ] Chase steps are a noise only she hears (stealth.md, `chase_step_noise_radius_tiles`): `NoiseSystem.emit` takes who hears it, and a chase step reaches her record and no enemy.
 - [ ] `StandScore`: one scoring of a tile and a facing. It counts the enemies that can reach her there, whether any of them can step onto her back tile, and whether the enemy she fights is on her front tile (`Unit.side_of`). The escape dash, the Dash out of a fight (only to a tile that scores better than where she stands) and the protective landing all pick by it. The weights are in `BalanceConfig`.
-- [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with `FightSystem.strike_damage` and `hit_cost`, over the enemies in her awareness record that are after her or inside the fight's noise radius, each joining on the tick it can arrive. It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
+- [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with `FightSystem.strike_damage` and `hit_cost`, over the enemies in her awareness record that are after her or inside the fight's noise radius, each joining on the tick it can arrive, and staying put or going for her back as its kind says (`EnemyType.fight_holds_in_place`, `paths_to_her_back`). It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
 - [ ] An enemy she has only heard enters the forecast with the default enemy numbers times `unknown_enemy_caution_multiplier`, at the fastest chase speed.
 - [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 31).
 - [ ] What a known chaser behind her changes, by stance: in `PASSIVE_FOLLOW` nothing (she keeps following, and the `[F]` mark on the chaser is the player's answer); in `HOLD_COVER` she holds her tile and turns to it; in `AUTONOMOUS_PURGE` her brain decides. Her ambush from cover is a step and an attack on one tick (step 7).
@@ -263,6 +252,7 @@ Not steps: each lands with the feature that needs it.
 - **Several pinners at once.** Deferred with the enemy types that do it. `PinSystem`'s list of holds and `can_join` are what they need; the per-tick rate is open question 3.
 - **Shouting enemies.** Open question 7. If it lands as suggested, a shout is `DetectionSystem.broadcast_alert` over a noise radius to enemies of the caller's kind, and needs no follower state.
 - **Sprint.** Two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so every key press stays one tick and he still needs no accumulator.
+- **LimboAI.** A brain (`Brain`) is the slot a behaviour tree fits into, planned for the Inspector and the bosses. Check first that its trees can be stepped from a `RefCounted` sim.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
 - **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 39); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.

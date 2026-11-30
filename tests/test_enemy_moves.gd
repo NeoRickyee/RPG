@@ -20,8 +20,8 @@ func test_the_rear_of_a_line_in_a_corridor_keeps_its_step() -> void:
 		"############",
 	])
 	hold_her_still()
-	var rear: PatrolEnemy = chaser(&"a")
-	var front: PatrolEnemy = chaser(&"b")
+	var rear: Enemy = chaser(&"a")
+	var front: Enemy = chaser(&"b")
 	assert_eq(sim.enemies[0], rear, "The rear one comes first in the list")
 	sim.command_wait()
 	assert_gt(front.cell.x, 2, "The front one steps")
@@ -39,8 +39,8 @@ func test_chasers_surround_her_instead_of_queueing() -> void:
 		"###########",
 	])
 	hold_her_still()
-	var a: PatrolEnemy = chaser(&"a")
-	var b: PatrolEnemy = chaser(&"b")
+	var a: Enemy = chaser(&"a")
+	var b: Enemy = chaser(&"b")
 	tick_until(func() -> bool: return a.is_next_to(sim.heroine) and b.is_next_to(sim.heroine), 8)
 	assert_true(a.is_next_to(sim.heroine) and b.is_next_to(sim.heroine), "Both reach her")
 	assert_ne(a.cell, b.cell, "On two of the tiles next to her")
@@ -87,8 +87,8 @@ func test_two_patrols_meeting_head_on_in_a_corridor_are_never_stuck_for_good() -
 		"#@&.......#",
 		"###########",
 	]) # The pair is out of reach of her scent
-	var a: PatrolEnemy = enemy(&"a")
-	var b: PatrolEnemy = enemy(&"b")
+	var a: Enemy = enemy(&"a")
+	var b: Enemy = enemy(&"b")
 	a.patrol_waypoints = [Vector2i(1, 1), Vector2i(9, 1)] as Array[Vector2i]
 	b.patrol_waypoints = [Vector2i(9, 1), Vector2i(1, 1)] as Array[Vector2i]
 	var met: bool = false
@@ -114,7 +114,7 @@ func test_the_chase_preview_is_where_the_tick_takes_it() -> void:
 		"############",
 	])
 	hold_her_still()
-	var a: PatrolEnemy = chaser(&"a")
+	var a: Enemy = chaser(&"a")
 	var start: Vector2i = a.cell
 	var preview: Array[Vector2i] = sim.world.cells_reached_next_tick(a)
 	assert_eq(a.cell, start, "Asking moves nobody")

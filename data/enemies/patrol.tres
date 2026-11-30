@@ -1,9 +1,11 @@
 [gd_resource type="Resource" script_class="EnemyType" format=3]
 
 [ext_resource type="Script" path="res://data/EnemyType.gd" id="1_type"]
-[ext_resource type="Script" path="res://scripts/sim/PatrolEnemy.gd" id="2_behaviour"]
+[ext_resource type="Script" path="res://scripts/sim/PatrolBrain.gd" id="2_brain"]
+[ext_resource type="Script" path="res://scripts/sim/PatrolSenses.gd" id="3_senses"]
 
 [resource]
 script = ExtResource("1_type")
 type_id = &"patrol"
-behaviour = ExtResource("2_behaviour")
+brain = ExtResource("2_brain")
+senses = ExtResource("3_senses")

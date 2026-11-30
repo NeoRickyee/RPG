@@ -3,7 +3,7 @@ extends "res://tests/SimTest.gd"
 
 
 ## An enemy in front of her, already fighting her.
-func _fighter(max_hp: float = EnemyTypes.PATROL.max_hp) -> PatrolEnemy:
+func _fighter(max_hp: float = EnemyTypes.PATROL.max_hp) -> Enemy:
 	scene([
 		"#######",
 		"#.&a..#",
@@ -11,7 +11,7 @@ func _fighter(max_hp: float = EnemyTypes.PATROL.max_hp) -> PatrolEnemy:
 		"#.@...#",
 		"#######",
 	], {}, {"a": type_with_hp(max_hp)})
-	var fighter: PatrolEnemy = chaser(&"a")
+	var fighter: Enemy = chaser(&"a")
 	sim.detection.check_contact(fighter)
 	return fighter
 
@@ -25,7 +25,7 @@ func test_a_self_unpin_turns_the_pin_into_a_fight() -> void:
 		"#.....#",
 		"#######",
 	], {"&": Vector2.DOWN}, {"a": type_with_hp(60.0)}) # Sturdy enough to survive the self-unpin damage and her strike
-	var pinner: PatrolEnemy = chaser(&"a") # Above her while she faces down: her back tile
+	var pinner: Enemy = chaser(&"a") # Above her while she faces down: her back tile
 	sim.detection.check_contact(pinner)
 	assert_true(sim.pins.is_held(sim.heroine), "Pinned from behind")
 	sim.command_wait()
@@ -43,7 +43,7 @@ func test_breaking_free_she_turns_to_face_her_attacker() -> void:
 		"#.....#",
 		"#######",
 	], {"&": Vector2.DOWN})
-	var pinner: PatrolEnemy = chaser(&"a")
+	var pinner: Enemy = chaser(&"a")
 	sim.detection.check_contact(pinner)
 	sim.command_wait()
 	assert_eq(sim.heroine.side_of(pinner.cell), Unit.Side.FRONT, "It is on her front tile")
@@ -51,7 +51,7 @@ func test_breaking_free_she_turns_to_face_her_attacker() -> void:
 
 
 func test_each_exchange_deals_her_attack_damage_scaled_for_an_alerted_target() -> void:
-	var enemy: PatrolEnemy = _fighter()
+	var enemy: Enemy = _fighter()
 	sim.command_wait()
 	var hit: float = gs.balance.heroine_attack_damage * gs.balance.alerted_damage_multiplier
 	assert_approx(enemy.hp, enemy.type.max_hp - hit, "One exchange, one hit")
@@ -68,7 +68,7 @@ func test_she_stays_where_she_is_while_she_fights() -> void:
 
 
 func test_a_fight_ends_when_the_enemy_is_out_of_hp() -> void:
-	var enemy: PatrolEnemy = _fighter()
+	var enemy: Enemy = _fighter()
 	var mana_before: float = body.mana_total
 	tick_until(func() -> bool: return not enemy.is_active())
 	assert_false(enemy.is_active(), "It drops at 0 HP")
@@ -78,7 +78,7 @@ func test_a_fight_ends_when_the_enemy_is_out_of_hp() -> void:
 
 
 func test_an_enemy_that_drops_is_out_of_the_fight_at_once() -> void:
-	var enemy: PatrolEnemy = _fighter()
+	var enemy: Enemy = _fighter()
 	assert_eq(enemy.state, Enemy.State.ALERT, "A fighter stays ALERT: the fight is not kept on the enemy")
 	enemy.take_damage(999.0)
 	assert_false(sim.fights.has(enemy), "Dropped by something else, it no longer fights")
@@ -86,7 +86,7 @@ func test_an_enemy_that_drops_is_out_of_the_fight_at_once() -> void:
 
 
 func test_a_long_fight_drains_her_to_a_peak_that_drops_nobody() -> void:
-	var brute: PatrolEnemy = _fighter(1000.0)
+	var brute: Enemy = _fighter(1000.0)
 	tick_until(func() -> bool: return body.is_heroine_collapsed(), 60)
 	assert_true(body.is_heroine_collapsed(), "Its hits drained her to a Peak")
 	assert_true(brute.is_active(), "A Peak from hits has no discharge")
@@ -113,7 +113,7 @@ func test_an_enemy_that_arrives_hits_once_that_tick_after_her_strike() -> void:
 		"#######",
 	], {"a": Vector2.LEFT})
 	hold_her_still()
-	var arriving: PatrolEnemy = chaser(&"a")
+	var arriving: Enemy = chaser(&"a")
 	var events: Array[CombatEvent] = []
 	sim.tick_completed.connect(func(_tick: int, logged: Array[CombatEvent]) -> void: events.append_array(logged))
 	sim.command_wait()
@@ -166,7 +166,7 @@ func test_a_fighter_she_turns_her_back_on_pins_her() -> void:
 
 
 ## An enemy next to her (on her front tile), for her strike: `aware_of_her` is how alert it is to her.
-func _next_to_her(level: Awareness.Level) -> PatrolEnemy:
+func _next_to_her(level: Awareness.Level) -> Enemy:
 	scene([
 		"#######",
 		"#.&a..#",
@@ -174,7 +174,7 @@ func _next_to_her(level: Awareness.Level) -> PatrolEnemy:
 		"#.@...#",
 		"#######",
 	], {}, {"a": type_with_hp(200.0)})
-	var target: PatrolEnemy = enemy(&"a")
+	var target: Enemy = enemy(&"a")
 	alert(target, sim.protagonist) # It chases him
 	if level != Awareness.Level.NONE:
 		target.remember(sim.heroine, sim.heroine.cell, level)
@@ -182,18 +182,18 @@ func _next_to_her(level: Awareness.Level) -> PatrolEnemy:
 
 
 func test_her_strike_on_an_enemy_unaware_of_her_deals_assassination_damage() -> void:
-	var target: PatrolEnemy = _next_to_her(Awareness.Level.NONE)
+	var target: Enemy = _next_to_her(Awareness.Level.NONE)
 	sim.fights.strike(target)
 	assert_approx(200.0 - target.hp, gs.balance.assassination_damage, "Chasing him, it never noticed her")
 
 
 func test_an_enemy_on_question_mark_for_her_still_takes_surprise_damage() -> void:
-	var target: PatrolEnemy = _next_to_her(Awareness.Level.SUSPICIOUS)
+	var target: Enemy = _next_to_her(Awareness.Level.SUSPICIOUS)
 	sim.fights.strike(target)
 	assert_approx(200.0 - target.hp, gs.balance.assassination_damage, "Only `!` is aware of her")
 
 
 func test_her_strike_on_an_enemy_aware_of_her_is_a_normal_hit() -> void:
-	var target: PatrolEnemy = _next_to_her(Awareness.Level.ALERT)
+	var target: Enemy = _next_to_her(Awareness.Level.ALERT)
 	sim.fights.strike(target)
 	assert_approx(200.0 - target.hp, gs.balance.heroine_attack_damage * gs.balance.alerted_damage_multiplier, "On `!` for her")
