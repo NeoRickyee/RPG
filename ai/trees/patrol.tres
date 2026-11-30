@@ -1,0 +1,53 @@
+[gd_resource type="BehaviorTree" format=3 uid="uid://c2bqodpc8nq5i"]
+
+[ext_resource type="Script" uid="uid://rky2nlt41aeq" path="res://ai/tasks/enemy/in_fire.gd" id="1_2v3e8"]
+[ext_resource type="Script" uid="uid://doq1gbtdp4uey" path="res://ai/tasks/enemy/walk_out_of_fire.gd" id="2_je6wr"]
+[ext_resource type="Script" uid="uid://d3p8qugb5lmvq" path="res://ai/tasks/enemy/held_in_place.gd" id="3_lpsoq"]
+[ext_resource type="Script" uid="uid://cc14jsnljqbva" path="res://ai/tasks/enemy/stand_still.gd" id="4_tbigv"]
+[ext_resource type="Script" uid="uid://dxs0tcduljcwa" path="res://ai/tasks/enemy/has_goal.gd" id="5_ns66g"]
+[ext_resource type="Script" uid="uid://brcx1oyo7ajnd" path="res://ai/tasks/enemy/walk_to_goal.gd" id="6_y0now"]
+[ext_resource type="Script" uid="uid://88gxfjj40b28" path="res://ai/tasks/enemy/look_or_rest.gd" id="7_8vjxy"]
+
+[sub_resource type="BlackboardPlan" id="BlackboardPlan_kpb72"]
+
+[sub_resource type="BTCondition" id="BTCondition_64xww"]
+script = ExtResource("1_2v3e8")
+
+[sub_resource type="BTAction" id="BTAction_aua7v"]
+script = ExtResource("2_je6wr")
+
+[sub_resource type="BTSequence" id="BTSequence_kjrky"]
+custom_name = "Run out of fire"
+children = [SubResource("BTCondition_64xww"), SubResource("BTAction_aua7v")]
+
+[sub_resource type="BTCondition" id="BTCondition_cqht7"]
+script = ExtResource("3_lpsoq")
+
+[sub_resource type="BTAction" id="BTAction_girxw"]
+script = ExtResource("4_tbigv")
+
+[sub_resource type="BTSequence" id="BTSequence_y4fq0"]
+custom_name = "Held in place"
+children = [SubResource("BTCondition_cqht7"), SubResource("BTAction_girxw")]
+
+[sub_resource type="BTCondition" id="BTCondition_fdh2k"]
+script = ExtResource("5_ns66g")
+
+[sub_resource type="BTAction" id="BTAction_m1g5i"]
+script = ExtResource("6_y0now")
+
+[sub_resource type="BTSequence" id="BTSequence_hib38"]
+custom_name = "Go somewhere"
+children = [SubResource("BTCondition_fdh2k"), SubResource("BTAction_m1g5i")]
+
+[sub_resource type="BTAction" id="BTAction_tdmeo"]
+script = ExtResource("7_8vjxy")
+
+[sub_resource type="BTSelector" id="BTSelector_oobd2"]
+custom_name = "Patrol"
+children = [SubResource("BTSequence_kjrky"), SubResource("BTSequence_y4fq0"), SubResource("BTSequence_hib38"), SubResource("BTAction_tdmeo")]
+
+[resource]
+description = "The standard patrol: it walks its route, drifts on her scent, investigates and chases (stealth.md)."
+blackboard_plan = SubResource("BlackboardPlan_kpb72")
+root_task = SubResource("BTSelector_oobd2")

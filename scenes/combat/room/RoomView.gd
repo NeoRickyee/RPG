@@ -279,6 +279,17 @@ func _ensure_pawns() -> void:
 		pawn.material = _upright_material
 		pawns[unit] = pawn
 		_sorted.add_child(pawn)
+		_adopt_tree_node(unit)
+
+
+## Puts the node an enemy's behavior tree runs on (`SimAgent`) under this view, so the LimboAI debugger shows the
+## tree while the game runs from the editor. The tree runs the same either way.
+func _adopt_tree_node(unit: Unit) -> void:
+	if not unit.brain is EnemyBrain:
+		return
+	var agent: SimAgent = (unit.brain as EnemyBrain).agent(unit as Enemy)
+	if agent != null and agent.get_parent() == null:
+		add_child(agent)
 
 
 ## The pawn that draws `unit`: the one place that maps a kind of unit to how it looks.

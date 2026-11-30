@@ -1,7 +1,7 @@
 class_name Brain
 extends RefCounted
 ## What an AI unit does: its next action and its pace. One per unit (`Unit.brain`); the unit keeps its own body,
-## memory and state. A kind of enemy names its brain in its `EnemyType` (`PatrolBrain`); her brain is
+## memory and state. A kind of enemy names its brain in its `EnemyType` (`EnemyBrain`); her brain is
 ## `CompanionController`. Deciding changes nothing; the hooks below are told what happened.
 
 

@@ -54,7 +54,7 @@ func test_deciding_changes_nothing() -> void:
 	guard_a.patrol_waypoints = [guard_a.cell, Vector2i(7, 2)] as Array[Vector2i]
 	var first: Action = guard_a.decide(sim.world)
 	var second: Action = guard_a.decide(sim.world)
-	assert_eq((guard_a.brain as PatrolBrain).current_waypoint_index, 0, "Standing on its waypoint, deciding does not move it on")
+	assert_eq((guard_a.brain as EnemyBrain).current_waypoint_index, 0, "Standing on its waypoint, deciding does not move it on")
 	assert_eq((second as WalkAction).target, (first as WalkAction).target, "Asked again, it gives the same answer")
 	assert_eq(guard_a.get_intent_preview_cells(sim.world, 2), [guard_a.cell, Vector2i(6, 2), Vector2i(7, 2)] as Array[Vector2i], "Which the preview shows")
 
@@ -72,7 +72,7 @@ func test_a_patrol_moves_on_when_it_reaches_its_waypoint() -> void:
 	hold_her_still()
 	sim.command_wait()
 	assert_eq(guard_a.cell, Vector2i(6, 2), "It walked to its next waypoint")
-	assert_eq((guard_a.brain as PatrolBrain).goal(guard_a, sim.world), Vector2i(5, 2), "And now heads back to the first")
+	assert_eq((guard_a.brain as EnemyBrain).goal(guard_a, sim.world), Vector2i(5, 2), "And now heads back to the first")
 
 
 func test_a_patrol_walks_its_whole_route() -> void:

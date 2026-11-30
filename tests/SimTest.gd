@@ -27,6 +27,11 @@ func before_each() -> void:
 	use_room(SandboxRoomFixture.build_map(gs.balance.wall_camera_radius_tiles))
 
 
+## The combat goes with the test, and with it the nodes its enemies' behavior trees run on (`SimAgent`).
+func after_each() -> void:
+	sim = null
+
+
 ## Starts a fresh combat in `room`, both facing right.
 func use_room(room: SimGridMap, protagonist_cell := Vector2i(3, 7), heroine_cell := Vector2i(2, 7)) -> void:
 	map = room

@@ -12,10 +12,12 @@ enum ChaseSpeed {
 }
 
 @export var type_id: StringName = &"enemy"
-## Its `Brain` script (`PatrolBrain.gd`); each enemy gets its own.
+## Its `Brain` script (`EnemyBrain.gd`); each enemy gets its own.
 @export var brain: Script
 ## Its `Senses` script (`PatrolSenses.gd`); each enemy gets its own.
 @export var senses: Script
+## The LimboAI behavior tree its brain runs (`ai/trees/`), edited in the LimboAI editor.
+@export var behavior_tree: BehaviorTree
 
 @export_group("Fights")
 @export var max_hp: float = 25.0

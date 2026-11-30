@@ -18,5 +18,5 @@ func test_an_enemy_without_a_type_is_the_standard_patrol() -> void:
 
 func test_a_type_builds_an_enemy_of_its_behaviour() -> void:
 	var enemy: Enemy = EnemyTypes.PATROL.create(&"made", Vector2i(2, 2), Vector2.DOWN, [Vector2i(2, 2)])
-	assert_true(enemy.brain is PatrolBrain and enemy.senses is PatrolSenses, "With the brain and senses its type file names")
+	assert_true(enemy.brain is EnemyBrain and enemy.senses is PatrolSenses, "With the brain and senses its type file names")
 	assert_eq(enemy.type, EnemyTypes.PATROL, "It keeps its type")

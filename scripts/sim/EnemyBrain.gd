@@ -1,8 +1,10 @@
-class_name PatrolBrain
+class_name EnemyBrain
 extends Brain
-## The standard enemy's decisions: walk its route (`Enemy.patrol_waypoints`), drift on her scent, investigate, and
-## chase (stealth.md, Detection; combat.md, target priority). It names where to go (`WalkAction`); which tile it steps
-## onto is chosen with every other enemy's step (`EnemyMoves`). What it notices is its `PatrolSenses`.
+## An enemy's decisions. Their order is its kind's LimboAI behavior tree (`EnemyType.behavior_tree`, in
+## `ai/trees/`), run on a `SimAgent` once per decision; the tree's tasks (`ai/tasks/enemy/`) ask the questions and
+## build the actions below, so the rules stay here and the tree only arranges them. It also keeps the enemy's route
+## (`Enemy.patrol_waypoints`) and its pace. It names where to go (`WalkAction`); which tile it steps onto is chosen
+## with every other enemy's step (`EnemyMoves`). What it notices is its senses (`PatrolSenses`).
 
 ## The waypoint it is walking to.
 var current_waypoint_index: int = 0
@@ -10,20 +12,42 @@ var current_waypoint_index: int = 0
 var _route_step: int = 1
 ## Ticks in a row it has been blocked.
 var _blocked_ticks: int = 0
+## The node its tree runs on, made at its first decision.
+var _agent: SimAgent = null
 
 
-## Run out of fire, wait while a fight or a hold keeps it in place, or walk toward its goal (`goal`).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_agent):
+		_agent.free()
+
+
+## What its kind's tree picks. For the patrol (`ai/trees/patrol.tres`): run out of fire, stand while a fight or a
+## hold keeps it in place, walk toward its goal, or else look or rest.
 func decide(unit: Unit, world: WorldView) -> Action:
 	var enemy := unit as Enemy
-	if not enemy.is_active():
+	if not enemy.is_active() or agent(enemy) == null:
 		return null
-	if world.is_in_fire(enemy) and not world.pins.is_holding(enemy):
-		return WalkAction.out_of_the_fire() # It drops whatever it was doing, a fight included
-	if world.pins.is_holding(enemy) or (world.fights.has(enemy) and enemy.type.fight_holds_in_place):
-		return WaitAction.new()
+	return _agent.run(world)
+
+
+## The node its kind's tree runs on, made the first time it is asked for; null for a kind without a tree.
+func agent(enemy: Enemy) -> SimAgent:
+	if _agent == null and enemy.type.behavior_tree != null:
+		_agent = SimAgent.new(enemy, enemy.type.behavior_tree)
+	return _agent
+
+
+## A hold, or a fight its kind stands in (`EnemyType.fight_holds_in_place`), keeps it on its tile.
+func is_held_in_place(enemy: Enemy, world: WorldView) -> bool:
+	return world.pins.is_holding(enemy) or (world.fights.has(enemy) and enemy.type.fight_holds_in_place)
+
+
+## A walk toward its goal (`goal`), or null when it has none. Chasing her it may shove him aside, keeps her tile in
+## view where it can, and heads for her back when its kind does (`EnemyType.paths_to_her_back`).
+func walk_to_goal(enemy: Enemy, world: WorldView) -> WalkAction:
 	var target: Vector2i = goal(enemy, world)
 	if target == Grid.NO_CELL:
-		return idle_action(enemy, world)
+		return null
 	var chases_her: bool = enemy.state == Enemy.State.ALERT and enemy.select_chase_target(world) == world.heroine
 	if chases_her and enemy.type.paths_to_her_back and not world.pins.is_held(world.heroine):
 		target = _her_back_tile(world, target)

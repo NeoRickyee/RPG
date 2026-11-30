@@ -1,7 +1,7 @@
 class_name Enemy
 extends Unit
 ## A hostile unit: identity, HP, alert state, what it remembers and its route. Every kind of enemy is this class;
-## a kind is data (`type`, an `EnemyType` file) that names its numbers, its `brain` (what it does, `PatrolBrain`) and
+## a kind is data (`type`, an `EnemyType` file) that names its numbers, its `brain` (what it does, `EnemyBrain`) and
 ## its `senses` (what it notices, `PatrolSenses`), so kinds mix parts instead of copying code. Contact, fights and
 ## pins are applied by `CombatSim`.
 
