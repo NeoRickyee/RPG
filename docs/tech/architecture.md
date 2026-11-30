@@ -9,7 +9,7 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 | Pathfinding | `AStar2D`, 4 directions | `AStar2D` for her paths; breadth-first distance maps for enemies (`DistanceMap`) |
 | Map | `TileMapLayer` painted in the editor, `RoomProp` scenes for furniture | Same (see [room-authoring.md](room-authoring.md)) |
 | Vision and fog | Exact visibility shapes from the sim, lit through a mask shader | Same: `Sight.shape`, `VisionMask`, `scene_lit.gdshader` |
-| AI | `LimboAI` behaviour trees and state machines | Hand-written brains and senses (`PatrolBrain`, `PatrolSenses`, `CompanionController`); a brain is where a LimboAI tree would fit |
+| AI | `LimboAI` behaviour trees and state machines | Hand-written brains and senses (`PatrolBrain`, `PatrolSenses`, `CompanionController`). LimboAI 1.8.1 is installed and no tree uses it yet; a brain is where one fits |
 | UI | `CanvasLayer` + global `Theme` | Not built (Phase 3) |
 | Tests | Headless suites | GUT 9.7 (`addons/gut`): one file per class in `tests/` (`test_pins.gd`, `test_sight.gd`, ...), one behaviour per test, run from the command line or the GUT panel. Tests that need a combat extend `tests/SimTest.gd` |
 

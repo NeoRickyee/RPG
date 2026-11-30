@@ -47,5 +47,5 @@ The pillars in [overview.md](docs/design/overview.md) apply to every change, esp
 - **Workstation**: Windows 11 with an NVIDIA GPU. Godot 4.7.2 Standard (not .NET).
 - **Godot binary** (`<godot>` above): `D:\RPG\Godot_v4.7.2-stable_win64_console.exe` for the command line (it prints to the terminal), `D:\RPG\Godot_v4.7.2-stable_win64.exe` for the editor.
 - **IDE and MCP**: Google Antigravity or Claude Code, with the Godot AI plugin (enable it under Project Settings > Plugins and click Configure for your client in its dock).
-- **Planned addons**: LimboAI, Aseprite Wizard, Dialogue Manager 3, Phantom Camera.
+- **Addons**: GUT, the Godot AI plugin and LimboAI 1.8.1 (GDExtension from the Asset Library, in `addons/limboai/`; it loads by itself and is not listed under Plugins). Planned: Aseprite Wizard, Dialogue Manager 3, Phantom Camera.
 - **Art (Phase 6)**: Aseprite with PixelLab or Retro Diffusion for 32x48 walk and 64x64 encounter sprites; ComfyUI for event art; Krita, Photoshop or Clip Studio for layered portraits.
