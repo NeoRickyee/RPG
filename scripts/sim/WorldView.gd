@@ -15,6 +15,7 @@ var heroine: Heroine
 var units: Array[Unit]
 var enemies: Array[Enemy]
 var _moves: EnemyMoves
+var _log: CombatLog
 
 ## The last answer of `get_enemy_vision_cells` and what the enemies looked like when it was computed.
 var _vision_cells: Dictionary[Vector2i, bool] = {}
@@ -33,6 +34,12 @@ func _init(sim: CombatSim) -> void:
 	enemies = sim.enemies
 	fires = sim.fires
 	_moves = sim.enemy_moves
+	_log = sim.log
+
+
+## The tick the combat is on (0 before the first).
+func tick() -> int:
+	return _log.tick
 
 
 # ==============================================================================
@@ -153,9 +160,10 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 # ==============================================================================
 
 ## The tiles `enemy` walks through on its next tick (starting with its own), every enemy moving as the real tick
-## would move it, with him and her standing still (`EnemyMoves.cells_reached_next_tick`).
-func cells_reached_next_tick(enemy: Enemy) -> Array[Vector2i]:
-	return _moves.cells_reached_next_tick(enemy)
+## would move it, with him and her standing still, on the tiles `moved` gives them if any
+## (`EnemyMoves.cells_reached_next_tick`).
+func cells_reached_next_tick(enemy: Enemy, moved: Dictionary[Unit, Vector2i] = {}) -> Array[Vector2i]:
+	return _moves.cells_reached_next_tick(enemy, moved)
 
 
 ## Its own next `steps` tiles toward where it is going (starting with its own), others standing still.

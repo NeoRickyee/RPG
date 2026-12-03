@@ -53,8 +53,6 @@ var is_incapacitated: bool = false
 var investigate_target_cell: Vector2i = Grid.NO_CELL
 ## The route it patrols (its own cell when it stands guard).
 var patrol_waypoints: Array[Vector2i] = []
-## What it notices (`Senses`), from its type. Its `brain` is on `Unit`.
-var senses: Senses = Senses.new()
 
 
 func _init(
@@ -76,11 +74,6 @@ func _init(
 ## Her scent ring, checked every tick. Returns true when it picks up her scent on this tick (it was not drifting).
 func smell(world: WorldView) -> bool:
 	return senses.smell(self, world)
-
-
-## It heard a noise on `noise_cell` (`NoiseSystem`).
-func hear(world: WorldView, noise_cell: Vector2i) -> void:
-	senses.hear(self, world, noise_cell)
 
 
 ## A look before its turn, before its pace is read: an investigating enemy (`?`) that sees him or her goes to `!`

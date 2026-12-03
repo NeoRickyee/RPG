@@ -33,12 +33,15 @@ var energy: ActionEnergy = ActionEnergy.new()
 ## The tiles it has passed through since the end of the last tick, in order, starting where it stood then. What an
 ## enemy that lost sight of it knows of its move is read from this (`PatrolSenses`, stealth.md Tracking).
 var moved_through: Array[Vector2i] = []
-## Who it knows about, and how (`Awareness`): an enemy's memory of him and her, and later her record of enemies.
+## Who it knows about, and how (`Awareness`): an enemy's memory of him and her, and her record of enemies
+## (`KnownEnemy`).
 var awareness: Dictionary[Unit, Awareness] = {}
 ## It has turned in place (`TurnAction`) this tick, so it may not again until the next one (stealth.md, Turning).
 var turned_in_place: bool = false
 ## What it does, for an AI unit (`Brain`): its decisions and its pace. Null for him: the player decides.
 var brain: Brain = null
+## What it notices, for an AI unit (`Senses`). Null for him: what he sees is `PlayerSight`.
+var senses: Senses = null
 
 var _facing: Vector2 = Vector2.RIGHT
 ## The log of the combat it is in (`bind_log`), held weakly: the log's events hold the unit.

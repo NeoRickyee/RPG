@@ -37,7 +37,7 @@ func _telemetry_lines() -> Array[String]:
 		],
 		"Hold Close [E]: %s" % str(body.is_holding_close),
 		"Heroine Stance [Q]: %s | Sees Player: %s" % [
-			Heroine.Stance.keys()[sim.heroine.stance], str(sim.companion.can_heroine_see_protagonist(sim.world))
+			Heroine.Stance.keys()[sim.heroine.stance], str(ToggleStanceAction.she_could_see_him(sim.world))
 		],
 		"Heroine Pinned: %s (%s, Peak in %d ticks) | Fighting: %s | Dash CD [F]: %d" % [
 			str(sim.pins.is_held(sim.heroine)),

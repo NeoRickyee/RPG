@@ -14,10 +14,11 @@ func _init(p_sim: CombatSim) -> void:
 	_sim_ref = weakref(p_sim)
 
 
-## Her scent, then every enemy looks and alerts spread.
+## Her scent, then every enemy looks and alerts spread, then she looks.
 func tick() -> void:
 	_spread_scent()
 	_look()
+	sim.heroine.look(sim.world, true)
 
 
 ## Every tick, enemies inside her scent ring smell her (`Enemy.smell`); one that just picked it up is logged.

@@ -29,14 +29,12 @@ In priority order. Answer each before the matching code is written.
 - Bugs 1–2 above.
 - Low cover (stealth.md): the striped cone tiles for what an enemy's cone cannot see behind cover.
 - A chaser's preview of the tiles it reaches on its next tick, read from its `ActionEnergy` (stealth.md).
-- Her rules (heroine.md): no step into a cone she sees; a fight holds her; `heroine_dash_range_tiles` to 4 with a free facing on landing; her AI turns her in place (free, once a tick).
-- Noise (stealth.md): chase steps she hears (with her record of enemies, CODE_STRUCTURE_CHECKLIST.md step 20), his sprint.
-- What she knows and the fight forecast (heroine.md): her record of enemies seen or heard, `unknown_enemy_caution_multiplier`, `fight_mana_reserve`; the Dash out of a fight chooses by the forecast; `HOLD_COVER` turns her to a chaser she sees or hears.
+- Her rules (heroine.md): `heroine_dash_range_tiles` to 4.
+- Noise (stealth.md): the red ripples drawn for chase steps, his sprint.
 - Room traps (combat.md): the spring noise per kind of trap (with the noise system); his free release from next to her (an `Order`, CODE_STRUCTURE_CHECKLIST.md step 21).
 - Awareness (combat.md, heroine.md): the target pip on `?` and `!`; her protective Dash-Strike when a chaser's next move reaches him.
 - The `[F]` mark (heroine.md): shown on enemies he sees, in light or leaving ripples, within reach of a Dash; her own Dashes also use her cone; the surprise-damage look and the pink-purple Peak warning.
 - Crystal (mana.md): hand-off on the 8 tiles around him (`crystal_contact_max_distance_tiles` to 1.5); a charge ends a collapse without the reset and clears the weakened ticks; a contaminated crystal transfers its charge too before its instability (`HeroineBody.absorb_crystal`).
-- Spending to zero (mana.md): drop the rest of her planned actions for the tick once a spend Peaks her.
 - He cannot use items while held or down (`UseItemAction.can_apply` does not check `is_protagonist_restrained`).
 - Grab tiers (combat.md): a grab tier on each enemy `Hold`, stepping every `grab_tier_step_ticks` and floored by her tier; grab tier 0 when she is collapsed, kept until her Peak, with no self-unpin; `grab_tier_instability_per_tick` replaces `pin_instability_per_tick`; the reset at the end of the collapse while she stays down (mana.md); `GrabState` and `HeroinePresenter.grab_escalation_level` read the grab tier.
 - Full-screen event art in combat (events.md): a cutaway UI for `EventDirector.event_started` (it auto-finishes today) that freezes the map; the sight condition, the effects and the recording land with CODE_STRUCTURE_CHECKLIST.md step 35.

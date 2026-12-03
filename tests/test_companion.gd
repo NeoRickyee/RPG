@@ -160,15 +160,18 @@ func test_she_takes_one_or_two_steps_a_tick_depending_on_her_energy() -> void:
 	assert_eq(sim.companion.get_preview_cells(sim.world).size() - 1, 2, "40 + 120 pays for two")
 
 
-func test_she_brakes_before_a_second_step_into_an_enemy_cone() -> void:
-	# She starts in a corridor along row 2; the guard's 5-tile cone ends at (5,2), so (4,2) is safe and (5,2) is not.
+func test_she_waits_at_the_edge_of_a_cone_she_sees() -> void:
+	# She starts in a corridor along row 2 and sees the guard; its 3-tile cone ends at (5,2), so (4,2) is safe and (5,2)
+	# is not.
+	var short_sighted := EnemyTypes.PATROL.duplicate() as EnemyType
+	short_sighted.vision_tiles = 3.0
 	scene([
 		"###############",
 		"#..PP.........#",
-		"#.P&......a.@.#",
+		"#.P&....a...@.#",
 		"#..PP.........#",
 		"###############",
-	], {"a": Vector2.LEFT})
+	], {"a": Vector2.LEFT}, {"a": short_sighted})
 	var cone_guard: Enemy = enemy(&"a")
 	var hers: Vector2i = sim.heroine.cell
 	set_energy(sim.heroine, 60) # Enough for two steps this tick
@@ -176,6 +179,77 @@ func test_she_brakes_before_a_second_step_into_an_enemy_cone() -> void:
 	sim.command_wait()
 	assert_eq(sim.heroine.cell, hers + Vector2i.RIGHT, "And so does she")
 	assert_eq(cone_guard.state, Enemy.State.PATROL, "The guard never saw her")
+
+
+func test_she_walks_into_a_cone_she_has_never_seen() -> void:
+	# The same corridor, the guard beyond her sight: she does not know its cone is there.
+	var short_sighted := EnemyTypes.PATROL.duplicate() as EnemyType
+	short_sighted.vision_tiles = 3.0
+	scene([
+		"###############",
+		"#..PP.........#",
+		"#.P&.....a..@.#",
+		"#..PP.........#",
+		"###############",
+	], {"a": Vector2.LEFT, "&": Vector2.LEFT}, {"a": short_sighted})
+	assert_null(sim.heroine.known(enemy(&"a")), "She has not seen it")
+	set_energy(sim.heroine, 60)
+	sim.command_wait()
+	assert_eq(sim.heroine.cell, Vector2i(5, 2), "Two steps, the second into its cone")
+
+
+## A corridor with a guard she remembers but does not see (she faces away): its 3-tile cone covers the next tile on her
+## way back to him. `still` is whether she saw it standing still.
+func _a_remembered_cone_ahead(still: bool) -> void:
+	var short_sighted := EnemyTypes.PATROL.duplicate() as EnemyType
+	short_sighted.vision_tiles = 3.0
+	scene([
+		"###############",
+		"#..PP.........#",
+		"#.P&...a....@.#",
+		"#..PP.........#",
+		"###############",
+	], {"a": Vector2.LEFT, "&": Vector2.LEFT}, {"a": short_sighted})
+	var a: Enemy = enemy(&"a")
+	var known := KnownEnemy.new(a, a.cell)
+	known.type = a.type
+	known.cone = a.get_viewer(sim.world)
+	known.seen_tick = sim.tick_count
+	known.still = still
+	sim.heroine.awareness[a] = known
+	assert_true(Sight.sees(map, known.cone, Vector2i(4, 2)), "Its cone covers the tile ahead of her")
+
+
+func test_she_waits_at_the_remembered_cone_of_a_guard_she_saw_standing_still() -> void:
+	_a_remembered_cone_ahead(true)
+	sim.command_wait()
+	assert_eq(sim.heroine.cell, Vector2i(3, 2), "A guard on post: she remembers it and waits")
+
+
+func test_she_does_not_stop_for_the_remembered_cone_of_a_moving_enemy() -> void:
+	_a_remembered_cone_ahead(false)
+	sim.command_wait()
+	assert_gt(sim.heroine.cell.x, 3, "With no way round, she walks on")
+
+
+func test_she_judges_a_cone_where_its_enemy_will_be_after_its_move() -> void:
+	# The guard walks toward her down the corridor: the tile ahead of her is outside its cone now, inside it after its
+	# step.
+	var short_sighted := EnemyTypes.PATROL.duplicate() as EnemyType
+	short_sighted.vision_tiles = 3.0
+	scene([
+		"###############",
+		"#..PP.........#",
+		"#.P&.....a..@.#",
+		"#..PP.........#",
+		"###############",
+	], {"a": Vector2.LEFT}, {"a": short_sighted})
+	var walker: Enemy = enemy(&"a")
+	walker.patrol_waypoints = [Vector2i(9, 2), Vector2i(5, 2)] as Array[Vector2i]
+	assert_false(walker.sees_cell(sim.world, Vector2i(5, 2)), "Its cone does not reach (5,2) yet")
+	set_energy(sim.heroine, 60)
+	sim.command_wait()
+	assert_eq(sim.heroine.cell, Vector2i(4, 2), "She stops short of where its cone will be")
 
 
 func test_she_takes_no_step_at_weakened_speed_on_the_tick_she_stands_up() -> void:
@@ -405,7 +479,7 @@ func test_a_dash_costs_mana_and_starts_the_cooldown() -> void:
 	sim.command_dash()
 	assert_approx(body.mana_total, 100.0 - gs.balance.heroine_dash_mana_cost, "heroine_dash_mana_cost")
 	assert_eq(body.heroine_dash_cd, gs.balance.heroine_dash_cooldown_ticks - 1, "The cooldown, one tick already gone")
-	assert_false(sim.companion.can_dash_now(sim.world), "No second Dash until it runs out")
+	assert_false(DashAction.is_ready(sim.world), "No second Dash until it runs out")
 
 
 func test_no_dash_at_an_enemy_in_the_dark() -> void:
@@ -480,9 +554,89 @@ func test_after_a_self_unpin_she_dashes_to_where_every_enemy_is_in_front_of_her(
 	sim.command_wait() # She breaks free and dashes on the same tick
 	assert_false(sim.pins.is_held(sim.heroine), "She broke free")
 	assert_ne(sim.heroine.cell, held_on, "She is no longer between them")
-	assert_true(sim.companion.can_dash_to(sim.world, held_on), "Within Dash range and a clear run of where she was")
+	assert_true(DashAction.reaches(sim.world, held_on, sim.heroine.cell), "Within Dash range and a clear run of where she was")
 	assert_eq(body.heroine_dash_cd, gs.balance.heroine_dash_cooldown_ticks, "A normal Dash: the cooldown starts")
 	assert_true(
 		body.mana_total <= mana_before - gs.balance.self_unpin_mana_cost - gs.balance.heroine_dash_mana_cost + 0.01,
 		"A normal Dash: its mana on top of the unpin"
 	)
+
+
+# ==============================================================================
+# What she knows, and a fight
+# ==============================================================================
+
+## A chaser after her four tiles behind her, out of her cone; he stands next to her.
+func _a_chaser_behind_her() -> Enemy:
+	scene([
+		"############",
+		"#..........#",
+		"#.a...&@...#",
+		"#..........#",
+		"############",
+	])
+	var a: Enemy = enemy(&"a")
+	alert(a, sim.heroine)
+	assert_null(sim.heroine.known(a), "She has not seen it")
+	return a
+
+
+func test_holding_cover_she_turns_to_a_chaser_she_hears_behind_her() -> void:
+	_a_chaser_behind_her()
+	hold_her_still()
+	sim.command_wait() # She hears its steps
+	sim.command_wait() # And turns to it before it reaches her
+	assert_lt(sim.heroine.facing.x, 0.0, "She faces it")
+	assert_false(sim.pins.is_held(sim.heroine), "So it meets her front, not her back")
+
+
+func test_following_him_she_does_not_turn_to_a_chaser_behind_her() -> void:
+	_a_chaser_behind_her()
+	sim.command_wait()
+	sim.command_wait()
+	assert_eq(sim.heroine.facing, Vector2.RIGHT, "The [F] mark on it is the player's answer")
+
+
+func test_she_stays_in_a_fight_she_wins() -> void:
+	scene([
+		"###########",
+		"#.........#",
+		"#....&a...#",
+		"#.........#",
+		"#........@#",
+		"###########",
+	])
+	sim.fights.start(enemy(&"a"))
+	var hers: Vector2i = sim.heroine.cell
+	sim.command_wait()
+	assert_eq(sim.heroine.cell, hers, "She stays")
+	assert_eq(body.heroine_dash_cd, 0, "And spends no Dash")
+
+
+func test_she_dashes_out_of_a_fight_that_would_take_her_from_behind() -> void:
+	scene([
+		"###########",
+		"#.........#",
+		"#.b..&a...#",
+		"#.........#",
+		"#........@#",
+		"###########",
+	])
+	sim.fights.start(enemy(&"a"))
+	var b: Enemy = chaser(&"b")
+	sim.heroine.senses.hear(sim.heroine, sim.world, b.cell, b) # Heard coming, behind her
+	var hers: Vector2i = sim.heroine.cell
+	var stay := FightForecast.new(sim.world, hers, sim.heroine.facing)
+	assert_eq(stay.result, FightForecast.Result.BACK, "Staying, the second one reaches her back tile")
+	sim.command_wait()
+	assert_ne(sim.heroine.cell, hers, "She Dashes out")
+	assert_eq(body.heroine_dash_cd, gs.balance.heroine_dash_cooldown_ticks, "A normal Dash")
+
+
+func test_a_dash_strike_that_peaks_her_drops_the_strike() -> void:
+	var target: Enemy = _lit_guard()
+	body.mana_total = gs.balance.heroine_dash_mana_cost
+	body.mana_current = gs.balance.heroine_dash_mana_cost
+	assert_true(sim.command_dash(), "[F] fires")
+	assert_true(body.is_heroine_collapsed(), "Paying for the Dash Peaks her")
+	assert_eq(target.hp, target.type.max_hp, "And the strike is dropped")

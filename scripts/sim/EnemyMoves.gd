@@ -258,8 +258,9 @@ func _cells(unit: Unit, place: Dictionary[Unit, Vector2i]) -> Array[Vector2i]:
 # ==============================================================================
 
 ## The tiles `enemy` walks through on its next tick, starting with its own: the same rounds as `run`, every enemy
-## keeping the goal it has now, with him and her standing still and no looks. Changes nothing.
-func cells_reached_next_tick(enemy: Enemy) -> Array[Vector2i]:
+## keeping the goal it has now, with him and her standing still and no looks. `moved` puts units on other tiles first
+## (her planned step), so the enemies walk around them there. Changes nothing.
+func cells_reached_next_tick(enemy: Enemy, moved: Dictionary[Unit, Vector2i] = {}) -> Array[Vector2i]:
 	var world: WorldView = sim.world
 	var grant: int = sim.balance.base_tick_energy_threshold
 	var walks: Dictionary[Enemy, WalkAction] = {}
@@ -269,7 +270,7 @@ func cells_reached_next_tick(enemy: Enemy) -> Array[Vector2i]:
 		if action is WalkAction:
 			walks[other] = action as WalkAction
 			actions[other] = other.energy.actions_after_grant(grant, other.get_action_energy_cost(world))
-	var place: Dictionary[Unit, Vector2i] = {}
+	var place: Dictionary[Unit, Vector2i] = moved.duplicate()
 	var path: Array[Vector2i] = [enemy.cell]
 	var round_index: int = 0
 	while true:

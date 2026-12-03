@@ -12,7 +12,7 @@ var _froze_mid_tick: bool = false
 ## A noise reaches it (stealth.md, Noise): patrolling, drifting or already investigating, it goes to `INVESTIGATE`
 ## and heads for the source, the newest noise replacing the tile it was after (a lost sighting too). Frozen on `?`,
 ## on `!`, or fighting or holding someone, it ignores noise.
-func hear(unit: Unit, world: WorldView, noise_cell: Vector2i) -> void:
+func hear(unit: Unit, world: WorldView, noise_cell: Vector2i, _source: Unit) -> void:
 	var e := unit as Enemy
 	if not e.is_active() or world.is_engaged(e):
 		return

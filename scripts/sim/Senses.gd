@@ -1,8 +1,8 @@
 class_name Senses
 extends RefCounted
 ## What a unit notices, and how that changes what it knows and how alert it is: sight, scent and hearing. One per
-## unit (`Enemy.senses`); a kind of enemy names its senses in its `EnemyType` (`PatrolSenses`). Her senses will be
-## of the same shape: her cone, and hearing for chase steps.
+## unit (`Unit.senses`); a kind of enemy names its senses in its `EnemyType` (`PatrolSenses`), and hers are
+## `HeroineSenses`: her cone, and hearing for chase steps.
 
 
 ## The look at the end of a tick: updates what it remembers and how alert it is.
@@ -26,6 +26,6 @@ func smell(_unit: Unit, _world: WorldView) -> bool:
 	return false
 
 
-## A noise on `noise_cell` reaches it (`NoiseSystem`).
-func hear(_unit: Unit, _world: WorldView, _noise_cell: Vector2i) -> void:
+## A noise on `noise_cell` reaches it (`NoiseSystem`); `source` made it, or null.
+func hear(_unit: Unit, _world: WorldView, _noise_cell: Vector2i, _source: Unit) -> void:
 	pass

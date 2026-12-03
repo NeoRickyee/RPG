@@ -125,4 +125,4 @@ Nothing else makes noise. A noise reaches every enemy within its radius; walls d
 
 **Her.** She hears chase steps, which are the ripples he sees. The radius is the fastest chase move plus one tile, so she hears a chaser at least one tick before it can reach her. A heard enemy is a tile to her and nothing more (see [heroine.md](heroine.md)).
 
-Not built yet: chase steps (with her record of enemies), his sprint, stones and the Motion Doorbell.
+Not built yet: the red ripples drawn for chase steps, his sprint, stones and the Motion Doorbell.

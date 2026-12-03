@@ -107,25 +107,32 @@ func add_instability(delta: float, is_muffled_hold: bool = false) -> void:
 ## 2. `delta_current = M * ((1 - k) * (1 - instability_gauge / 100) + k)`
 ## 3. `mana_current = max(0, mana_current - delta_current)`
 ## 4. `instability_gauge = 100 * (1 - mana_current / mana_total)`, or Peak.
-## During a collapse only `mana_total` drops; instability stays held at 100.
-func spend_mana(amount: float) -> void:
+## During a collapse only `mana_total` drops; instability stays held at 100. Returns true when this spend Peaked her.
+func spend_mana(amount: float) -> bool:
 	if amount <= 0.0:
-		return
+		return false
 	if is_heroine_collapsed():
 		mana_total = maxf(0.0, mana_total - amount)
 		_derive_state()
-		return
-	var k: float = balance.spell_strain_factor
-	var instab_ratio: float = instability_gauge / 100.0
-	mana_total = maxf(0.0, mana_total - amount)
-	var delta_current: float = amount * ((1.0 - k) * (1.0 - instab_ratio) + k)
-	mana_current = maxf(0.0, mana_current - delta_current)
-
+		return false
+	var after: Vector2 = mana_after_spend(mana_total, mana_current, instability_gauge, amount)
+	mana_total = after.x
+	mana_current = after.y
 	if mana_total <= 0.0 or mana_current <= 0.0:
 		trigger_peak(false)
-	else:
-		instability_gauge = clampf(100.0 * (1.0 - (mana_current / mana_total)), 0.0, 100.0)
-		_derive_state()
+		return true
+	instability_gauge = clampf(100.0 * (1.0 - (mana_current / mana_total)), 0.0, 100.0)
+	_derive_state()
+	return false
+
+
+## `mana_total` and `mana_current` (as x and y) after spending `amount` at that `instability`, by the formula above,
+## for a body that is standing. Changes nothing: the fight forecast rolls her mana forward with it.
+func mana_after_spend(total: float, current: float, instability: float, amount: float) -> Vector2:
+	var k: float = balance.spell_strain_factor
+	var instab_ratio: float = instability / 100.0
+	var delta_current: float = amount * ((1.0 - k) * (1.0 - instab_ratio) + k)
+	return Vector2(maxf(0.0, total - amount), maxf(0.0, current - delta_current))
 
 
 ## Peak: every Peak, open or `[Hold Close]`, starts the same collapse. Instability is held at 100 for

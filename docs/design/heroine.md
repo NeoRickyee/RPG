@@ -6,7 +6,7 @@ She is a capable partner, not an escort mission. The player gives her a stance, 
 
 The player switches stance with `[Q]`, and only while her vision cone could reach him from where she stands: he is within her vision range (6 tiles) with clear line of sight, whichever way she faces.
 
-- **`PASSIVE_FOLLOW`** (default). She aims for a free cell next to the protagonist. When he steps away she steps into the cell he left, so she never falls behind. When they overlap they swap, so she never blocks a doorway. When she is not next to him (after a Dash, a pin, a stance change, or holding back from a cone), she runs back at 1.5 tiles per tick. A cyan path shows her intent: `1T` for one step, `2T>>` for two. She never steps into an enemy cone she can see: she moves before the enemies, so she judges each cone where it will be after its enemy's next move, waits at its edge, even when he has walked in, and catches up once it has passed. She never teleports. She fights only when an enemy reaches her (see [combat.md](combat.md)), and she Dashes only when the player presses `[F]` or to protect him (see below). She does not turn to face a chaser behind her by herself: she keeps following, and the `[F]` mark on that chaser is the player's answer.
+- **`PASSIVE_FOLLOW`** (default). She aims for a free cell next to the protagonist. When he steps away she steps into the cell he left, so she never falls behind. When they overlap they swap, so she never blocks a doorway. When she is not next to him (after a Dash, a pin, a stance change, or holding back from a cone), she runs back at 1.5 tiles per tick. A cyan path shows her intent: `1T` for one step, `2T>>` for two. She never steps into an enemy cone she sees, nor one she remembers on a guard standing still (see What she knows): she moves before the enemies, so she judges each cone she sees where it will be after its enemy's next move, waits at its edge, even when he has walked in, and catches up once it has passed. She never teleports. She fights only when an enemy reaches her (see [combat.md](combat.md)), and she Dashes only when the player presses `[F]` or to protect him (see below). She does not turn to face a chaser behind her by herself: she keeps following, and the `[F]` mark on that chaser is the player's answer.
 - **`HOLD_COVER`.** She waits behind her current cover and ambushes enemies unaware of her that come within 2 cells. Light does not matter for these ambushes. She holds her tile and turns to face a chaser she sees or hears.
 - **`AUTONOMOUS_PURGE`.** She works on her own, navigating and clearing rooms, and Dashes by herself under the same rules as a player-ordered Dash-Strike (detected and in reach).
 
@@ -15,6 +15,13 @@ The player switches stance with `[Q]`, and only while her vision cone could reac
 Her vision cone is never drawn and her sight is not shared with the player, but her AI uses it for every decision (the escape dash, Dash targets). Fight or pin on contact does not ask it: the tile the enemy arrives on does (see [combat.md](combat.md)). She hides in the fog like an enemy (see [stealth.md](stealth.md)). A test mode (`F2`, or `heroine_debug_view` on the sandbox) draws her cone and shows her through the fog for tuning her AI.
 
 **What she knows.** She remembers every enemy she has seen or heard, and her AI decides from that record only. A heard enemy (see Noise in [stealth.md](stealth.md)) is a tile with no known kind: until she sees it she assumes the default enemy numbers times `unknown_enemy_caution_multiplier`, at the fastest chase speed.
+
+**Cones she knows.** How far she trusts an enemy's cone depends on how she knows it, so she is careful without seeing through walls or freezing for nothing:
+
+- A cone she sees now is a hard edge. She judges it where it will be after its enemy's next move, which is what the player reads from an enemy's intent path, and never steps into it.
+- A cone she saw on an enemy standing still (on the same tile at two of her looks with the enemies' turn between them) stays a hard edge where she saw it, until she sees that tile empty.
+- A cone she saw on an enemy that was moving she remembers for `cone_memory_ticks` (3). She goes around it when she can but never stops for it, so she may walk into an enemy she has lost track of.
+- An enemy she has only heard has no cone to her: she keeps off the tiles next to it.
 
 ## Dash and attack
 

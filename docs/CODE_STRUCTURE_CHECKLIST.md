@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| E. Units, brains and actions | 24–25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
+| E. Units, brains and actions | 25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 26–27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
@@ -19,27 +19,6 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 Stage E is the core. G and H can be taken in any order.
 
 ## E. Units, brains and actions
-
-### 24. `CompanionController` is her brain only
-
-**Why.** Half of it is rule checks that actions reach through two hops (`sim.companion.can_hold_close(sim.world)`): `can_toggle_stance`, `can_hold_close`, `joins_protagonist_step`, `can_dash_now`, `can_dash_to`, `pay_for_dash`. The last one spends mana through `WorldView`, which is documented as changing nothing. heroine.md meanwhile gives the brain itself more to decide: no step into a cone she sees, a protective Dash-Strike, what a chaser behind her changes in each stance, and when to Dash out of a fight, which she judges by rolling the fight forward. All three Dashes choose where to land and which way to face, and only the escape dash has that scoring today (`plan_escape_dash`).
-
-**Gain.** A rule is in the action it belongs to, and `WorldView` is read-only in fact. The brain is only decisions, and "is this a better place to stand" is written once.
-
-**Do.**
-- [ ] `HoldCloseAction.can_apply` holds the cover rule, `ToggleStanceAction` the sight rule, `MoveAction` the swap-and-follow rule and "a fight holds her", and a `DashAction` holds range, cost and cooldown.
-- [ ] The controller keeps `decide`, `pace`, the follow step and the Dash plans (it is already a `Brain`).
-- [ ] Her senses are a `Senses` of her own, of the same shape as an enemy's: her cone, and hearing for chase steps. They fill her record of enemies (below).
-- [ ] Her record of enemies is her `Unit.awareness`, as theirs is of her: an entry for every enemy she has seen or heard, saying how she knows. A heard enemy has a tile and no known type, and becomes a seen one when it enters her cone. Her brain, the fight forecast and her own Dashes read only this record, never the enemy list.
-- [ ] Chase steps are a noise only she hears (stealth.md, `chase_step_noise_radius_tiles`): `NoiseSystem.emit` takes who hears it, and a chase step reaches her record and no enemy.
-- [ ] `StandScore`: one scoring of a tile and a facing. It counts the enemies that can reach her there, whether any of them can step onto her back tile, and whether the enemy she fights is on her front tile (`Unit.side_of`). The escape dash, the Dash out of a fight (only to a tile that scores better than where she stands) and the protective landing all pick by it. The weights are in `BalanceConfig`.
-- [ ] `FightForecast`: rolls a fight forward tick by tick from a tile and a facing, with `FightSystem.strike_damage` and `hit_cost`, over the enemies in her awareness record that are after her or inside the fight's noise radius, each joining on the tick it can arrive, and staying put or going for her back as its kind says (`EnemyType.fight_holds_in_place`, `paths_to_her_back`). It ends in one of three results: every enemy down (with the mana she has left), mana below a reserve in `BalanceConfig`, or an enemy on her back tile. `StandScore` reads it, so the Dash out of a fight is "staying ends badly and a tile in reach ends better". It is run again each tick with what she knows then.
-- [ ] An enemy she has only heard enters the forecast with the default enemy numbers times `unknown_enemy_caution_multiplier`, at the fastest chase speed.
-- [ ] The forecast never refuses an order: she obeys `[F]` whatever it says. It feeds her own choices and the look of the mark (step 31).
-- [ ] What a known chaser behind her changes, by stance: in `PASSIVE_FOLLOW` nothing (she keeps following, and the `[F]` mark on the chaser is the player's answer); in `HOLD_COVER` she holds her tile and turns to it; in `AUTONOMOUS_PURGE` her brain decides. Her ambush from cover is a step and an attack on one tick (step 7).
-- [ ] Her turn stops when a spend Peaks her: whatever else she planned for the tick is dropped and costs nothing (mana.md, "Spending to zero"). The loop that runs her actions checks what `spend_mana` returns (step 37).
-- [ ] The follow step refuses a tile that a cone she sees will cover after its enemy's next move (`WorldView.cells_reached_next_tick`), given that step of hers, for every step. This replaces the `step_index` brake in `plan_follow_step`.
-- [ ] The protective Dash-Strike is the first thing `decide` checks, in every stance: a chaser whose next tick reaches him (`cells_reached_next_tick`) and that she could Dash-Strike (step 25).
 
 ### 25. Orders, actions, and one validity rule
 
@@ -56,6 +35,7 @@ Stage E is the core. G and H can be taken in any order.
 - [ ] A mana cost never refuses an action while `mana_current` is above 0 (mana.md, "Spending to zero"). `would_peak(cost)` is a question on her body, which the `[F]` mark reads for its warning.
 - [ ] `can_apply` is checked for every actor in one place; a refused AI action is a wait.
 - [ ] She strikes at most once a tick (`FightSystem.strike`), whether the strike comes from the fight exchange, an ambush or a Dash-Strike. Today a Dash-Strike that starts a fight is followed by that tick's exchange.
+- [ ] The protective Dash-Strike is the first thing her brain's `decide` checks, in every stance: a chaser whose next tick reaches him (`WorldView.cells_reached_next_tick`) and that she could Dash-Strike (`can_dash_strike`, above). It lands by `StandScore`: facing the others, a wall behind her if one is in reach. It waits for this step because today's `can_dash_strike` refuses every alerted enemy, so no chaser could be struck.
 
 ## F. Light
 
@@ -254,4 +234,6 @@ Not steps: each lands with the feature that needs it.
 - **Sprint.** Two tiles in one tick (60 energy). Suggested: one key press moves him two tiles, so every key press stays one tick and he still needs no accumulator.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
+- **`AUTONOMOUS_PURGE`.** heroine.md's third stance has no input or code yet. When it lands it is a branch of her brain's `decide`: what a chaser behind her changes, her own Dashes (by `StandScore`), and clearing rooms.
+- **Her ambush from `HOLD_COVER`.** Enemies unaware of her within 2 cells: a step and an attack on one tick, which needs `AttackAction` (step 25).
 - **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 39); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.

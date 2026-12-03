@@ -122,7 +122,7 @@ func test_a_drifter_follows_the_tile_she_stands_on_now() -> void:
 
 func test_an_enemy_investigating_a_noise_ignores_her_scent() -> void:
 	var guard_a: Enemy = _a_guard_inside_her_aura()
-	guard_a.hear(sim.world, Vector2i(6, 5))
+	hear(guard_a, Vector2i(6, 5))
 	assert_false(guard_a.smell(sim.world), "Noise draws it more than scent")
 	assert_eq(guard_a.state, Enemy.State.INVESTIGATE, "It keeps going to the noise")
 	assert_eq(guard_a.investigate_target_cell, Vector2i(6, 5), "And to the same tile")
@@ -131,7 +131,7 @@ func test_an_enemy_investigating_a_noise_ignores_her_scent() -> void:
 func test_a_drifter_that_hears_a_noise_goes_to_the_noise() -> void:
 	var guard_a: Enemy = _a_guard_inside_her_aura()
 	guard_a.smell(sim.world)
-	guard_a.hear(sim.world, Vector2i(6, 5))
+	hear(guard_a, Vector2i(6, 5))
 	assert_eq(guard_a.state, Enemy.State.INVESTIGATE, "Noise overrides scent")
 
 
@@ -211,13 +211,13 @@ func test_a_newer_noise_replaces_a_lost_sighting_and_scent_moves_neither() -> vo
 	var searched: Vector2i = guard_a.investigate_target_cell
 	assert_false(guard_a.smell(sim.world), "Scent does not move an investigator")
 	assert_eq(guard_a.investigate_target_cell, searched, "It keeps the tile it saw him on")
-	guard_a.hear(sim.world, Vector2i(8, 1))
+	hear(guard_a, Vector2i(8, 1))
 	assert_eq([guard_a.state, guard_a.investigate_target_cell], [Enemy.State.INVESTIGATE, Vector2i(8, 1)], "The newest noise wins")
 
 
 func test_an_investigator_that_sees_someone_goes_straight_to_alert() -> void:
 	var guard_a: Enemy = _a_guard_with_him_in_its_cone()
-	guard_a.hear(sim.world, Vector2i(1, 1))
+	hear(guard_a, Vector2i(1, 1))
 	var seen: Enemy.VisionResult = guard_a.evaluate_vision(sim.world)
 	assert_true(seen.transitioned_to_alert, "Already on `?`, it skips the freeze")
 	assert_eq(guard_a.state, Enemy.State.ALERT, "And raises `!`")
@@ -233,8 +233,8 @@ func test_someone_walking_into_an_investigators_cone_is_chased_on_that_tick() ->
 	], {"a": Vector2.DOWN, "b": Vector2.DOWN})
 	hold_her_still()
 	var guard_a: Enemy = enemy(&"a")
-	guard_a.hear(sim.world, Vector2i(10, 3))
-	enemy(&"b").hear(sim.world, Vector2i(10, 1))
+	hear(guard_a, Vector2i(10, 3))
+	hear(enemy(&"b"), Vector2i(10, 1))
 	put(guard_a, guard_a.cell, Vector2.LEFT)
 	put(sim.protagonist, Vector2i(5, 2))
 	var before: Vector2i = guard_a.cell

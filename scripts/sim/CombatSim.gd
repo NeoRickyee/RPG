@@ -9,6 +9,7 @@ extends RefCounted
 ##
 ## The protagonist acts between ticks: `perform` applies his action, then runs one tick unless the action is a
 ## free order. Every key press of his is exactly one tick. One combat tick (`advance_tick`) runs in this order:
+##   0. She looks (`Heroine.look`): her record of enemies is what her brain reads all tick.
 ##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, hold-close and
 ##      suppress instability).
 ##   2. Holds: `PinSystem.tick()` adds the instability of the holds on her (a Peak discharges at once, `_on_peak`),
@@ -20,7 +21,8 @@ extends RefCounted
 ##   4. Resolution, system by system: fire burns and dies down (`FireSystem.tick`), enemies hear the
 ##      noises still going (`NoiseSystem.tick`), her scent spreads and enemies look and alert each other
 ##      (`DetectionSystem.tick`), every enemy on `!` next to her or him
-##      makes contact (`DetectionSystem.make_contacts`), fights exchange blows, those that arrived this tick
+##      makes contact (`DetectionSystem.make_contacts`; she looks again, so her record is current between ticks),
+##      fights exchange blows, those that arrived this tick
 ##      included (`FightSystem.tick`), and contact is checked once more for a fighter now on her back tile.
 ##   5. `tick_completed` is emitted with the events logged since the last tick (his action included), and every
 ##      unit's `moved_through` and `turned_in_place` start over.
@@ -93,13 +95,16 @@ func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing
 	heroine.place(h_cell, h_facing)
 	heroine.steps_this_tick = 0
 	heroine.energy.clear()
+	heroine.look(world)
 
 
+## A new enemy in the combat; she looks, so she knows of it at once if it stands in her cone.
 func add_enemy(enemy: Enemy) -> void:
 	enemy.energy.clear()
 	enemies.append(enemy)
 	units.append(enemy)
 	enemy.bind_log(log)
+	heroine.look(world)
 
 
 # ==============================================================================
@@ -128,6 +133,9 @@ func advance_tick() -> Array[CombatEvent]:
 	tick_count += 1
 	log.tick = tick_count
 	heroine.steps_this_tick = 0
+
+	# 0. What she knows.
+	heroine.look(world)
 
 	# 1. Heroine body (may Peak and resolve the pin).
 	body.process_combat_tick()
@@ -173,13 +181,14 @@ func decide_for(unit: Unit) -> Action:
 
 ## One action of an AI unit: the unit decides, the sim applies. A turn in place is free: it is applied, and the
 ## unit decides again on the same energy; a second turn in place on the same tick is refused
-## (`TurnAction.can_apply`) and does nothing.
+## (`TurnAction.can_apply`) and does nothing. An action that Peaks her ends her turn.
 func _take_action(unit: Unit) -> void:
 	var action: Action = decide_for(unit)
 	if action != null:
+		var peaks: int = body.peak_count
 		action.apply(self, unit)
-		if action.ends_turn:
-			unit.energy.clear()
+		if action.ends_turn or (unit == heroine and body.peak_count != peaks):
+			unit.energy.clear() # A spend that Peaked her drops the rest of her tick (mana.md, Spending to zero)
 
 
 # ==============================================================================
@@ -202,7 +211,8 @@ func move_unit(unit: Unit, to_cell: Vector2i) -> bool:
 
 ## A step onto the neighbouring `to_cell` the caller has already allowed, facing the step: `move_unit`, and his
 ## step with her swap or follow step (`MoveAction`), where the two of them trade cells. His and her steps make noise
-## (`walking_step_noise_radius_tiles`, or `heroine_run_noise_radius_tiles` while she runs).
+## (`walking_step_noise_radius_tiles`, or `heroine_run_noise_radius_tiles` while she runs), and so does a chasing
+## enemy's: a chase step (`chase_step_noise_radius_tiles`), heard by her only (stealth.md, Noise).
 func step_unit(unit: Unit, to_cell: Vector2i) -> void:
 	var from_cell: Vector2i = unit.cell
 	unit.record_move([to_cell])
@@ -213,6 +223,8 @@ func step_unit(unit: Unit, to_cell: Vector2i) -> void:
 	elif unit == heroine:
 		var running: bool = heroine.is_running(world)
 		noise.emit(to_cell, balance.heroine_run_noise_radius_tiles if running else balance.walking_step_noise_radius_tiles)
+	elif unit is Enemy and (unit as Enemy).state == Enemy.State.ALERT:
+		noise.emit(to_cell, balance.chase_step_noise_radius_tiles, 1, unit, [heroine] as Array[Unit])
 	_on_unit_entered(unit)
 
 
@@ -268,6 +280,8 @@ func damage_enemy(enemy: Enemy, amount: float, attacker: Unit = null) -> bool:
 	log.add(CombatEvents.Hit.new(attacker, enemy, amount))
 	if dropped:
 		log.add(CombatEvents.EnemyDown.new(enemy))
+		if attacker == heroine:
+			heroine.forget(enemy) # She knows it is down
 	return dropped
 
 

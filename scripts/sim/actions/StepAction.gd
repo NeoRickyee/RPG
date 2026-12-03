@@ -14,7 +14,7 @@ func _init(p_to_cell: Vector2i, p_leaves_fight: bool = false, p_ends_turn: bool 
 	ends_turn = p_ends_turn
 
 
-## Her steps are counted (`Heroine.steps_this_tick`), so her follow step knows which step of the tick it plans.
+## Her steps are counted (`Heroine.steps_this_tick`).
 func apply(sim: CombatSim, actor: Unit) -> void:
 	if leaves_fight:
 		sim.fights.leave(actor)

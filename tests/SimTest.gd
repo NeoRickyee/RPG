@@ -113,6 +113,11 @@ func put(unit: Unit, cell: Vector2i, facing := Vector2.ZERO) -> void:
 	unit.place(cell, facing if facing != Vector2.ZERO else unit.facing)
 
 
+## A noise nobody made reaches `unit` on `cell`, outside the tick (`Senses.hear`).
+func hear(unit: Unit, cell: Vector2i) -> void:
+	unit.senses.hear(unit, sim.world, cell, null)
+
+
 ## Sets the energy a unit has saved up, which decides how many steps its next tick pays for.
 func set_energy(unit: Unit, value: int) -> void:
 	unit.energy.value = value

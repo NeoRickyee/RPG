@@ -11,7 +11,7 @@ enum Stance {
 ## Set by `[Q]` (`ToggleStanceAction`).
 var stance: Stance = Stance.PASSIVE_FOLLOW
 
-## Steps she has taken this tick (`StepAction`; drives the 2nd-step vision-cone brake of her follow step).
+## Steps she has taken this tick (`StepAction`): a follow step she cannot take ends her turn only after one.
 var steps_this_tick: int = 0
 
 var body: HeroineBody
@@ -21,6 +21,30 @@ func _init(p_body: HeroineBody, p_brain: Brain) -> void:
 	id = &"heroine"
 	body = p_body
 	brain = p_brain
+	senses = HeroineSenses.new()
+
+
+## What she knows of `enemy` (her record, `HeroineSenses`), or null when she has never seen or heard it.
+func known(enemy: Enemy) -> KnownEnemy:
+	return awareness.get(enemy) as KnownEnemy
+
+
+## Her record of enemies: every enemy she has seen or heard (heroine.md, What she knows). Her brain reads this, never
+## the enemy list.
+func known_enemies() -> Array[KnownEnemy]:
+	var record: Array[KnownEnemy] = []
+	for entry: Awareness in awareness.values():
+		if entry is KnownEnemy:
+			record.append(entry as KnownEnemy)
+	return record
+
+
+## She looks through her cone and updates her record (`HeroineSenses.look`).
+func look(world: WorldView, at_tick_end: bool = false) -> void:
+	if at_tick_end:
+		senses.look(self, world)
+	else:
+		senses.look_before_turn(self, world)
 
 
 func is_standing() -> bool:

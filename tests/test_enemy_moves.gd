@@ -47,7 +47,9 @@ func test_chasers_surround_her_instead_of_queueing() -> void:
 
 
 ## Where every enemy stands after `ticks` ticks of three chasers closing in, with the enemy list reversed or not.
+## Each run starts with her body fresh, as her choices read her mana.
 func _cells_after_a_chase(reversed: bool, ticks: int) -> Array[Vector2i]:
+	body.reset()
 	scene([
 		"###########",
 		"#a.......b#",
