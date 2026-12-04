@@ -1,7 +1,7 @@
 class_name RoomLoader
 extends RefCounted
 ## Reads a painted room into a `SimGridMap`: `TileMapLayer`s painted with `stealth_room_tileset.tres` plus
-## `RoomProp` scenes (furniture and hand-placed wall pieces). Each tile's custom data says what it is in the game;
+## `RoomProp` scenes (furniture and hand-placed wall pieces), and hangs its `WallCameraMarker`s as `WallCamera`s. Each tile's custom data says what it is in the game;
 ## its art is only its look. This is the only place authoring nodes become game data.
 
 ## Custom data layers of the authoring TileSet (`tools/build_room_tileset.gd`).
@@ -15,11 +15,19 @@ class Room:
 	var map: SimGridMap
 	## The painted cell that became the map's `(0, 0)`: the top-left of everything painted.
 	var origin_cell: Vector2i
+	## Its wall cameras, hung on `map`. A combat in the room lights them (`RoomView.add_lights_to`).
+	var cameras: Array[WallCamera] = []
 
 
-## The room painted on `layers` (applied in order) and `props`. Its size is the bounding box of everything
-## painted. Returns null when nothing is painted.
-static func load_room(layers: Array[TileMapLayer], props: Array[RoomProp] = []) -> Room:
+## The room painted on `layers` (applied in order) and `props`, with a camera on each of `cameras` reaching
+## `camera_radius_tiles` unless the marker sets its own. Its size is the bounding box of everything painted. Returns
+## null when nothing is painted.
+static func load_room(
+	layers: Array[TileMapLayer],
+	props: Array[RoomProp] = [],
+	cameras: Array[WallCameraMarker] = [],
+	camera_radius_tiles: float = 0.0
+) -> Room:
 	var bounds := Rect2i()
 	var has_cells: bool = false
 	for layer in layers:
@@ -46,6 +54,14 @@ static func load_room(layers: Array[TileMapLayer], props: Array[RoomProp] = []) 
 			_apply_painted_cell(room.map, layer, painted_cell, painted_cell - bounds.position)
 	for prop in props:
 		apply_prop(room.map, prop, prop.get_anchor_cell() - bounds.position)
+	for marker in cameras:
+		room.cameras.append(WallCamera.mount(
+			room.map,
+			marker.get_cell() - bounds.position,
+			marker.get_facing(),
+			marker.get_radius_tiles(camera_radius_tiles),
+			marker.cone_angle_deg
+		))
 	return room
 
 

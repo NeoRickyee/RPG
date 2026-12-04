@@ -10,23 +10,11 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| F. Light | 27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
 
 G and H can be taken in any order.
-
-## F. Light
-
-### 27. Wall cameras are placed like everything else
-
-**Why.** Enemies, traps and starts are marker nodes; cameras are an `Array[Vector2i]` typed into the Inspector (`RoomView.wall_camera_cells`), and the two authoring docs disagree about which node it is on.
-
-**Gain.** A camera is seen and dragged in the editor, with its facing and cone.
-
-**Do.**
-- [ ] `WallCameraMarker` (facing, radius, cone), read in `RoomLoader`. Fix both authoring docs.
 
 ## G. Scene, input and views
 

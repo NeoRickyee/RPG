@@ -11,13 +11,13 @@
 [ext_resource type="Script" path="res://scenes/combat/encounter/EnemySpawn.gd" id="9_enemy"]
 [ext_resource type="Script" path="res://scenes/combat/encounter/RoomTrapMarker.gd" id="10_trap"]
 [ext_resource type="Script" path="res://scenes/combat/RoomCamera.gd" id="11_cam"]
+[ext_resource type="Script" path="res://scenes/combat/room/WallCameraMarker.gd" id="12_wallcam"]
 
 [node name="StealthSandbox" type="Node2D" unique_id=501208081]
 script = ExtResource("1_sandbox")
 
 [node name="Room" type="Node2D" parent="."]
 script = ExtResource("5_room")
-wall_camera_cells = Array[Vector2i]([Vector2i(14, 1)])
 
 [node name="GroundLayer" type="TileMapLayer" parent="Room" unique_id=1776821763]
 texture_filter = 1
@@ -28,6 +28,10 @@ tile_set = ExtResource("2_68kj8")
 texture_filter = 1
 tile_map_data = PackedByteArray("AAAEAAgAAAAJAAkAAAALAAUAAAAKAAkAAAANAAoAAAAIAAkAAAAHAAsAAAAKAAoAAAA=")
 tile_set = ExtResource("2_68kj8")
+
+[node name="WallCamera" type="Node2D" parent="Room"]
+position = Vector2(464, 48)
+script = ExtResource("12_wallcam")
 
 [node name="Props" type="Node2D" parent="Room" unique_id=910203040]
 

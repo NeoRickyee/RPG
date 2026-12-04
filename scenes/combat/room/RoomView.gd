@@ -37,11 +37,8 @@ class Lobe:
 		r_outer_px = p_r_outer_px
 
 
-## Wall camera mounts (cells of the painted room); each lights `wall_camera_radius_tiles` around it.
-@export var wall_camera_cells: Array[Vector2i] = []
-
 var map: SimGridMap
-## The cameras of `wall_camera_cells`, hung on `map` by `build`. A combat in this room lights them (`add_lights_to`).
+## The cameras of its `WallCameraMarker`s, hung on `map` by `build`. A combat in this room lights them (`add_lights_to`).
 var cameras: Array[WallCamera] = []
 var sim: CombatSim = null
 var overlay := RoomOverlay.new()
@@ -71,13 +68,13 @@ func build(balance: BalanceConfig) -> bool:
 	var props: Array[RoomProp] = []
 	if props_node != null:
 		_collect_props(props_node, props)
-	var room: RoomLoader.Room = RoomLoader.load_room(layers, props)
+	var markers: Array[WallCameraMarker] = []
+	_collect_camera_markers(self, markers)
+	var room: RoomLoader.Room = RoomLoader.load_room(layers, props, markers, balance.wall_camera_radius_tiles)
 	if room == null:
 		return false
 	map = room.map
-	cameras.clear()
-	for camera_cell in wall_camera_cells:
-		cameras.append(WallCamera.mount(map, camera_cell - room.origin_cell, Vector2i.ZERO, balance.wall_camera_radius_tiles, 360.0))
+	cameras = room.cameras
 
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_floor_material.shader = SHADER
@@ -146,6 +143,13 @@ func _collect_props(parent: Node, out: Array[RoomProp]) -> void:
 		if child is RoomProp:
 			out.append(child as RoomProp)
 		_collect_props(child, out)
+
+
+func _collect_camera_markers(parent: Node, out: Array[WallCameraMarker]) -> void:
+	for child in parent.get_children():
+		if child is WallCameraMarker:
+			out.append(child as WallCameraMarker)
+		_collect_camera_markers(child, out)
 
 
 func _add_prop(prop: RoomProp, anchor: Vector2i) -> void:

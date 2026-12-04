@@ -63,6 +63,33 @@ func test_painted_sandbox_room_matches_the_test_fixture() -> void:
 	assert_eq(room.cameras[0].playable_cell, expected.playable_cell, "Where the fixture has it")
 
 
+func test_loader_hangs_a_camera_on_each_marker() -> void:
+	var layer := autofree(TileMapLayer.new()) as TileMapLayer
+	layer.tile_set = load("res://assets/tilesets/stealth_room_tileset.tres") as TileSet
+	for y in range(6):
+		for x in range(8):
+			var wall: bool = x == 0 or y == 0 or x == 7 or y == 5
+			layer.set_cell(Vector2i(x + 2, y + 3), 2, Vector2i(6, 7) if wall else Vector2i(9, 1))
+	var default_reach := autofree(WallCameraMarker.new()) as WallCameraMarker
+	default_reach.position = Vector2(5 * 32 + 16, 3 * 32 + 16) # On the top wall
+	var cone := autofree(WallCameraMarker.new()) as WallCameraMarker
+	cone.position = Vector2(3 * 32 + 16, 6 * 32 + 16) # On the floor by the left wall
+	cone.facing = WallCameraMarker.Facing.RIGHT
+	cone.radius_tiles = 3.0
+	cone.cone_angle_deg = 90.0
+
+	var room: RoomLoader.Room = RoomLoader.load_room(
+		[layer] as Array[TileMapLayer], [] as Array[RoomProp], [default_reach, cone] as Array[WallCameraMarker], 6.0
+	)
+	assert_eq(room.cameras.size(), 2, "One camera per marker")
+	assert_eq(room.cameras[0].wall_cell, Vector2i(3, 0), "In the cells of the map")
+	assert_eq(room.cameras[0].playable_cell, Vector2i(3, 1), "Facing the floor below its wall")
+	assert_eq(room.cameras[0].radius_tiles, 6.0, "The default reach")
+	assert_eq(room.cameras[1].facing, Vector2i.RIGHT, "Its own facing")
+	assert_eq(room.cameras[1].radius_tiles, 3.0, "Its own reach")
+	assert_eq(room.cameras[1].cone_angle_deg, 90.0, "Its own cone")
+
+
 func test_loader_takes_its_bounds_from_layers_and_props() -> void:
 	var layer := autofree(TileMapLayer.new()) as TileMapLayer
 	layer.tile_set = load("res://assets/tilesets/stealth_room_tileset.tres") as TileSet
