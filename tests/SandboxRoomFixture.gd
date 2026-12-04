@@ -6,7 +6,8 @@ extends RefCounted
 const CAMERA_CELL := Vector2i(14, 1)
 
 
-static func build_map(wall_camera_radius_tiles: float) -> SimGridMap:
+## The tiles; the wall camera hangs on `CAMERA_CELL`.
+static func build_map() -> SimGridMap:
 	var map := SimGridMap.from_rows([
 		"#####################",
 		"#...................#",
@@ -24,5 +25,4 @@ static func build_map(wall_camera_radius_tiles: float) -> SimGridMap:
 		"#...................#",
 		"#####################",
 	])
-	map.add_wall_camera(CAMERA_CELL, wall_camera_radius_tiles)
 	return map

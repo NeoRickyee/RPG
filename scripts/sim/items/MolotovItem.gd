@@ -10,7 +10,7 @@ func can_use(sim: CombatSim, actor: Protagonist, target_cell: Vector2i) -> bool:
 		return false
 	if not Grid.within(actor.cell, target_cell, sim.balance.molotov_throw_range_tiles):
 		return false
-	if not Sight.has_line_of_sight(sim.map, actor.cell, target_cell):
+	if not Sight.has_line_of_sight(sim.map, actor.cell, target_cell, sim.balance.vision_tile_min_coverage):
 		return false
 	return not get_area(sim, target_cell).has(actor.cell) # He will not burn himself
 

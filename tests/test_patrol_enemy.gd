@@ -531,7 +531,7 @@ func test_an_enemy_fighting_her_watches_nothing() -> void:
 func test_he_walks_in_front_of_a_fighter_unseen() -> void:
 	var fighter: Enemy = _an_enemy_fighting_her()
 	put(sim.protagonist, Vector2i(4, 3))
-	assert_true(Sight.sees(sim.map, Viewer.new(fighter.cell, fighter.facing, fighter.type.vision_tiles, 90.0), sim.protagonist.cell), "He stands where its cone would be")
+	assert_true(Sight.sees(sim.map, Viewer.new(fighter.cell, fighter.facing, fighter.type.vision_tiles, 90.0), sim.protagonist.cell, gs.balance.vision_tile_min_coverage), "He stands where its cone would be")
 	sim.command_wait()
 	assert_true(sim.fights.has(fighter), "Still fighting her")
 	assert_false(fighter.knows_of(sim.protagonist), "It did not see him")

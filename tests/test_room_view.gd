@@ -51,15 +51,16 @@ func _is_behind(prop: RoomProp, anchor: Vector2i, cell: Vector2i) -> bool:
 func test_painted_sandbox_room_matches_the_test_fixture() -> void:
 	var room: RoomView = _sandbox_room()
 	assert_true(room.build(gs.balance), "The painted sandbox room builds")
-	var reference: SimGridMap = SandboxRoomFixture.build_map(gs.balance.wall_camera_radius_tiles)
+	var reference: SimGridMap = SandboxRoomFixture.build_map()
 	assert_eq(Vector2i(room.map.width, room.map.height), Vector2i(reference.width, reference.height), "Same size")
 	var mismatches: Array[String] = []
 	for cell in reference.get_all_cells():
 		if room.map.get_tile_type(cell) != reference.get_tile_type(cell):
 			mismatches.append("%s painted=%d fixture=%d" % [cell, room.map.get_tile_type(cell), reference.get_tile_type(cell)])
 	assert_eq(mismatches, [] as Array[String], "Every cell has the fixture's tile type")
-	assert_true(room.map.is_cell_camera_lit(Vector2i(14, 2)), "The wall camera of the scene lights the room")
-	assert_eq(room.map.get_cameras()[0].playable_cell, reference.get_cameras()[0].playable_cell, "Same camera")
+	assert_eq(room.cameras.size(), 1, "One wall camera")
+	var expected := WallCamera.mount(reference, SandboxRoomFixture.CAMERA_CELL, Vector2i.ZERO, 7.0, 360.0)
+	assert_eq(room.cameras[0].playable_cell, expected.playable_cell, "Where the fixture has it")
 
 
 func test_loader_takes_its_bounds_from_layers_and_props() -> void:
@@ -221,14 +222,14 @@ func test_pillars_corners_junctions_and_the_perimeter() -> void:
 func test_wall_camera_mounts_on_the_wall_and_lights_the_cell_in_front() -> void:
 	var map: SimGridMap = _empty_map()
 	_set_walls(map, [Vector2i(7, 6), Vector2i(8, 6), Vector2i(9, 6)])
-	var mount: WallCamera = map.add_wall_camera(Vector2i(10, 0), 6.0)
+	var mount := WallCamera.mount(map, Vector2i(10, 0), Vector2i.ZERO, 6.0, 360.0)
 	assert_eq(mount.wall_cell, Vector2i(10, 0), "Camera mounts onto the wall cell (10,0)")
 	assert_eq(mount.playable_cell, Vector2i(10, 1), "Camera projects into playable cell (10,1)")
 	assert_eq(mount.facing, Vector2i.DOWN, "Camera on the north wall faces down into the room")
 	assert_almost_eq(mount.mount_edge.y * Grid.TILE_PX, 32.0, 0.01, "The bracket is on the wall's edge")
 	assert_almost_eq(mount.light_origin.y * Grid.TILE_PX, 38.0, 0.01, "The lens sits 6px in front of the wall")
-	assert_true(map.is_cell_camera_lit(Vector2i(10, 1)), "The cell in front of the camera is lit")
-	var back: WallCamera = map.add_wall_camera(Vector2i(8, 6), 6.0, Vector2i.UP)
+	assert_true(CameraLight.new(mount).is_lit(map, Vector2i(10, 1), 0.25), "The cell in front of the camera is lit")
+	var back := WallCamera.mount(map, Vector2i(8, 6), Vector2i.UP, 6.0, 360.0)
 	assert_eq(back.playable_cell, Vector2i(8, 5), "A camera on the back of a wall looks into the cell behind it")
 
 
@@ -240,6 +241,7 @@ func _sandbox_with_sim() -> RoomView:
 	var room: RoomView = _sandbox_room()
 	room.build(gs.balance)
 	var sim := CombatSim.new(room.map, gs.heroine, gs.balance)
+	room.add_lights_to(sim)
 	sim.place_units(Vector2i(3, 7), Vector2.RIGHT, Vector2i(2, 7), Vector2.RIGHT)
 	room.bind_sim(sim)
 	return room

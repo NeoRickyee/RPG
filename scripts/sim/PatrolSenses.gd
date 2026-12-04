@@ -230,7 +230,7 @@ func _would_see_after(e: Enemy, world: WorldView, target_cell: Vector2i, steps: 
 	var at: Vector2i = path[path.size() - 1]
 	var looking: Vector2 = e.facing if path.size() < 2 else Vector2(at - path[path.size() - 2])
 	return (
-		Sight.sees(world.map, e.get_viewer(world).at(at, looking), target_cell)
+		Sight.sees(world.map, e.get_viewer(world).at(at, looking), target_cell, world.balance.vision_tile_min_coverage)
 		and not Sight.is_hidden_behind_low_cover(world.map, at, target_cell)
 	)
 

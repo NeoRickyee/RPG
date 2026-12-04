@@ -9,6 +9,7 @@ var body: HeroineBody
 var pins: PinSystem
 var fights: FightSystem
 var fires: FireSystem
+var light: LightSystem
 var protagonist: Protagonist
 var heroine: Heroine
 ## The sim's own lists (never copies), so the view is always current.
@@ -35,6 +36,7 @@ func _init(sim: CombatSim) -> void:
 	units = sim.units
 	enemies = sim.enemies
 	fires = sim.fires
+	light = sim.light
 	_moves = sim.enemy_moves
 	_log = sim.log
 
@@ -127,9 +129,9 @@ func is_in_fire(unit: Unit) -> bool:
 	return false
 
 
-## Lit by a wall camera or by fire.
+## Some light lights it (`LightSystem`).
 func is_cell_lit(cell: Vector2i) -> bool:
-	return map.is_cell_camera_lit(cell) or is_burning(cell)
+	return light.is_lit(cell)
 
 
 # ==============================================================================
@@ -152,7 +154,7 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 	_vision_key = key
 	_vision_cells = {}
 	for eyes in viewers:
-		for c in Sight.cells(map, eyes):
+		for c in Sight.cells(map, eyes, balance.vision_tile_min_coverage):
 			_vision_cells[c] = true
 	return _vision_cells
 

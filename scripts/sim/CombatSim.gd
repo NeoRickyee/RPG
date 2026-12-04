@@ -42,6 +42,8 @@ var log := CombatLog.new()
 var pins: PinSystem
 var fights: FightSystem
 var fires: FireSystem
+## Every light: wall cameras, fire, and what the player places or throws.
+var light: LightSystem
 var traps: TrapSystem
 var detection: DetectionSystem
 var noise: NoiseSystem
@@ -69,7 +71,6 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	map = p_map
 	body = p_body
 	balance = p_balance
-	map.set_vision_min_coverage(balance.vision_tile_min_coverage)
 	companion = CompanionController.new()
 	protagonist = Protagonist.new()
 	protagonist.inventory = p_inventory if p_inventory != null else Inventory.new(balance.heavy_slots_max)
@@ -80,6 +81,8 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	pins = PinSystem.new(self)
 	fights = FightSystem.new(self)
 	fires = FireSystem.new(self)
+	light = LightSystem.new(map, balance.vision_tile_min_coverage)
+	light.add(FireLight.new(fires))
 	traps = TrapSystem.new(self)
 	detection = DetectionSystem.new(self)
 	noise = NoiseSystem.new(self)
@@ -152,6 +155,7 @@ func advance_tick() -> Array[CombatEvent]:
 	# 4. Resolution. Contact comes before the exchange, so an enemy that arrives fights on that tick, and again
 	# after it, for a fighter her strike turned her back on (or a collapse from its hits).
 	fires.tick()
+	light.tick(tick_count)
 	noise.tick()
 	detection.tick()
 	detection.make_contacts(fled_fire)

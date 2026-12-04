@@ -181,7 +181,7 @@ func _choices(
 
 
 func _sees_after(enemy: Enemy, from_cell: Vector2i, to_cell: Vector2i, cell: Vector2i) -> bool:
-	return Sight.sees(sim.map, enemy.get_viewer(sim.world).at(to_cell, Vector2(to_cell - from_cell)), cell)
+	return Sight.sees(sim.map, enemy.get_viewer(sim.world).at(to_cell, Vector2(to_cell - from_cell)), cell, sim.balance.vision_tile_min_coverage)
 
 
 ## Its distance map this round. Walls: fire (unless it is running out of it) and every unit that is not walking

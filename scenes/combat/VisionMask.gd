@@ -1,21 +1,14 @@
 class_name VisionMask
 extends SubViewport
 ## Offscreen light mask for `scene_lit.gdshader`: white wherever the player's light reaches, black elsewhere,
-## one texel per room pixel. The light is his vision cone and sense halo, every camera's light shape and
-## burning tiles, plus his own tile. Shapes come from `SimGridMap.get_vision_polygon(..., into_blockers = true)`, so the near side of
-## walls and furniture is lit too. Rules never read this; they use the same shapes without `into_blockers`.
+## one texel per room pixel. The light is his vision cone and sense halo and his own tile, plus every shape of the
+## combat's lights (`LightSystem.get_shapes`). His shapes and the cameras' are drawn `into_blockers`, so the near side
+## of walls and furniture is lit too. Rules never read this; they use the same shapes without `into_blockers`.
 
 const PX_PER_TILE: float = Grid.TILE_PX
 
-## A lit area: a triangle fan around `origin` (`closed` for full circles, whose points do not include the origin).
-class LitShape:
-	var origin: Vector2
-	var points: PackedVector2Array
-	var closed: bool
-
-
 var _drawer := Node2D.new()
-var _shapes: Array[LitShape] = []
+var _shapes: Array[LightSource.Shape] = []
 var _squares: Array[Vector2i] = []
 
 
@@ -40,20 +33,12 @@ func update_from(map: SimGridMap, sim: CombatSim) -> void:
 		_add_shape(origin, sim.player_sight.cone_polygon(true), false)
 		_add_shape(origin, sim.player_sight.halo_polygon(true), true)
 		_squares.append(p.cell)
-		for c: Vector2i in sim.world.get_burning_cells():
-			_squares.append(c)
-	for cam in map.get_cameras():
-		var full: bool = cam.cone_angle_deg >= 359.9
-		_add_shape(cam.light_origin, cam.get_light_polygon(map, true), full)
+		_shapes.append_array(sim.light.get_shapes())
 	_drawer.queue_redraw()
 
 
 func _add_shape(origin: Vector2, points: PackedVector2Array, closed: bool) -> void:
-	var shape := LitShape.new()
-	shape.origin = origin
-	shape.points = points
-	shape.closed = closed
-	_shapes.append(shape)
+	_shapes.append(LightSource.Shape.new(origin, points, closed))
 
 
 func _on_drawer_draw() -> void:

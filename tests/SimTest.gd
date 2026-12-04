@@ -24,7 +24,8 @@ func before_each() -> void:
 	gs.apply_balance_config(gs.balance.duplicate() as BalanceConfig)
 	gs.reset_to_new_game()
 	body = gs.heroine
-	use_room(SandboxRoomFixture.build_map(gs.balance.wall_camera_radius_tiles))
+	use_room(SandboxRoomFixture.build_map())
+	add_camera(SandboxRoomFixture.CAMERA_CELL)
 
 
 ## The combat goes with the test, and with it the nodes its enemies' behavior trees run on (`SimAgent`).
@@ -74,10 +75,9 @@ func scene(rows: Array[String], facings: Dictionary = {}, types: Dictionary = {}
 			row += "."
 		tiles.append(row)
 	assert(cells.has(SCENE_PROTAGONIST) and cells.has(SCENE_HEROINE), "scene: draw both '@' and '&'")
-	var room: SimGridMap = SimGridMap.from_rows(tiles)
+	use_room(SimGridMap.from_rows(tiles), cells[SCENE_PROTAGONIST], cells[SCENE_HEROINE])
 	for camera_cell in cameras:
-		room.add_wall_camera(camera_cell, gs.balance.wall_camera_radius_tiles)
-	use_room(room, cells[SCENE_PROTAGONIST], cells[SCENE_HEROINE])
+		add_camera(camera_cell)
 	for drawn: String in cells:
 		var facing: Vector2 = facings.get(drawn, Vector2.RIGHT)
 		if drawn == SCENE_PROTAGONIST or drawn == SCENE_HEROINE:
@@ -111,6 +111,13 @@ func use_open_room() -> void:
 ## Puts a unit on a cell without a step, keeping its facing unless one is given. For arranging a test only.
 func put(unit: Unit, cell: Vector2i, facing := Vector2.ZERO) -> void:
 	unit.place(cell, facing if facing != Vector2.ZERO else unit.facing)
+
+
+## A wall camera of `wall_camera_radius_tiles` hung on `cell` and lighting the combat.
+func add_camera(cell: Vector2i) -> WallCamera:
+	var camera := WallCamera.mount(map, cell, Vector2i.ZERO, gs.balance.wall_camera_radius_tiles, 360.0)
+	sim.light.add(CameraLight.new(camera))
+	return camera
 
 
 ## A noise nobody made reaches `unit` on `cell`, outside the tick (`Senses.hear`).

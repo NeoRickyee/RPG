@@ -1,7 +1,7 @@
 class_name WallCamera
 extends RefCounted
-## A wall-mounted camera and the light it casts. Positions are in tile units. `SimGridMap.add_wall_camera`
-## mounts one and keeps the cells it lights.
+## A wall-mounted camera and the light it casts. Positions are in tile units. `mount` hangs one on a map, and a
+## `CameraLight` in the combat's `LightSystem` lights the cells it covers.
 
 ## How far the lens sits in front of the wall face, in tiles.
 const LENS_OFFSET_TILES: float = 0.1875

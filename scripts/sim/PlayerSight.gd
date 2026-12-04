@@ -39,9 +39,9 @@ func seen_cells() -> Dictionary[Vector2i, bool]:
 		return _seen_cells
 	_seen_key = key
 	_seen_cells = {him.cell: true}
-	for c in Sight.covered_cells(sim.map, cone_polygon()):
+	for c in Sight.covered_cells(sim.map, cone_polygon(), sim.balance.vision_tile_min_coverage):
 		_seen_cells[c] = true
-	for c in Sight.covered_cells(sim.map, halo_polygon()):
+	for c in Sight.covered_cells(sim.map, halo_polygon(), sim.balance.vision_tile_min_coverage):
 		_seen_cells[c] = true
 	return _seen_cells
 

@@ -46,6 +46,7 @@ func _ready() -> void:
 func _setup_sandbox(gs: GameStateBus) -> void:
 	_pack_sandbox_loadout(gs.inventory)
 	sim = CombatSim.new(room.map, gs.heroine, gs.balance, gs.inventory)
+	room.add_lights_to(sim)
 	encounter.populate(sim)
 
 	var tm: TickManagerBus = _tm()

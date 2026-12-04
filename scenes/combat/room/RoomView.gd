@@ -41,6 +41,8 @@ class Lobe:
 @export var wall_camera_cells: Array[Vector2i] = []
 
 var map: SimGridMap
+## The cameras of `wall_camera_cells`, hung on `map` by `build`. A combat in this room lights them (`add_lights_to`).
+var cameras: Array[WallCamera] = []
 var sim: CombatSim = null
 var overlay := RoomOverlay.new()
 var vision_mask := VisionMask.new()
@@ -73,8 +75,9 @@ func build(balance: BalanceConfig) -> bool:
 	if room == null:
 		return false
 	map = room.map
+	cameras.clear()
 	for camera_cell in wall_camera_cells:
-		map.add_wall_camera(camera_cell - room.origin_cell, balance.wall_camera_radius_tiles)
+		cameras.append(WallCamera.mount(map, camera_cell - room.origin_cell, Vector2i.ZERO, balance.wall_camera_radius_tiles, 360.0))
 
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_floor_material.shader = SHADER
@@ -125,7 +128,7 @@ func build(balance: BalanceConfig) -> bool:
 			var scene := load(WallAutotile.classify(map, cell).get_scene_path()) as PackedScene
 			if scene != null:
 				_add_wall_piece(scene.instantiate() as WallPiece, cell)
-	for camera in map.get_cameras():
+	for camera in cameras:
 		var mount := WallCameraView.new(camera)
 		_sorted.add_child(mount)
 		_light(mount, mount.position.y, TILE)
@@ -202,6 +205,12 @@ static func light_upright(node: CanvasItem, base_y: float, footprint_depth: floa
 # ==============================================================================
 # Showing a combat
 # ==============================================================================
+
+## The room's own lights, for a combat in it: its wall cameras.
+func add_lights_to(p_sim: CombatSim) -> void:
+	for camera in cameras:
+		p_sim.light.add(CameraLight.new(camera))
+
 
 func bind_sim(p_sim: CombatSim) -> void:
 	if sim != null and sim.tick_completed.is_connected(_on_tick_completed):
@@ -349,7 +358,7 @@ func build_fade_lobes(known_cells: Array[Vector2i]) -> Array[Lobe]:
 		if not seen.has(cell):
 			seen.append(cell)
 			lobes.append(Lobe.new(cell, _cell_center(cell) + Vector2(0.0, -6.0), 16.0, 38.0))
-	for camera in map.get_cameras():
+	for camera in cameras:
 		lobes.append(Lobe.new(camera.playable_cell, camera.light_origin * TILE + Vector2(0.0, -8.0), 32.0, 70.0))
 	return lobes
 

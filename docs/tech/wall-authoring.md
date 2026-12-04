@@ -77,12 +77,13 @@ If you want a specific cell to use a custom `WallPiece` `.tscn` scene (ignoring 
 
 ## 4. Mounting Wall Cameras onto Walls
 
-Wall cameras are mounted in the Inspector (`wall_camera_cells` on the `Room` node) or in code on the map:
+Wall cameras are mounted in the Inspector (`wall_camera_cells` on the `Room` node) or in code, hung on the map and added to the combat's light:
 ```gdscript
 # Mounts on the South (front) face of wall (8, 6), projecting 6px into playable cell (8, 7):
-map.add_wall_camera(Vector2i(8, 6), 7.0, Vector2i.DOWN)
+var camera := WallCamera.mount(map, Vector2i(8, 6), Vector2i.DOWN, 7.0, 360.0)
+sim.light.add(CameraLight.new(camera))
 
-# Optional 4th parameter `cone_angle_deg` defaults to 360.0 (a circle); below 360.0 it is a cone:
-map.add_wall_camera(Vector2i(8, 6), 7.0, Vector2i.DOWN, 145.0)
+# `cone_angle_deg` 360.0 is a circle; below 360.0 it is a cone:
+WallCamera.mount(map, Vector2i(8, 6), Vector2i.DOWN, 7.0, 145.0)
 ```
 - **Mount Bracket & Light Origin**: `mount_edge` snaps flush to the wall surface, and `light_origin` sits **`0.1875` tiles (`6 px`) outside the wall** inside the playable floor cell.

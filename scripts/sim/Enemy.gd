@@ -201,7 +201,7 @@ func is_watching(world: WorldView) -> bool:
 
 ## The tile is inside its sight.
 func sees_cell(world: WorldView, target_cell: Vector2i) -> bool:
-	return Sight.sees(world.map, get_viewer(world), target_cell)
+	return Sight.sees(world.map, get_viewer(world), target_cell, world.balance.vision_tile_min_coverage)
 
 
 ## It sees him or her standing on that tile: inside its sight and not hidden behind low cover.

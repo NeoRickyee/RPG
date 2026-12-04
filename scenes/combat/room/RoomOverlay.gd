@@ -83,7 +83,7 @@ func refresh() -> void:
 	if show_heroine_debug:
 		var her_eyes: Viewer = heroine.get_viewer(sim.world)
 		heroine_vision_poly = _to_px(Sight.shape(map, her_eyes))
-		heroine_seen_cells = Sight.cells(map, her_eyes)
+		heroine_seen_cells = Sight.cells(map, her_eyes, sim.balance.vision_tile_min_coverage)
 
 	watched_enemy_cells.clear()
 	intent_arrows.clear()
@@ -94,7 +94,7 @@ func refresh() -> void:
 		var in_light: bool = sim.world.is_cell_lit(enemy.cell)
 		if sim.player_sight.sees(enemy) and enemy.is_watching(sim.world):
 			var eyes: Viewer = enemy.get_viewer(sim.world)
-			for cell in Sight.cells(map, eyes):
+			for cell in Sight.cells(map, eyes, sim.balance.vision_tile_min_coverage):
 				watched_enemy_cells[cell] = true
 			var cone := ConeOverlay.new()
 			cone.poly = _to_px(Sight.shape(map, eyes))

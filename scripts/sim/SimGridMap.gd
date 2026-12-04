@@ -1,7 +1,7 @@
 class_name SimGridMap
 extends RefCounted
-## Headless map model for combat: tile types, walkability, directional chair rows, cardinal pathfinding and the
-## wall cameras. What can be seen from where is in `Sight`. No Node or rendering dependency.
+## Headless map model for combat: tile types, walkability, directional chair rows and cardinal pathfinding. What
+## can be seen from where is in `Sight`, and what is lit in `LightSystem`. No Node or rendering dependency.
 ## (Named `SimGridMap` because Godot already has a built-in `GridMap` class.)
 
 enum TileType {
@@ -24,19 +24,14 @@ const DEFAULT_HEIGHT: int = 15
 
 var width: int = DEFAULT_WIDTH
 var height: int = DEFAULT_HEIGHT
-## Share of a tile a vision shape must cover for the tile to count as seen (`vision_tile_min_coverage`).
-var vision_min_coverage: float = 0.25
-## Shapes `Sight.polygon` has built since a tile last changed. Only `Sight` reads or writes it.
-var sight_cache: Dictionary[String, PackedVector2Array] = {}
+## Goes up each time a tile changes, so what was worked out from the tiles (sight shapes, light) knows to redo it.
+var revision: int = 0
 
 var _tiles: Dictionary[Vector2i, int] = {}
 var _cell_pass_axis: Dictionary[Vector2i, int] = {}
 ## One point per cell, joined wherever `can_move_between` allows a step. Rebuilt after a tile changes.
 var _graph: AStar2D = AStar2D.new()
 var _is_graph_stale: bool = true
-var _cameras: Array[WallCamera] = []
-var _camera_lit_cells: Dictionary[Vector2i, bool] = {}
-var _is_camera_light_stale: bool = true
 
 
 func _init(p_width: int = DEFAULT_WIDTH, p_height: int = DEFAULT_HEIGHT) -> void:
@@ -49,7 +44,6 @@ func initialize(p_width: int, p_height: int) -> void:
 	height = maxi(4, p_height)
 	_tiles.clear()
 	_cell_pass_axis.clear()
-	_cameras.clear()
 	for y in range(height):
 		for x in range(width):
 			var is_border: bool = (x == 0 or y == 0 or x == width - 1 or y == height - 1)
@@ -105,8 +99,7 @@ func set_tile_type(cell: Vector2i, type: TileType, pass_axis: PassAxis = PassAxi
 	else:
 		_cell_pass_axis[cell] = pass_axis
 	_is_graph_stale = true
-	_is_camera_light_stale = true
-	sight_cache.clear()
+	revision += 1
 
 
 func get_cell_pass_axis(cell: Vector2i) -> PassAxis:
@@ -337,45 +330,3 @@ func _refresh_graph() -> void:
 			for dir: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
 				if is_walkable(cell) and can_move_between(cell, cell + dir):
 					_graph.connect_points(_point_id(cell), _point_id(cell + dir))
-
-
-# ==============================================================================
-# Wall cameras
-# ==============================================================================
-
-## Mounts a camera. `cell` may be the wall cell itself or the floor cell in front of it.
-## `cone_angle_deg` 360 lights a full circle; smaller values light a cone along `facing`.
-func add_wall_camera(
-	cell: Vector2i,
-	radius_tiles: float,
-	facing: Vector2i = Vector2i.ZERO,
-	cone_angle_deg: float = 360.0
-) -> WallCamera:
-	var cam: WallCamera = WallCamera.mount(self, cell, facing, radius_tiles, cone_angle_deg)
-	_cameras.append(cam)
-	_is_camera_light_stale = true
-	return cam
-
-
-func get_cameras() -> Array[WallCamera]:
-	return _cameras
-
-
-## Sets the tile coverage rule (`vision_tile_min_coverage`); camera light follows it.
-func set_vision_min_coverage(value: float) -> void:
-	vision_min_coverage = value
-	_is_camera_light_stale = true
-
-
-## A camera lights the cell: its light shape covers at least `vision_min_coverage` of it (light comes from the
-## lens), or it is the cell the camera hangs over.
-func is_cell_camera_lit(cell: Vector2i) -> bool:
-	if _is_camera_light_stale:
-		_is_camera_light_stale = false
-		_camera_lit_cells.clear()
-		for cam in _cameras:
-			for lit in Sight.covered_cells(self, cam.get_light_polygon(self)):
-				_camera_lit_cells[lit] = true
-			if is_walkable(cam.playable_cell):
-				_camera_lit_cells[cam.playable_cell] = true
-	return _camera_lit_cells.has(cell)

@@ -217,7 +217,7 @@ func _a_remembered_cone_ahead(still: bool) -> void:
 	known.seen_tick = sim.tick_count
 	known.still = still
 	sim.heroine.awareness[a] = known
-	assert_true(Sight.sees(map, known.cone, Vector2i(4, 2)), "Its cone covers the tile ahead of her")
+	assert_true(Sight.sees(map, known.cone, Vector2i(4, 2), gs.balance.vision_tile_min_coverage), "Its cone covers the tile ahead of her")
 
 
 func test_she_waits_at_the_remembered_cone_of_a_guard_she_saw_standing_still() -> void:
@@ -382,7 +382,7 @@ func test_there_is_no_hold_close_on_open_floor() -> void:
 
 func test_a_dash_strike_drops_a_lit_unalerted_enemy_from_the_tile_next_to_it() -> void:
 	var target: Enemy = _lit_guard()
-	assert_true(map.is_cell_camera_lit(target.cell), "The wall camera lights it")
+	assert_true(sim.world.is_cell_lit(target.cell), "The wall camera lights it")
 	assert_true(sim.command_dash(), "[F] fires")
 	assert_false(target.is_active(), "It drops at once")
 	assert_eq(sim.heroine.cell, target.cell + Vector2i.LEFT, "She lands on the tile next to it on her side, not on its own")

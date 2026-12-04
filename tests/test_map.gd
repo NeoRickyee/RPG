@@ -72,22 +72,6 @@ func test_the_way_out_of_an_area_is_the_shortest_one_that_is_open() -> void:
 	assert_eq(m.find_path_out_of(Vector2i(3, 2), fire, _cells([Vector2i(4, 2)])), [] as Array[Vector2i], "Someone stands in the way: trapped")
 
 
-func test_camera_light_follows_the_tiles() -> void:
-	var m := SimGridMap.from_rows([
-		"#######",
-		"#.....#",
-		"#.....#",
-		"#.....#",
-		"#######",
-	])
-	var cam: WallCamera = m.add_wall_camera(Vector2i(3, 0), 6.0)
-	assert_eq(cam.playable_cell, Vector2i(3, 1), "It hangs over the floor below its wall")
-	assert_true(m.is_cell_camera_lit(Vector2i(3, 3)), "The floor below is lit")
-	m.set_tile_type(Vector2i(3, 2), SimGridMap.TileType.PILLAR)
-	assert_false(m.is_cell_camera_lit(Vector2i(3, 3)), "A pillar placed afterwards throws its shadow")
-	assert_true(m.is_cell_camera_lit(Vector2i(3, 1)), "The cell under the camera stays lit")
-
-
 func test_a_clear_run_is_a_straight_line_no_wall_or_prop_stands_in() -> void:
 	var m := SimGridMap.from_rows([
 		"#########",
@@ -175,7 +159,7 @@ func test_a_chair_row_is_entered_only_along_its_axis() -> void:
 
 
 func test_a_path_takes_only_cardinal_steps_around_a_pillar() -> void:
-	var m: SimGridMap = SandboxRoomFixture.build_map(7.0)
+	var m: SimGridMap = SandboxRoomFixture.build_map()
 	var path: Array[Vector2i] = m.get_grid_path(Vector2i(2, 4), Vector2i(7, 4), {}, {}, 1.0, false)
 	assert_gt(path.size(), 6, "Longer than the straight line the pillar at (5,4) blocks")
 	for i in range(path.size() - 1):

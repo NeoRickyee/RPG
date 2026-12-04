@@ -129,7 +129,7 @@ func _turn_to_chaser(world: WorldView) -> TurnAction:
 		if dist < nearest_dist - 0.001 or (absf(dist - nearest_dist) <= 0.001 and String(known.enemy.id) < String(nearest.enemy.id)):
 			nearest = known
 			nearest_dist = dist
-	if nearest == null or Sight.sees(world.map, heroine.get_viewer(world), nearest.last_cell):
+	if nearest == null or Sight.sees(world.map, heroine.get_viewer(world), nearest.last_cell, world.balance.vision_tile_min_coverage):
 		return null
 	return TurnAction.new(Vector2(nearest.last_cell - heroine.cell))
 
@@ -165,7 +165,7 @@ func plan_follow_step(world: WorldView, from_cell: Vector2i) -> Vector2i:
 	for known in world.heroine.known_enemies():
 		var cone: Viewer = known.cone_on(world.tick(), world.balance.cone_memory_ticks)
 		if cone != null:
-			for c in Sight.cells(world.map, cone):
+			for c in Sight.cells(world.map, cone, world.balance.vision_tile_min_coverage):
 				danger[c] = true
 
 	# First try a path that stays out of every known enemy's reach; fall back to one that only avoids it.
@@ -203,7 +203,7 @@ func _will_be_seen_on(world: WorldView, cell: Vector2i) -> bool:
 			var end: Vector2i = path[path.size() - 1]
 			if path.size() >= 2:
 				eyes = eyes.at(end, Vector2(end - path[path.size() - 2]))
-		if Sight.sees(world.map, eyes, cell):
+		if Sight.sees(world.map, eyes, cell, world.balance.vision_tile_min_coverage):
 			return true
 	return false
 

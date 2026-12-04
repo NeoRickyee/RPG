@@ -4,7 +4,10 @@ extends RefCounted
 ## Every sight rule goes through `polygon`, so a vision cone, camera light and a throw agree at every corner.
 ## Positions are in tile units (cell (x, y) spans x..x+1); views convert to pixels.
 
-## Slack on the coverage threshold, so a tile covered exactly `vision_min_coverage` counts.
+## Every function that says which tiles count as seen takes `min_coverage`, the share of a tile a shape must cover
+## (`vision_tile_min_coverage`).
+
+## Slack on the coverage threshold, so a tile covered exactly `min_coverage` counts.
 const COVERAGE_SLACK: float = 0.0001
 ## The far arc of a shape is sampled this often.
 const ARC_STEP_DEG: float = 2.0
@@ -12,22 +15,27 @@ const ARC_STEP_DEG: float = 2.0
 const CORNER_NUDGE_RAD: float = 0.0005
 const MAX_CACHED_SHAPES: int = 512
 
+## Shapes `polygon` has built for one map, until a tile of it changes (`SimGridMap.revision`) or another map is asked.
+static var _cache_map_id: int = 0
+static var _cache_revision: int = -1
+static var _cache: Dictionary[String, PackedVector2Array] = {}
 
-## True when the viewer's shape covers at least `vision_min_coverage` of `target_cell`.
+
+## True when the viewer's shape covers at least `min_coverage` of `target_cell`.
 ## Walls and pillars block. Everyone sees over low cover; whether it hides a body is `is_hidden_behind_low_cover`.
-static func sees(map: SimGridMap, viewer: Viewer, target_cell: Vector2i) -> bool:
+static func sees(map: SimGridMap, viewer: Viewer, target_cell: Vector2i, min_coverage: float) -> bool:
 	if not map.is_in_bounds(viewer.cell) or not map.is_in_bounds(target_cell):
 		return false
 	if viewer.cell == target_cell:
 		return true
 	if _distance_to_cell(map.cell_center(viewer.cell), target_cell) > viewer.range_tiles:
 		return false
-	return cell_coverage(shape(map, viewer), target_cell) >= map.vision_min_coverage - COVERAGE_SLACK
+	return cell_coverage(shape(map, viewer), target_cell) >= min_coverage - COVERAGE_SLACK
 
 
 ## Walkable cells the viewer sees, its own cell included.
-static func cells(map: SimGridMap, viewer: Viewer) -> Array[Vector2i]:
-	var result: Array[Vector2i] = covered_cells(map, shape(map, viewer))
+static func cells(map: SimGridMap, viewer: Viewer, min_coverage: float) -> Array[Vector2i]:
+	var result: Array[Vector2i] = covered_cells(map, shape(map, viewer), min_coverage)
 	if map.is_walkable(viewer.cell) and not result.has(viewer.cell):
 		result.append(viewer.cell)
 	return result
@@ -57,13 +65,13 @@ static func is_hidden_behind_low_cover(map: SimGridMap, viewer_cell: Vector2i, t
 
 
 ## A clear line between two cells at any distance (throws): the same test as vision, looking all around.
-static func has_line_of_sight(map: SimGridMap, origin_cell: Vector2i, target_cell: Vector2i) -> bool:
+static func has_line_of_sight(map: SimGridMap, origin_cell: Vector2i, target_cell: Vector2i, min_coverage: float) -> bool:
 	var reach: float = Vector2(origin_cell).distance_to(Vector2(target_cell)) + 1.0 # Past the far corner of the tile
-	return sees(map, Viewer.new(origin_cell, Vector2.ZERO, reach, 360.0), target_cell)
+	return sees(map, Viewer.new(origin_cell, Vector2.ZERO, reach, 360.0), target_cell, min_coverage)
 
 
-## Walkable cells covered at least `vision_min_coverage` by `poly`.
-static func covered_cells(map: SimGridMap, poly: PackedVector2Array) -> Array[Vector2i]:
+## Walkable cells covered at least `min_coverage` by `poly`.
+static func covered_cells(map: SimGridMap, poly: PackedVector2Array, min_coverage: float) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if poly.size() < 3:
 		return result
@@ -73,7 +81,7 @@ static func covered_cells(map: SimGridMap, poly: PackedVector2Array) -> Array[Ve
 	for y in range(maxi(0, floori(bounds.position.y)), mini(map.height, ceili(bounds.end.y))):
 		for x in range(maxi(0, floori(bounds.position.x)), mini(map.width, ceili(bounds.end.x))):
 			var c := Vector2i(x, y)
-			if map.is_walkable(c) and cell_coverage(poly, c) >= map.vision_min_coverage - COVERAGE_SLACK:
+			if map.is_walkable(c) and cell_coverage(poly, c) >= min_coverage - COVERAGE_SLACK:
 				result.append(c)
 	return result
 
@@ -108,14 +116,18 @@ static func polygon(
 	var key: String = "%.4f,%.4f|%.4f|%.3f|%.2f|%s" % [
 		origin.x, origin.y, facing_angle, max_range_tiles, 360.0 if full_circle else cone_angle_deg, into_blockers,
 	]
-	if map.sight_cache.has(key):
-		return map.sight_cache[key]
+	if _cache_map_id != map.get_instance_id() or _cache_revision != map.revision:
+		_cache_map_id = map.get_instance_id()
+		_cache_revision = map.revision
+		_cache.clear()
+	if _cache.has(key):
+		return _cache[key]
 	var span: float = TAU if full_circle else deg_to_rad(cone_angle_deg)
 	var start_angle: float = -PI if full_circle else facing_angle - span * 0.5
 	var poly: PackedVector2Array = _build(map, origin, start_angle, span, max_range_tiles, into_blockers)
-	if map.sight_cache.size() > MAX_CACHED_SHAPES:
-		map.sight_cache.clear()
-	map.sight_cache[key] = poly
+	if _cache.size() > MAX_CACHED_SHAPES:
+		_cache.clear()
+	_cache[key] = poly
 	return poly
 
 

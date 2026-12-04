@@ -24,10 +24,10 @@ func _see(her: Heroine, world: WorldView, at_tick_end: bool) -> void:
 	var eyes: Viewer = her.get_viewer(world)
 	for enemy in world.enemies:
 		var known: KnownEnemy = her.known(enemy)
-		if not Sight.sees(world.map, eyes, enemy.cell):
+		if not Sight.sees(world.map, eyes, enemy.cell, world.balance.vision_tile_min_coverage):
 			if known != null:
 				known.in_sight = false
-				if Sight.sees(world.map, eyes, known.last_cell):
+				if Sight.sees(world.map, eyes, known.last_cell, world.balance.vision_tile_min_coverage):
 					known.cone = null # Its tile is empty: it no longer looks from there
 			continue
 		if not enemy.is_active():

@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| F. Light | 26–27 | Before the first new light item |
+| F. Light | 27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
@@ -18,18 +18,6 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 G and H can be taken in any order.
 
 ## F. Light
-
-### 26. Light is its own system
-
-**Why.** `SimGridMap` holds the wall cameras, their lit cells and a copy of `vision_tile_min_coverage`. `WorldView.is_cell_lit` adds fire. `VisionMask` separately collects his cone, his halo, cameras and fire. Three places know the list of things that give light, and items.md and bosses.md add three more: placed Wall Cameras, the Spinning Camera's ten-tick cone and arena floodlights.
-
-**Gain.** A new light is a `LightSource`. The map goes back to tiles and paths: the copied number and the sight cache kept on the map for the cameras' sake both go.
-
-**Do.**
-- [ ] `LightSystem` holding `LightSource`s (a shape, an optional lifetime, an owner), answering `is_lit(cell)` and `get_shapes()`.
-- [ ] A fire registers a source one tile wider than its burning cells (items.md), so light is no longer "the cells that burn"; cameras are sources; a thrown light is a source that expires.
-- [ ] `VisionMask` draws `get_shapes()` plus `PlayerSight`.
-- [ ] `Sight` takes the coverage threshold as an argument, and owns its shape cache per map.
 
 ### 27. Wall cameras are placed like everything else
 
