@@ -38,6 +38,8 @@ var moved_through: Array[Vector2i] = []
 var awareness: Dictionary[Unit, Awareness] = {}
 ## It has turned in place (`TurnAction`) this tick, so it may not again until the next one (stealth.md, Turning).
 var turned_in_place: bool = false
+## It has struck this tick (`FightSystem.strike`): one strike a tick, whatever it comes from.
+var attacked_this_tick: bool = false
 ## What it does, for an AI unit (`Brain`): its decisions and its pace. Null for him: the player decides.
 var brain: Brain = null
 ## What it notices, for an AI unit (`Senses`). Null for him: what he sees is `PlayerSight`.

@@ -14,6 +14,7 @@ enum Resolution {
 	EXPIRED = 4, ## A trap's hold ran its course
 	STRUCK = 5, ## She struck the enemy holding him: it lets go and he stays down
 	LET_GO = 6, ## The holder let go by itself (it saw her at TIER_0 while holding him)
+	FREED_BY_HIM = 7, ## He freed her from a trap from next to her (`FreeFromTrapOrder`)
 }
 
 ## Every hold in the combat, oldest first.

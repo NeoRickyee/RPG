@@ -101,15 +101,12 @@ func _engage_protagonist_holder() -> void:
 			start(holder)
 		elif get_fighters().is_empty():
 			strike(holder)
-			pins.release(hold, PinSystem.Resolution.STRUCK)
-			if holder.is_active():
-				holder.alert_on(her, her.cell)
 		return
 
 
 ## One exchange between her and everyone in the fight: she strikes first, at the first of them, which turns her to
-## face it; then each of them still standing lands a hit (`hit_cost`), so a long fight drives her to a Peak. Each
-## hit is a noise (`enemy_attack_noise_radius_tiles`).
+## face it, unless she has struck this tick already (a Dash-Strike); then each of them still standing lands a hit
+## (`hit_cost`), so a long fight drives her to a Peak. Each hit is a noise (`enemy_attack_noise_radius_tiles`).
 func _exchange_blows() -> void:
 	var fighters: Array[Enemy] = get_fighters()
 	if fighters.is_empty():
@@ -126,15 +123,24 @@ func _exchange_blows() -> void:
 			body.spend_mana(cost)
 
 
-## Her one attack, on `target`: she faces the tile of its footprint next to her (`WorldView.footprint_tile_next_to`,
-## so a strike on the enemy holding him from beside him faces him), pays `heroine_attack_mana_cost` and deals
-## `strike_damage`.
+## Her one attack of the tick, on `target` (none if she has struck this tick already, `Unit.attacked_this_tick`): she
+## faces the tile of its footprint next to her (`WorldView.footprint_tile_next_to`, so a strike on the enemy holding
+## him from beside him faces him), pays `heroine_attack_mana_cost` and deals `strike_damage`. An enemy holding him lets
+## him go (he stays down) and is after her.
 func strike(target: Enemy) -> void:
 	var her: Heroine = sim.heroine
+	if her.attacked_this_tick:
+		return
+	her.attacked_this_tick = true
 	var at: Vector2i = sim.world.footprint_tile_next_to(her.cell, target)
 	her.face_target(at if at != Grid.NO_CELL else target.cell)
 	sim.body.spend_mana(sim.balance.heroine_attack_mana_cost)
 	sim.damage_enemy(target, strike_damage(target), her)
+	for hold in sim.pins.held_by(target):
+		if hold.held == sim.protagonist:
+			sim.pins.release(hold, PinSystem.Resolution.STRUCK)
+			if target.is_active():
+				target.alert_on(her, her.cell)
 
 
 # ==============================================================================

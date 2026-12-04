@@ -126,6 +126,14 @@ func spend_mana(amount: float) -> bool:
 	return false
 
 
+## Spending `amount` now would Peak her (the `[F]` mark's warning, heroine.md).
+func would_peak(amount: float) -> bool:
+	if amount <= 0.0 or is_heroine_collapsed():
+		return false
+	var after: Vector2 = mana_after_spend(mana_total, mana_current, instability_gauge, amount)
+	return after.x <= 0.0 or after.y <= 0.0
+
+
 ## `mana_total` and `mana_current` (as x and y) after spending `amount` at that `instability`, by the formula above,
 ## for a body that is standing. Changes nothing: the fight forecast rolls her mana forward with it.
 func mana_after_spend(total: float, current: float, instability: float, amount: float) -> Vector2:

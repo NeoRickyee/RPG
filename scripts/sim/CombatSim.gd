@@ -86,6 +86,7 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	enemy_moves = EnemyMoves.new(self)
 	world = WorldView.new(self)
 	player_sight = PlayerSight.new(self)
+	world.player_sight = player_sight
 	log.logged.connect(_on_event_logged)
 	body.bind_combat(pins, log)
 
@@ -111,13 +112,13 @@ func add_enemy(enemy: Enemy) -> void:
 # The player's action
 # ==============================================================================
 
-## Applies one action of the protagonist's, then runs one tick unless it is a free order. Returns false (and
-## passes no time) when the action is not possible.
+## Applies one action of the protagonist's, then runs one tick, or one `Order`, which passes no time. Returns false
+## (and passes no time) when it is not possible.
 func perform(action: Action) -> bool:
 	if is_game_over or not action.can_apply(self, protagonist):
 		return false
 	action.apply(self, protagonist)
-	if action.takes_a_tick and not is_game_over:
+	if not action is Order and not is_game_over:
 		advance_tick()
 	else:
 		changed.emit(log.take_new())
@@ -162,33 +163,55 @@ func advance_tick() -> Array[CombatEvent]:
 	for unit in units:
 		unit.moved_through.clear()
 		unit.turned_in_place = false
+		unit.attacked_this_tick = false
+	heroine.dashed_this_tick = false
+	heroine.dash_strike = null
+	heroine.turn_spent = false
 	tick_completed.emit(tick_count, events)
 	return events
 
 
-## What an AI unit does with its next action, after the free turn in place it may take first: the turn is applied
-## and the unit decides again; a second turn on the same tick is dropped (null).
+## The most free actions an AI unit takes around one paid action (a turn, an attack).
+const MAX_FREE_ACTIONS: int = 3
+
+
+## What an AI unit does with its next paid action, after the free ones it decides first (`Action.free`: a turn in
+## place, her attack before a Dash), which are applied as they come. Every action is checked here, for every actor
+## (`checked`): a refused free action is dropped and the unit does nothing more now (null); a refused paid one is a
+## wait.
 func decide_for(unit: Unit) -> Action:
-	var action: Action = unit.decide(world)
-	if action is TurnAction:
-		if action.can_apply(self, unit):
-			action.apply(self, unit)
-			action = unit.decide(world)
-		if action is TurnAction:
-			action = null
-	return action
-
-
-## One action of an AI unit: the unit decides, the sim applies. A turn in place is free: it is applied, and the
-## unit decides again on the same energy; a second turn in place on the same tick is refused
-## (`TurnAction.can_apply`) and does nothing. An action that Peaks her ends her turn.
-func _take_action(unit: Unit) -> void:
-	var action: Action = decide_for(unit)
-	if action != null:
-		var peaks: int = body.peak_count
+	for _i in range(MAX_FREE_ACTIONS + 1):
+		var action: Action = checked(unit, unit.decide(world))
+		if action == null or not action.free:
+			return action
 		action.apply(self, unit)
-		if action.ends_turn or (unit == heroine and body.peak_count != peaks):
-			unit.energy.clear() # A spend that Peaked her drops the rest of her tick (mana.md, Spending to zero)
+	return null
+
+
+## `action` if `unit` may do it now (`Action.can_apply`); a wait for a refused paid action, null for a refused free one.
+func checked(unit: Unit, action: Action) -> Action:
+	if action == null or action.can_apply(self, unit):
+		return action
+	return null if action.free else WaitAction.new()
+
+
+## One paid action of an AI unit, with the free ones around it (`decide_for`): after it, the free actions it decides
+## next are applied too (her attack after a Dash). An action that Peaks her ends her turn (mana.md, Spending to zero).
+func _take_action(unit: Unit) -> void:
+	var peaks: int = body.peak_count
+	var action: Action = decide_for(unit)
+	if action == null:
+		return
+	action.apply(self, unit)
+	for _i in range(MAX_FREE_ACTIONS):
+		if action.ends_turn or body.peak_count != peaks:
+			break
+		var follow: Action = checked(unit, unit.decide(world))
+		if follow == null or not follow.free:
+			break
+		follow.apply(self, unit)
+	if action.ends_turn or (unit == heroine and body.peak_count != peaks):
+		unit.energy.clear()
 
 
 # ==============================================================================
@@ -305,8 +328,8 @@ func _on_peak() -> void:
 func on_heroine_freed(last_holder: Enemy) -> void:
 	if not world.heroine_can_act():
 		return
-	var action: Action = companion.plan_when_freed(world, last_holder)
-	if action != null:
+	var action: Action = checked(heroine, companion.plan_when_freed(world, last_holder))
+	if action != null and not action is WaitAction:
 		action.apply(self, heroine)
 
 
@@ -328,16 +351,23 @@ func command_wait() -> void:
 
 ## Returns whether the stance changed.
 func command_toggle_heroine_mode() -> bool:
-	return perform(ToggleStanceAction.new())
+	return perform(StanceOrder.new())
 
 
 ## Returns whether `[Hold Close]` is active afterwards (always false while she is pinned).
 func command_hold_close(enabled: bool) -> bool:
-	return perform(HoldCloseAction.new(enabled)) and body.is_holding_close
+	return perform(HoldCloseOrder.new(enabled)) and body.is_holding_close
 
 
-func command_dash() -> bool:
-	return perform(DashStrikeAction.new())
+## `[F]`: orders her to Dash-Strike `target` on her next turn (the first enemy she could, when none is given).
+## Returns whether the order was given.
+func command_dash(target: Enemy = null) -> bool:
+	return perform(DashStrikeOrder.new(target if target != null else find_dash_target()))
+
+
+## He frees her from the trap holding her, from next to her. Returns whether he did.
+func command_free_from_trap() -> bool:
+	return perform(FreeFromTrapOrder.new())
 
 
 func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
@@ -348,9 +378,9 @@ func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
 # The dash target (for the views)
 # ==============================================================================
 
-## The first enemy a Dash-Strike could hit right now, or null.
+## The first enemy the player could order a Dash-Strike on right now, or null.
 func find_dash_target() -> Enemy:
 	for enemy in enemies:
-		if companion.can_dash_strike(world, enemy):
+		if companion.can_dash_strike(world, enemy, true):
 			return enemy
 	return null

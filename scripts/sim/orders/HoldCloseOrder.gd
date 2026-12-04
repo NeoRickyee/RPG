@@ -1,14 +1,13 @@
-class_name HoldCloseAction
-extends Action
-## `[Hold Close]` on or off (heroine.md, Hold Close). Free. Turning it on needs the pair within 1.5 tiles of each other
-## and at least one of them next to cover.
+class_name HoldCloseOrder
+extends Order
+## `[Hold Close]` on or off (heroine.md, Hold Close). Turning it on needs the pair within 1.5 tiles of each other and
+## at least one of them next to cover.
 
 var enabled: bool
 
 
 func _init(p_enabled: bool) -> void:
 	enabled = p_enabled
-	takes_a_tick = false
 
 
 func can_apply(sim: CombatSim, _actor: Unit) -> bool:

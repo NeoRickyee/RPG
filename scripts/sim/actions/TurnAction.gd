@@ -2,7 +2,7 @@ class_name TurnAction
 extends Action
 ## Turns the actor in place to face `direction` (stealth.md, Turning). For him (`Alt` + a direction) it is his key
 ## press, so it passes one tick. For an AI unit it is free: it costs no energy and does not end its turn, so it can
-## still step and attack on that tick (`CombatSim._take_action`), but it turns in place at most once a tick
+## still step and attack on that tick (`Action.free`), but it turns in place at most once a tick
 ## (`Unit.turned_in_place`).
 
 var direction: Vector2
@@ -10,6 +10,7 @@ var direction: Vector2
 
 func _init(p_direction: Vector2) -> void:
 	direction = p_direction
+	free = true
 
 
 ## Refused, passing no time, when it would not change where the actor looks, when he is held or down, or when an AI

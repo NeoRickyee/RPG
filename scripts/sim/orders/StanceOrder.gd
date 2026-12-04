@@ -1,11 +1,7 @@
-class_name ToggleStanceAction
-extends Action
-## `[Q]`: switches her between `PASSIVE_FOLLOW` and `HOLD_COVER`. Free. Only while she is free and standing and her
-## cone could reach him from where she stands (heroine.md, Stances).
-
-
-func _init() -> void:
-	takes_a_tick = false
+class_name StanceOrder
+extends Order
+## `[Q]`: switches her between `PASSIVE_FOLLOW` and `HOLD_COVER`. Only while she is free and standing and her cone
+## could reach him from where she stands (heroine.md, Stances).
 
 
 ## Her cone could reach him from where she stands, whichever way she faces: a full circle of her vision range covers

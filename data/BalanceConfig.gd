@@ -73,7 +73,7 @@ extends Resource
 @export var stand_score_fought_in_front: float = 15.0 ## The enemy she fights stands on her front tile
 
 @export_group("Heroine Dash and Follow")
-@export var heroine_dash_range_tiles: float = 6.0
+@export var heroine_dash_range_tiles: float = 4.0 ## Shorter than an enemy's sight, so a Dash-Strike from straight ahead starts inside its cone
 @export var heroine_dash_mana_cost: float = 5.0
 @export var heroine_dash_cooldown_ticks: int = 8
 @export var companion_leash_tiles: int = 1 ## PASSIVE_FOLLOW regroups when farther than this (Manhattan) from him

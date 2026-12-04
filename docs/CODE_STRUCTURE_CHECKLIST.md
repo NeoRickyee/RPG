@@ -10,32 +10,12 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| E. Units, brains and actions | 25 | The rules live in systems now; needed for new enemy kinds, the chase preview, the fight forecast and her new rules |
 | F. Light | 26–27 | Before the first new light item |
 | G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
 
-Stage E is the core. G and H can be taken in any order.
-
-## E. Units, brains and actions
-
-### 25. Orders, actions, and one validity rule
-
-**Why.** `DashStrikeAction`, `ToggleStanceAction` and `HoldCloseAction` run with the protagonist as `actor` and act on the heroine. `can_apply` is checked for the player only; a brain's action is applied unchecked. heroine.md now splits the Dash from the attack: she can do one of each on a tick, in either order, and the Dash-Strike is the first order. It has four users of "could she Dash-Strike this enemy": the player's `[F]`, the mark on every enemy she could strike, her protective Dash and later `AUTONOMOUS_PURGE`. The answer is no longer "unaware, lit, in range" but "detected, and within reach of a Dash". Today `DashStrikeAction` is one action that picks the first valid target itself and refuses an aware one.
-
-**Gain.** The player's `[F]` and her own AI use the same Dash and the same attack, and hit-and-run (attack, then Dash) is those two actions in the other order. An action that is not possible is refused the same way for everyone.
-
-**Do.**
-- [ ] `Order`: what the player does that takes no tick (her stance, hold, a dash target, freeing her from a trap he stands next to). Free, logged, applied through `perform`. Freeing her from a trap releases that hold (`PinSystem.release`), valid while he is next to her.
-- [ ] `DashAction(to_cell, facing)` and `AttackAction(target)` are two `Action`s her unit performs, from an order or from her brain. She lands facing any way she likes, on any tile a straight run allows, lit or not. `heroine_dash_range_tiles` to 4. Delete `DashStrikeAction`.
-- [ ] Her turn may hold one move (a step or a Dash) and one attack, and `AttackAction` turns her to its target (`Unit.face_target`). The `[F]` order is Dash, then attack. Attack first is allowed only before a Dash, and only her brain plans it.
-- [ ] Every unit's turn is one move, then at most one attack after it (stealth.md, Move, then attack): the loop that runs a brain's actions allows exactly that. Today an attack is not an action: a grab is contact at the end of the tick and a strike is the fight exchange right after it, which already gives move-then-attack inside a fight. `AttackAction` brings it to her strike on an enemy that is not fighting her (an ambush).
-- [ ] `can_dash_strike(enemy, for_player)` is one function, asked by all four users: the enemy is detected and a Dash can land next to it. Detected is `PlayerSight.sees(enemy)` (he sees it or it stands in light; chase ripples are added when they are built); for a Dash she chooses herself, her own cone counts too. Awareness is not part of it: it only decides the damage (`FightSystem.strike_damage`).
-- [ ] A mana cost never refuses an action while `mana_current` is above 0 (mana.md, "Spending to zero"). `would_peak(cost)` is a question on her body, which the `[F]` mark reads for its warning.
-- [ ] `can_apply` is checked for every actor in one place; a refused AI action is a wait.
-- [ ] She strikes at most once a tick (`FightSystem.strike`), whether the strike comes from the fight exchange, an ambush or a Dash-Strike. Today a Dash-Strike that starts a fight is followed by that tick's exchange.
-- [ ] The protective Dash-Strike is the first thing her brain's `decide` checks, in every stance: a chaser whose next tick reaches him (`WorldView.cells_reached_next_tick`) and that she could Dash-Strike (`can_dash_strike`, above). It lands by `StandScore`: facing the others, a wall behind her if one is in reach. It waits for this step because today's `can_dash_strike` refuses every alerted enemy, so no chaser could be struck.
+G and H can be taken in any order.
 
 ## F. Light
 
@@ -235,5 +215,5 @@ Not steps: each lands with the feature that needs it.
 - **A camera rig.** `RoomCamera` is a 30-line clamp-and-follow. Look-ahead, shake and room transitions are what Phantom Camera is planned for.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
 - **`AUTONOMOUS_PURGE`.** heroine.md's third stance has no input or code yet. When it lands it is a branch of her brain's `decide`: what a chaser behind her changes, her own Dashes (by `StandScore`), and clearing rooms.
-- **Her ambush from `HOLD_COVER`.** Enemies unaware of her within 2 cells: a step and an attack on one tick, which needs `AttackAction` (step 25).
+- **Her ambush from `HOLD_COVER`.** Enemies unaware of her within 2 cells: a step and an `AttackAction` on one tick.
 - **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 39); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.

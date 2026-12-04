@@ -29,11 +29,10 @@ In priority order. Answer each before the matching code is written.
 - Bugs 1–2 above.
 - Low cover (stealth.md): the striped cone tiles for what an enemy's cone cannot see behind cover.
 - A chaser's preview of the tiles it reaches on its next tick, read from its `ActionEnergy` (stealth.md).
-- Her rules (heroine.md): `heroine_dash_range_tiles` to 4.
 - Noise (stealth.md): the red ripples drawn for chase steps, his sprint.
-- Room traps (combat.md): the spring noise per kind of trap (with the noise system); his free release from next to her (an `Order`, CODE_STRUCTURE_CHECKLIST.md step 21).
-- Awareness (combat.md, heroine.md): the target pip on `?` and `!`; her protective Dash-Strike when a chaser's next move reaches him.
-- The `[F]` mark (heroine.md): shown on enemies he sees, in light or leaving ripples, within reach of a Dash; her own Dashes also use her cone; the surprise-damage look and the pink-purple Peak warning.
+- Room traps (combat.md): the spring noise per kind of trap (with the noise system).
+- Awareness (combat.md, heroine.md): the target pip on `?` and `!`.
+- The `[F]` mark (heroine.md): drawn on every enemy `can_dash_strike` allows, not one target, with the surprise-damage look and the pink-purple Peak warning (`HeroineBody.would_peak`); chase ripples count as detected once they are built.
 - Crystal (mana.md): hand-off on the 8 tiles around him (`crystal_contact_max_distance_tiles` to 1.5); a charge ends a collapse without the reset and clears the weakened ticks; a contaminated crystal transfers its charge too before its instability (`HeroineBody.absorb_crystal`).
 - He cannot use items while held or down (`UseItemAction.can_apply` does not check `is_protagonist_restrained`).
 - Grab tiers (combat.md): a grab tier on each enemy `Hold`, stepping every `grab_tier_step_ticks` and floored by her tier; grab tier 0 when she is collapsed, kept until her Peak, with no self-unpin; `grab_tier_instability_per_tick` replaces `pin_instability_per_tick`; the reset at the end of the collapse while she stays down (mana.md); `GrabState` and `HeroinePresenter.grab_escalation_level` read the grab tier.
@@ -42,6 +41,6 @@ In priority order. Answer each before the matching code is written.
 - Molotov (items.md): free aiming within range with a footprint preview that marks her tile as shielded or injured (key `2` throws on whoever holds one of them today), and light one tile past the fire.
 - Crystal widget (ui.md): remove the distance dimming.
 
-**Still to build:** split Dash and attack (heroine.md); the scripted tutorial beat where she holds a losing fight and he uses the crystal (heroine.md); chase ripples, the snarl pause; stones and the Motion Doorbell; shouting enemies (open question 7); sprint and stamina; self-suppression (mana.md, open question 2); `AUTONOMOUS_PURGE`; the crystal's sensory call and `STATUS_AGITATED` (mana.md); pocket items; the evening clock; the Phase 3 HUD, with the portrait in and out of his sight and the crystal menu (ui.md); moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor.
+**Still to build:** the scripted tutorial beat where she holds a losing fight and he uses the crystal (heroine.md); chase ripples, the snarl pause; stones and the Motion Doorbell; shouting enemies (open question 7); sprint and stamina; self-suppression (mana.md, open question 2); `AUTONOMOUS_PURGE`; the crystal's sensory call and `STATUS_AGITATED` (mana.md); pocket items; the evening clock; the Phase 3 HUD, with the portrait in and out of his sight and the crystal menu (ui.md); moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor.
 
 **Deferred:** Playthrough 2, the crystal replay (events.md), `intimacy_level`, save-system changes, character ages, the SLG loop, the Inspector, bosses, multi-pin enemies.

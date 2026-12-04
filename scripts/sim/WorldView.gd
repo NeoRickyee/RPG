@@ -15,6 +15,8 @@ var heroine: Heroine
 var units: Array[Unit]
 var enemies: Array[Enemy]
 var _moves: EnemyMoves
+## What the player sees (`PlayerSight`), for the enemies he has detected.
+var player_sight: PlayerSight
 var _log: CombatLog
 
 ## The last answer of `get_enemy_vision_cells` and what the enemies looked like when it was computed.

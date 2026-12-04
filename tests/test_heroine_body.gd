@@ -152,3 +152,9 @@ func test_her_body_reports_only_to_the_current_combat() -> void:
 	assert_true(body.is_heroine_pinned(), "She reads the new combat's pins")
 	next = null
 	assert_false(body.is_heroine_pinned(), "When the combat is dropped she is in none")
+
+
+func test_she_knows_whether_a_spend_would_peak_her() -> void:
+	assert_false(body.would_peak(10.0), "Full of mana")
+	body.spend_mana(95.0)
+	assert_true(body.would_peak(10.0), "More than she has left")

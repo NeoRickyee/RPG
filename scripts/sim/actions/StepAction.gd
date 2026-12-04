@@ -15,6 +15,11 @@ func _init(p_to_cell: Vector2i, p_leaves_fight: bool = false, p_ends_turn: bool 
 
 
 ## Her steps are counted (`Heroine.steps_this_tick`).
+## Not after an attack, nor after her Dash: each is the end of her moves for the tick.
+func can_apply(sim: CombatSim, actor: Unit) -> bool:
+	return not actor.attacked_this_tick and not (actor == sim.heroine and sim.heroine.dashed_this_tick)
+
+
 func apply(sim: CombatSim, actor: Unit) -> void:
 	if leaves_fight:
 		sim.fights.leave(actor)

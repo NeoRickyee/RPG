@@ -8,11 +8,17 @@ enum Stance {
 	HOLD_COVER = 1,
 }
 
-## Set by `[Q]` (`ToggleStanceAction`).
+## Set by `[Q]` (`StanceOrder`).
 var stance: Stance = Stance.PASSIVE_FOLLOW
 
 ## Steps she has taken this tick (`StepAction`): a follow step she cannot take ends her turn only after one.
 var steps_this_tick: int = 0
+
+## The player's `[F]` used her next turn up front (`DashStrikeOrder`): on it she does nothing.
+var turn_spent: bool = false
+## She has Dashed this tick (`DashAction`): her moves are over, and `dash_strike` is the enemy she strikes next.
+var dashed_this_tick: bool = false
+var dash_strike: Enemy = null
 
 var body: HeroineBody
 

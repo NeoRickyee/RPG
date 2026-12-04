@@ -2,23 +2,28 @@ class_name DashAction
 extends Action
 ## Her Dash (heroine.md, Dash and attack): a straight run to `to_cell`, landing facing `facing`, any way she likes. It
 ## reaches `heroine_dash_range_tiles` with no wall or prop on the line, costs `heroine_dash_mana_cost` and starts the
-## `heroine_dash_cooldown_ticks` cooldown. Landing breaks off every fight she was in.
+## `heroine_dash_cooldown_ticks` cooldown. A mana cost never refuses it while she has usable mana (mana.md, Spending to
+## zero). It is the one move of her turn: after it only an attack may follow (`strike`, for a Dash-Strike). Landing
+## breaks off every fight she was in.
 
 var to_cell: Vector2i
 var facing: Vector2
-## Paying for it Peaked her (mana.md, Spending to zero): whatever else she planned for the tick is dropped.
+## The enemy she strikes once she lands (a Dash-Strike), or null.
+var strike: Enemy
+## Paying for it Peaked her: whatever else she planned for the tick is dropped.
 var peaked: bool = false
 
 
-func _init(p_to_cell: Vector2i, p_facing: Vector2) -> void:
+func _init(p_to_cell: Vector2i, p_facing: Vector2, p_strike: Enemy = null) -> void:
 	to_cell = p_to_cell
 	facing = p_facing
+	strike = p_strike
 
 
-## The Dash is ready: no cooldown, standing, and enough usable mana.
+## The Dash is ready: no cooldown, standing, and some usable mana.
 static func is_ready(world: WorldView) -> bool:
 	var body: HeroineBody = world.body
-	return body.heroine_dash_cd <= 0 and not body.is_heroine_collapsed() and body.mana_current >= world.balance.heroine_dash_mana_cost
+	return body.heroine_dash_cd <= 0 and not body.is_heroine_collapsed() and body.mana_current > 0.0
 
 
 ## A Dash can take her from `from_cell` to `cell`: within `heroine_dash_range_tiles`, in a straight run that no wall
@@ -39,15 +44,22 @@ static func can_land_on(world: WorldView, cell: Vector2i) -> bool:
 
 
 func can_apply(sim: CombatSim, actor: Unit) -> bool:
-	return actor == sim.heroine and sim.world.heroine_can_act() and is_ready(sim.world) and can_land_on(sim.world, to_cell)
+	return (
+		actor == sim.heroine
+		and not sim.heroine.dashed_this_tick
+		and sim.world.heroine_can_act()
+		and is_ready(sim.world)
+		and can_land_on(sim.world, to_cell)
+	)
 
 
-## She lands and turns, then pays: a spend that Peaks her does so on the tile she landed on. A Dash-Strike on an
-## enemy she already stands next to "lands" on her own tile and leaves her fights as they are.
+## She lands and turns, then pays: a spend that Peaks her does so on the tile she landed on.
 func apply(sim: CombatSim, actor: Unit) -> void:
-	if to_cell != actor.cell:
-		sim.place_unit(actor, to_cell)
-		sim.fights.break_off()
+	var her: Heroine = sim.heroine
+	her.dashed_this_tick = true
+	her.dash_strike = strike
+	sim.place_unit(actor, to_cell)
+	sim.fights.break_off()
 	actor.turn_to(facing)
 	sim.body.start_dash_cooldown()
 	peaked = sim.body.spend_mana(sim.balance.heroine_dash_mana_cost)

@@ -2,8 +2,9 @@ class_name CompanionController
 extends Brain
 ## The heroine's brain: what she does with each action (`decide`), her pace, the path she will walk next tick and the
 ## Dashes she plans. It keeps no state of its own: it reads a `WorldView` and her record of enemies
-## (`Heroine.known_enemies`), never the enemy list, and `CombatSim` applies the `Action` it returns. The rules an
-## action needs are in the action (`MoveAction`, `ToggleStanceAction`, `HoldCloseAction`, `DashAction`).
+## (`Heroine.known_enemies`), never the enemy list, and `CombatSim` checks and applies the `Action` it returns. The
+## rules an action needs are in the action (`MoveAction`, `DashAction`, `AttackAction`) or the order (`StanceOrder`,
+## `HoldCloseOrder`).
 ## The rules are in `docs/design/heroine.md`.
 
 
@@ -11,14 +12,29 @@ extends Brain
 # Her turn
 # ==============================================================================
 
-## Her next action, in priority order: leave fire, a fight (stay, or Dash out of one she cannot win), go for the enemy
-## holding him, bring him back when he is down, then her stance: in `HOLD_COVER` hold her tile, turned to a chaser she
-## knows; in `PASSIVE_FOLLOW` regroup with him. Null means "no step, but the turn goes on".
+## Her next action, in priority order: nothing on a turn `[F]` used up, the strike after her Dash, the protective
+## Dash-Strike, leave fire, a fight (stay, or Dash out of one she cannot win), go for the enemy holding him, bring him
+## back when he is down, then her stance: in `HOLD_COVER` hold her tile, turned to a chaser she knows; in
+## `PASSIVE_FOLLOW` regroup with him. Null means "no step, but the turn goes on".
 func decide(_unit: Unit, world: WorldView) -> Action:
 	var heroine: Heroine = world.heroine
 	var map: SimGridMap = world.map
 	if not world.heroine_can_act():
 		return WaitAction.new()
+
+	if heroine.turn_spent:
+		return WaitAction.new()
+
+	# Her Dash is her move for the tick: what follows it is the strike it was for, or nothing.
+	if heroine.dashed_this_tick:
+		var target: Enemy = heroine.dash_strike
+		if target != null and not heroine.attacked_this_tick and target.is_active():
+			return AttackAction.new(target)
+		return WaitAction.new()
+
+	var threat: Enemy = _chaser_about_to_grab_him(world)
+	if threat != null:
+		return plan_dash_strike(world, threat, true)
 
 	# Standing in fire: get out first, even mid-fight (the fighters follow and re-engage).
 	if world.is_burning(heroine.cell):
@@ -223,12 +239,69 @@ func get_preview_cells(world: WorldView) -> Array[Vector2i]:
 # Dashes she plans
 # ==============================================================================
 
-## `[F]` Dash-Strike needs an unalerted, lit target (camera or fire light) with a tile next to it she can Dash to
-## (`dash_strike_landing`), a ready Dash (`DashAction.is_ready`), and a free, standing heroine.
-func can_dash_strike(world: WorldView, enemy: Enemy) -> bool:
-	if not enemy.is_active() or enemy.is_alerted() or world.pins.is_held(world.heroine) or not world.is_cell_lit(enemy.cell):
+## She could Dash-Strike `enemy` now (heroine.md, Dash and attack): the one check for the player's `[F]` and its mark
+## (`for_player`) and for the Dash-Strikes she chooses herself. It is detected: the player sees it (`PlayerSight.sees`:
+## he sees it, or it stands in light), or, for her own, it is in her cone. She is free and standing, and either she
+## stands next to it already or a ready Dash lands her next to it (`dash_strike_landing`). Whether it is aware of her
+## only sets the damage (`FightSystem.strike_damage`).
+func can_dash_strike(world: WorldView, enemy: Enemy, for_player: bool) -> bool:
+	if not enemy.is_active() or not world.heroine_can_act():
 		return false
-	return DashAction.is_ready(world) and dash_strike_landing(world, enemy) != Grid.NO_CELL
+	var known: KnownEnemy = world.heroine.known(enemy)
+	var in_her_cone: bool = known != null and known.in_sight
+	if not world.player_sight.sees(enemy) and (for_player or not in_her_cone):
+		return false
+	var landing: Vector2i = dash_strike_landing(world, enemy)
+	return landing == world.heroine.cell or (landing != Grid.NO_CELL and DashAction.is_ready(world))
+
+
+## The Dash-Strike on `enemy`: a strike when she already stands next to it, else a Dash next to it and the strike.
+## The landing is `dash_strike_landing`, or with `protective` the tile next to it that scores best (`StandScore`), so
+## she faces the others with a wall behind her where she can.
+func plan_dash_strike(world: WorldView, enemy: Enemy, protective: bool = false) -> Action:
+	var heroine: Heroine = world.heroine
+	if world.is_next_to_footprint(heroine.cell, enemy):
+		return AttackAction.new(enemy)
+	var landing: Vector2i = dash_strike_landing(world, enemy)
+	var facing := Vector2(enemy.cell - landing)
+	if protective:
+		var maps: Dictionary = {}
+		var best: StandScore = null
+		for d: Vector2i in Grid.CARDINALS:
+			var cell: Vector2i = enemy.cell + d
+			if DashAction.can_land_on(world, cell):
+				var score: StandScore = StandScore.best_on(world, cell, maps)
+				if best == null or score.value > best.value:
+					best = score
+		if best != null:
+			landing = best.tile
+			facing = best.facing
+	return DashAction.new(landing, facing, enemy)
+
+
+## The protective Dash-Strike (heroine.md, Protecting him), in every stance: a chaser she knows of, after him, whose
+## next tick takes it next to him (`WorldView.cells_reached_next_tick`), that she could Dash-Strike herself. The one
+## that gets there in the fewest steps; null when there is none. She does not act earlier than that.
+func _chaser_about_to_grab_him(world: WorldView) -> Enemy:
+	var him: Protagonist = world.protagonist
+	if world.pins.is_held(him) or him.is_downed:
+		return null
+	var best: Enemy = null
+	var best_steps: int = 0
+	for known in world.heroine.known_enemies():
+		var enemy: Enemy = known.enemy
+		if not enemy.is_alerted() or enemy.select_chase_target(world) != him:
+			continue
+		if not can_dash_strike(world, enemy, false):
+			continue
+		var path: Array[Vector2i] = world.cells_reached_next_tick(enemy)
+		var end: Vector2i = path[path.size() - 1]
+		if end != him.cell and not Grid.is_next_to(end, him.cell):
+			continue
+		if best == null or path.size() < best_steps or (path.size() == best_steps and String(enemy.id) < String(best.id)):
+			best = enemy
+			best_steps = path.size()
+	return best
 
 
 ## Where a Dash-Strike on `enemy` lands: of the four tiles that share an edge with it, the free one closest to her

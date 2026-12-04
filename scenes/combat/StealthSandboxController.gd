@@ -97,6 +97,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		sim.command_toggle_heroine_mode()
 	elif event.is_action_pressed("hold_close"):
 		sim.command_hold_close(not sim.body.is_holding_close)
+	elif event.is_action_pressed("free_from_trap"):
+		sim.command_free_from_trap()
 	elif event.is_action_pressed("wait_tick"):
 		sim.command_wait()
 		if tm != null:
