@@ -126,6 +126,7 @@ func perform(action: Action) -> bool:
 	if not action is Order and not is_game_over:
 		advance_tick()
 	else:
+		_forget_lost_dash_target()
 		changed.emit(log.take_new())
 	return true
 
@@ -173,6 +174,7 @@ func advance_tick() -> Array[CombatEvent]:
 	heroine.dashed_this_tick = false
 	heroine.dash_strike = null
 	heroine.turn_spent = false
+	_forget_lost_dash_target()
 	tick_completed.emit(tick_count, events)
 	return events
 
@@ -358,12 +360,19 @@ func dash_targets() -> Array[Enemy]:
 
 
 ## The enemy `[F]` is aimed at (heroine.md, the `[F]` mark): the one the player picked while she could still strike
-## it, else the nearest she could. Null with none.
+## it, else the nearest she could. Null with none. Only reads: views ask it freely.
 func get_dash_target() -> Enemy:
 	var targets: Array[Enemy] = dash_targets()
-	if not targets.has(_dash_target):
-		_dash_target = targets[0] if not targets.is_empty() else null
-	return _dash_target
+	if targets.has(_dash_target):
+		return _dash_target
+	return targets[0] if not targets.is_empty() else null
+
+
+## Before the sim announces a change: a pick she can no longer strike is forgotten, so it does not come back if
+## she can strike that enemy again later.
+func _forget_lost_dash_target() -> void:
+	if _dash_target != null and not dash_targets().has(_dash_target):
+		_dash_target = null
 
 
 ## `[Tab]`: aims `[F]` at the next enemy she could strike, nearest first, back to the first after the last. Takes

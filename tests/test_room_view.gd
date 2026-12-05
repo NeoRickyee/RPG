@@ -327,8 +327,9 @@ func test_props_fade_and_walls_open_for_whoever_the_player_knows_about() -> void
 	room.refresh()
 	_assert_alpha(cabinet, RoomProp.FADED_ALPHA, "It fades while he stands behind it")
 
-	var his: Cutaway.Lobe = room.cutaway.lobes[0]
-	assert_eq(his.cell, Vector2i(5, 3), "The first cutaway lobe is his")
+	var his_lobes: Array[Cutaway.Lobe] = room.cutaway.lobes.filter(func(l: Cutaway.Lobe) -> bool: return l.cell == Vector2i(5, 3))
+	assert_eq(his_lobes.size(), 1, "A cutaway lobe opens over him")
+	var his: Cutaway.Lobe = his_lobes[0]
 	assert_almost_eq(his.r_outer_px, 58.0, 0.01, "The two of them get the large lobe")
 	var camera_lobes: Array[Cutaway.Lobe] = room.cutaway.lobes.filter(func(l: Cutaway.Lobe) -> bool: return l.cell == Vector2i(14, 1))
 	assert_eq(camera_lobes.size(), 1, "A wall camera keeps the wall in front of it open")

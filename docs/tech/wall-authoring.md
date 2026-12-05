@@ -52,7 +52,7 @@ Every wall piece configuration—including **standalone `1×1` pillars**, **1-th
 3. Click any child **`Sprite2D`** or **`ColorRect`** in the **Scene** dock:
    - Open the **Region** bottom panel (with a `Sprite2D` selected) to visually adjust its `region_rect` on `Office_Walls_32x32.png`.
    - Move, resize, reorder, or duplicate child `Sprite2D` nodes to add extra corner trim, wall cracks, windows, or decals.
-4. Press **`Ctrl+S`** to save. The game shows the scene as you saved it: `RoomView` places an instance of it on every wall cell `WallAutotile` picks it for.
+4. Press **`Ctrl+S`** to save. The game shows the scene as you saved it: `RoomBuilder` places an instance of it on every wall cell `WallAutotile` picks it for.
 
 ---
 
@@ -71,7 +71,7 @@ Every wall piece configuration—including **standalone `1×1` pillars**, **1-th
 If you want a specific cell to use a custom `WallPiece` `.tscn` scene (ignoring neighbor auto-selection for its art while still connecting to adjacent walls):
 1. Drag the `.tscn` file from `res://scenes/combat/walls/` onto the **`Props`** node in the room scene.
 2. Snap its `position` to `(cell_x * 32, cell_y * 32)`.
-3. At startup `RoomLoader` marks that cell as `TileType.WALL`, and `RoomView` shows your piece there instead of picking one.
+3. At startup `RoomLoader` marks that cell as `TileType.WALL`, and `RoomBuilder` puts your piece there instead of picking one.
 
 ---
 

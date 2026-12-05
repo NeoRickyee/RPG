@@ -25,8 +25,9 @@ class EnemySight:
 
 ## Every unit he sees, him included, and her too while `heroine_debug` is on. Their pawns are drawn.
 var shown: Dictionary[Unit, bool] = {}
-## The tiles of everyone the player knows about, his first: he, and every shown unit that is still active.
+## The tiles of everyone the player knows about: he, and every shown unit that is still active.
 var known_cells: Array[Vector2i] = []
+var protagonist_cell: Vector2i = Grid.NO_CELL
 var enemy_sights: Array[EnemySight] = []
 ## Tiles inside an enemy sight.
 var watched_cells: Dictionary[Vector2i, bool] = {}
@@ -100,8 +101,7 @@ func _read_units(sim: CombatSim) -> void:
 		for cell in unit.get_cells():
 			if not known_cells.has(cell):
 				known_cells.append(cell)
-	known_cells.erase(sim.protagonist.cell)
-	known_cells.push_front(sim.protagonist.cell)
+	protagonist_cell = sim.protagonist.cell
 
 
 func _read_enemies(sim: CombatSim) -> void:

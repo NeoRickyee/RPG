@@ -5,7 +5,7 @@ under `scenes/rooms/`, as [`SandboxRoom.tscn`](../../scenes/rooms/SandboxRoom.ts
 script holding the painted layers, a `Props` node, its wall cameras and its encounters. A `CombatScene` plays one
 encounter in a room (`room_scene`, `encounter_name`); the sandbox
 ([`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn)) is the combat scene with the sandbox room. At
-startup `RoomLoader` reads the room into the map the rules use, and `RoomView` puts a wall piece on every wall cell.
+startup `RoomLoader` reads the room into the map the rules use, and `RoomBuilder` puts a wall piece on every wall cell.
 
 A new room: duplicate `SandboxRoom.tscn`, repaint it, and set it as the `room_scene` of a combat scene. No code.
 

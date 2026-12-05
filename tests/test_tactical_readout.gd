@@ -40,9 +40,10 @@ func test_debug_mode_shows_her_through_the_fog() -> void:
 	assert_gt(readout.heroine_sight_shape.size(), 2, "With her sight")
 
 
-func test_his_tile_is_the_first_known_and_an_unseen_enemy_is_not() -> void:
+func test_his_tile_is_known_and_an_unseen_enemy_is_not() -> void:
 	_he_looks_left("#&@..a#")
-	assert_eq(readout.known_cells[0], sim.protagonist.cell, "His tile first")
+	assert_eq(readout.protagonist_cell, sim.protagonist.cell, "His tile")
+	assert_true(readout.known_cells.has(sim.protagonist.cell), "Opens the cutaway")
 	assert_false(readout.is_shown(enemy(&"a")), "Behind him in the dark")
 	assert_false(readout.known_cells.has(enemy(&"a").cell), "So it opens no cutaway")
 

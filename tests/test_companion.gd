@@ -525,6 +525,28 @@ func test_the_chosen_target_is_kept_until_she_cannot_strike_it() -> void:
 	assert_eq(sim.get_dash_target(), enemy(&"a"), "Once it is down, the aim moves to the nearest she can strike")
 
 
+func test_a_pick_she_lost_is_forgotten() -> void:
+	_two_targets()
+	sim.cycle_dash_target()
+	hold_her_still()
+	var her_cell: Vector2i = sim.heroine.cell
+	put(sim.heroine, Vector2i(1, 4))
+	assert_null(sim.get_dash_target(), "Out of reach of both")
+	pass_tick()
+	put(sim.heroine, her_cell)
+	assert_eq(sim.get_dash_target(), enemy(&"a"), "Back in reach, [F] aims at the nearest again, not the old pick")
+
+
+func test_asking_for_the_target_changes_nothing() -> void:
+	_two_targets()
+	sim.cycle_dash_target()
+	put(sim.heroine, Vector2i(1, 4))
+	sim.get_dash_target()
+	TacticalReadout.build(sim)
+	put(sim.heroine, Vector2i(4, 3))
+	assert_eq(sim.get_dash_target(), enemy(&"b"), "Only the sim forgets a pick, when it announces a change")
+
+
 func test_a_second_dash_strike_is_refused_during_the_cooldown() -> void:
 	scene([
 		"########*###",
