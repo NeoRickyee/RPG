@@ -1,20 +1,15 @@
 class_name WallCameraView
 extends Node2D
-## A wall camera: the bracket on the wall face, the housing, and the pulsing lens in front of it. The node sits
-## on the lens (`WallCamera.light_origin`), which is also its sort line.
+## A wall camera: the bracket on the wall face, the housing, and the lens in front of it with its pulse
+## (`PulseRing`). The node sits on the lens (`WallCamera.light_origin`), which is also its sort line. Drawn once.
 
 var camera: WallCamera
-var _anim_time: float = 0.0
 
 
 func _init(p_camera: WallCamera) -> void:
 	camera = p_camera
 	position = camera.light_origin * float(Grid.TILE_PX)
-
-
-func _process(delta: float) -> void:
-	_anim_time += delta
-	queue_redraw()
+	add_child(PulseRing.new(3.5, 7.5, TAU / 4.0, Color(0.0, 0.90, 1.0, 0.50), 0.8))
 
 
 func _draw() -> void:
@@ -25,4 +20,3 @@ func _draw() -> void:
 	draw_line(edge, Vector2.ZERO, Color("#1A1E2B"), 2.5)
 	draw_circle(Vector2.ZERO, 4.25, Color("#0A0C12"))
 	draw_circle(Vector2.ZERO, 3.0, Palette.ALLY)
-	draw_arc(Vector2.ZERO, 5.5 + 2.0 * sin(_anim_time * 4.0), 0.0, TAU, 24, Color(0.0, 0.90, 1.0, 0.50), 0.8)

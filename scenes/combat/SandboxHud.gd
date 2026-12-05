@@ -12,15 +12,21 @@ const DASH_FILL_SECONDS_PER_TICK: float = 0.2
 ## For the debug telemetry only.
 var sim: CombatSim = null
 ## What the player knows, as of the room's last refresh.
-var readout: TacticalReadout = null
-var show_telemetry: bool = false
+var readout: TacticalReadout = null:
+	set(value):
+		readout = value
+		_follow_cooldown()
+		queue_redraw()
+var show_telemetry: bool = false:
+	set(value):
+		show_telemetry = value
+		queue_redraw()
 ## The share of the `[F]` key the grey fill covers, sinking smoothly toward what is left of the cooldown.
-var _dash_fill: float = 0.0
-
-
-func _process(delta: float) -> void:
-	_dash_fill = _next_dash_fill(delta)
-	queue_redraw()
+var dash_fill: float = 0.0:
+	set(value):
+		dash_fill = value
+		queue_redraw()
+var _fill_tween: Tween = null
 
 
 func _draw() -> void:
@@ -50,22 +56,25 @@ func _draw_dash_key(font: Font) -> void:
 		TacticalReadout.DashKey.DIM:
 			colour = Palette.ALLY.darkened(0.55)
 	draw_rect(rect, Color("#10121A"), true)
-	if _dash_fill > 0.0:
-		var height: float = rect.size.y * _dash_fill
+	if dash_fill > 0.0:
+		var height: float = rect.size.y * dash_fill
 		draw_rect(Rect2(rect.position.x, rect.end.y - height, rect.size.x, height), Color(0.55, 0.55, 0.6, 0.85), true)
 	draw_rect(rect, colour, false, 2.0)
 	draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.5 + 10.0), "F", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 28, colour)
 
 
-## The grey fill after `delta` seconds: up at once to the cooldown left, down by `DASH_FILL_SECONDS_PER_TICK` a tick.
-func _next_dash_fill(delta: float) -> float:
-	if readout == null or sim == null:
-		return 0.0
-	var left: float = readout.dash_cooldown_left
-	if left >= _dash_fill:
-		return left
+## The grey fill follows the cooldown: up at once when she Dashes, down by `DASH_FILL_SECONDS_PER_TICK` a tick.
+func _follow_cooldown() -> void:
+	var left: float = readout.dash_cooldown_left if readout != null else 0.0
+	if _fill_tween != null:
+		_fill_tween.kill()
+		_fill_tween = null
+	if left >= dash_fill or sim == null or not is_inside_tree():
+		dash_fill = left
+		return
 	var total: int = maxi(sim.balance.heroine_dash_cooldown_ticks, 1)
-	return move_toward(_dash_fill, left, delta / (DASH_FILL_SECONDS_PER_TICK * float(total)))
+	_fill_tween = create_tween()
+	_fill_tween.tween_property(self, "dash_fill", left, (dash_fill - left) * DASH_FILL_SECONDS_PER_TICK * float(total))
 
 
 func _telemetry_lines() -> Array[String]:

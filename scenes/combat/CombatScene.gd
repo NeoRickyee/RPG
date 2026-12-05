@@ -94,6 +94,3 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("debug_heroine_vision"):
 		heroine_debug_view = not heroine_debug_view
 		room.show_heroine_debug = heroine_debug_view
-	else:
-		return
-	room.refresh()

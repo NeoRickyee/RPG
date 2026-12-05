@@ -327,10 +327,10 @@ func test_props_fade_and_walls_open_for_whoever_the_player_knows_about() -> void
 	room.refresh()
 	_assert_alpha(cabinet, RoomProp.FADED_ALPHA, "It fades while he stands behind it")
 
-	var his: RoomView.Lobe = room.fade_lobes[0]
+	var his: Cutaway.Lobe = room.cutaway.lobes[0]
 	assert_eq(his.cell, Vector2i(5, 3), "The first cutaway lobe is his")
 	assert_almost_eq(his.r_outer_px, 58.0, 0.01, "The two of them get the large lobe")
-	var camera_lobes: Array[RoomView.Lobe] = room.fade_lobes.filter(func(l: RoomView.Lobe) -> bool: return l.cell == Vector2i(14, 1))
+	var camera_lobes: Array[Cutaway.Lobe] = room.cutaway.lobes.filter(func(l: Cutaway.Lobe) -> bool: return l.cell == Vector2i(14, 1))
 	assert_eq(camera_lobes.size(), 1, "A wall camera keeps the wall in front of it open")
 
 	var hidden := Enemy.new(&"hidden", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
@@ -423,9 +423,13 @@ func test_events_play_without_changing_the_sim() -> void:
 	assert_true(room.pawns[guard].visible, "And shown")
 	gs.heroine.trigger_peak()
 	sim.perform(WaitAction.new())
-	assert_eq(room.overlay._blooms.size(), 1, "Her Peak shows as a bloom")
-	room.overlay._process(RoomOverlay.BLOOM_SEC + 0.1)
-	assert_eq(room.overlay._blooms.size(), 0, "Which fades out")
+	assert_eq(_blooms(room).size(), 1, "Her Peak shows as a bloom")
+	await wait_seconds(RoomOverlay.BLOOM_SEC + 0.1)
+	assert_eq(_blooms(room).size(), 0, "Which fades out")
+
+
+func _blooms(room: RoomView) -> Array[Node]:
+	return room.overlay.get_children().filter(func(n: Node) -> bool: return n is RoomOverlay.BloomRing and not n.is_queued_for_deletion())
 
 
 func test_a_unit_lying_on_the_floor_is_drawn_under_one_standing_on_its_tile() -> void:
@@ -465,4 +469,4 @@ func test_her_scent_ring_ripples_inward_while_someone_follows_it_seen_or_not() -
 	assert_false(sim.player_sight.sees(unseen), "It is in the fog")
 	assert_eq(unseen.state, Enemy.State.SCENT_DRIFT, "It picked up her scent")
 	assert_true(room.readout.scent_pulling, "So the ripples run inward, with no direction to give it away")
-	assert_gt(room.overlay._pickup_flash_sec, 0.0, "And flare for the pickup")
+	assert_gt(room.overlay.pickup_flash, 0.0, "And flare for the pickup")

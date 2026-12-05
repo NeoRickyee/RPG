@@ -10,24 +10,13 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| G. Scene, input and views | 32–33 | Before a second room and the HUD |
+| G. Scene, input and views | 33 | Before a second room and the HUD |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
 
 G and H can be taken in any order.
 
 ## G. Scene, input and views
-
-### 32. `RoomView` in three parts, refreshed on change
-
-**Why.** `RoomView` (347 lines) builds the room from painted nodes, owns the pawns, plays events and computes the cutaway. It is refreshed by hand after every key, and `SandboxHud`, `RoomOverlay`, `FloorMarks` and `WallCameraView` redraw every frame whether or not anything changed.
-
-**Gain.** Each part is readable alone, and a view that did not change does no work.
-
-**Do.**
-- [ ] `RoomBuilder` (the one-time build), `Cutaway` (lobes and prop fades), and `RoomView` as the node that holds them and reacts to ticks. `_play_event` becomes a table from event class to method.
-- [ ] The view refreshes on `tick_completed` and on `CombatSim.changed` (a free order). Delete the manual `room.refresh()`.
-- [ ] Ripples and pulses run from the shader's `TIME` or an `AnimationPlayer`, not `_process`.
 
 ### 33. Pixel helpers and the screen layout
 

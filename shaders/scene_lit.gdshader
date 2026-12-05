@@ -5,7 +5,7 @@ shader_type canvas_item;
 // - Upright things (`sample_at_base = true`): each pixel reads the mask at its own x but on the object's ground
 //   footprint (`base_y`, and `footprint_depth` further north for walls and furniture), so a
 //   guard or cabinet half inside the light is lit only on that half, however tall it is drawn.
-// Walls also fade where someone stands behind them (the cutaway; `RoomView` sets the lobes).
+// Walls also fade where someone stands behind them (the cutaway; `Cutaway` sets the lobes).
 // Everything is in room pixels (the canvas the room's nodes live on). Every upright thing shares one material;
 // what differs per thing is an instance uniform, set on each of its canvas items by `RoomView.light_upright`.
 
