@@ -34,8 +34,12 @@ var enemy_adaptation_tier: int = 0
 var rival_interference_level: int = 0
 ## Story flags that are set, by name (`set_flag`, `has_flag`). Events set and check them.
 var event_flags: Dictionary[StringName, bool] = {}
-## `once_per_save` events that have played, by `event_id` (kept for `EventDirector`).
+## `once_per_save` events that have played, by `event_id` (kept for `StoryDirector`). Viewing one in the crystal
+## replay will count too.
 var fired_events: Dictionary[StringName, bool] = {}
+## Full-screen events that have happened since the crystal was last recharged, seen or not, each once, in the order
+## they first happened: the next recharge makes them viewable (events.md, Replay through the crystal).
+var replay_events: Array[StringName] = []
 
 
 func _init() -> void:
@@ -73,6 +77,7 @@ func reset_to_new_game() -> void:
 	rival_interference_level = 0
 	event_flags.clear()
 	fired_events.clear()
+	replay_events.clear()
 
 
 func set_flag(flag: StringName) -> void:
@@ -115,6 +120,7 @@ func to_save_dictionary() -> Dictionary:
 		"rival_interference_level": rival_interference_level,
 		"event_flags": _names_to_save(event_flags),
 		"fired_events": _names_to_save(fired_events),
+		"replay_events": _ids_to_save(replay_events),
 	}
 
 
@@ -128,12 +134,28 @@ func from_save_dictionary(data: Dictionary) -> void:
 	rival_interference_level = int(data.get("rival_interference_level", 0))
 	event_flags = _names_from_save(data.get("event_flags", []))
 	fired_events = _names_from_save(data.get("fired_events", []))
+	replay_events = _ids_from_save(data.get("replay_events", []))
 
 
 static func _names_to_save(names: Dictionary[StringName, bool]) -> Array[String]:
 	var result: Array[String] = []
 	for flag: StringName in names:
 		result.append(String(flag))
+	return result
+
+
+static func _ids_to_save(ids: Array[StringName]) -> Array[String]:
+	var result: Array[String] = []
+	for id in ids:
+		result.append(String(id))
+	return result
+
+
+static func _ids_from_save(saved: Variant) -> Array[StringName]:
+	var result: Array[StringName] = []
+	if saved is Array:
+		for id: Variant in saved as Array:
+			result.append(StringName(str(id)))
 	return result
 
 

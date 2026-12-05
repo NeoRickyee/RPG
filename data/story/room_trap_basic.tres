@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="StoryEvent" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/story/StoryEvent.gd" id="1_event"]
+[ext_resource type="Script" path="res://scripts/story/StoryCondition.gd" id="2_condition"]
+[ext_resource type="Script" path="res://scripts/story/conditions/HeroineStateCondition.gd" id="3_state"]
+
+[sub_resource type="Resource" id="she_is_pinned"]
+script = ExtResource("3_state")
+
+[resource]
+script = ExtResource("1_event")
+event_id = &"room_trap_basic"
+trigger = 3
+conditions = Array[ExtResource("2_condition")]([SubResource("she_is_pinned")])
+text_key = "EVT_ROOM_TRAP_BASIC"
+escalation_level = 1
+consent_context = 1

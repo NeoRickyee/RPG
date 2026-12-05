@@ -11,7 +11,7 @@ func test_every_item_file_is_found_by_its_id() -> void:
 func test_enemy_types_traps_and_events_are_found_the_same_way() -> void:
 	assert_eq(Catalog.enemy_types().find(&"patrol"), EnemyTypes.PATROL, "The patrol")
 	assert_eq(Catalog.trap_types().find(&"basic"), TrapTypes.BASIC, "The basic trap")
-	assert_not_null(Catalog.events().find(&"room_trap_basic"), "The basic trap's event")
+	assert_not_null(Catalog.story_events().find(&"room_trap_basic"), "The basic trap's event")
 
 
 func test_scripts_in_the_folder_are_not_content() -> void:

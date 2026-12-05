@@ -21,6 +21,8 @@ var room: RoomView = null
 var encounter: Encounter = null
 ## The real-time clock of this combat.
 var clock: TickManager = null
+## Tells the `StoryDirector` what happens in this combat.
+var story: CombatStorySource = null
 var show_debug_telemetry: bool = false
 
 ## The tactical view: the room and its camera render here, in the left part of the screen layout.
@@ -66,9 +68,9 @@ func _start_combat(gs: GameStateBus) -> void:
 	var input := CombatInput.new(sim, clock)
 	add_child(input)
 	input.aim_changed.connect(room.show_aim)
-	var director := _autoload("EventDirector") as EventDirectorBus
+	var director := _autoload("StoryDirector") as StoryDirectorBus
 	if director != null:
-		director.bind_sim(sim, clock, _autoload("ContentGate") as ContentGateBus, gs)
+		story = CombatStorySource.new(sim, director, clock, gs)
 	room.show_heroine_debug = heroine_debug_view
 	hud.sim = sim
 	room.readout_changed.connect(func(readout: TacticalReadout) -> void: hud.readout = readout)
@@ -76,11 +78,11 @@ func _start_combat(gs: GameStateBus) -> void:
 	camera.room = room
 
 
-## The event director outlives this scene: it lets go of this combat and its clock.
+## The story director outlives this scene: this combat stops telling it what happens.
 func _exit_tree() -> void:
-	var director := _autoload("EventDirector") as EventDirectorBus
-	if director != null and sim != null and director.sim == sim:
-		director.bind_sim(null)
+	if story != null:
+		story.unbind()
+		story = null
 
 
 ## What he carries in. A combat takes what the campaign gave him (`GameState.inventory`); a test scene packs its own.

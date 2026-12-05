@@ -15,7 +15,7 @@ var controls: ControlSettings
 var auto_play: AutoPlay = AutoPlay.OFF
 ## True while the player holds `Space`.
 var space_held: bool = false
-## Set by `EventDirector` while a cutaway is on screen.
+## Set by `CombatStorySource` while a story event that pauses the clock is on screen.
 var paused: bool = false
 var _timer_sec: float = 0.0
 

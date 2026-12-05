@@ -35,7 +35,7 @@ In priority order. Answer each before the matching code is written.
 - The `[F]` mark (heroine.md): the surprise-damage look and the pink-purple Peak warning (`HeroineBody.would_peak`); chase ripples count as detected once they are built.
 - Crystal (mana.md): hand-off on the 8 tiles around him (the crystal's `hand_off_range_tiles` to 1.5).
 - Grab tiers (combat.md): grab tiers 4 to 1 on each enemy `Hold`, stepping every `grab_tier_step_ticks` and floored by her tier, with grab tier 0 as the `Hold.holds_down` there is today; `grab_tier_instability_per_tick` replaces `pin_instability_per_tick`; `GrabState` and `HeroinePresenter.grab_escalation_level` read the grab tier.
-- Full-screen event art in combat (events.md): a cutaway UI for `EventDirector.event_started` (it auto-finishes today) that freezes the map; the sight condition, the effects and the recording land with CODE_STRUCTURE_CHECKLIST.md step 40.
+- Full-screen event art in combat (events.md): a cutaway UI for `StoryDirector.story_started` (it auto-finishes today) that freezes the map and, when it ends, moves the clock on by the ticks the art stands for. Its presentation is Dialogue Manager 3's job once that is added; the director only picks.
 - On-screen Play and Fast buttons (keys `P` and `O` for now).
 - Crystal widget (ui.md): remove the distance dimming.
 

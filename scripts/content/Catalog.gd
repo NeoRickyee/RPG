@@ -2,14 +2,14 @@ class_name Catalog
 extends RefCounted
 ## Content found by scanning a folder: every resource file in it, indexed by its id. Adding a file is enough for it
 ## to exist in the game and in saves, which store ids. There is one catalog per kind of content (`items`,
-## `enemy_types`, `trap_types`, `events`), made the first time it is asked for. The files are loaded then, never
+## `enemy_types`, `trap_types`, `story_events`), made the first time it is asked for. The files are loaded then, never
 ## preloaded: content files name scripts that name the catalogs, and a preload would close that circle while it
 ## compiles. Code that needs one specific file names it in `Items`, `EnemyTypes` or `TrapTypes`.
 
 const ITEMS_DIR: String = "res://data/items/"
 const ENEMY_TYPES_DIR: String = "res://data/enemies/"
 const TRAP_TYPES_DIR: String = "res://data/traps/"
-const EVENTS_DIR: String = "res://data/events/"
+const STORY_EVENTS_DIR: String = "res://data/story/"
 
 static var _made: Dictionary[String, Catalog] = {}
 
@@ -36,9 +36,9 @@ static func trap_types() -> Catalog:
 	return _catalog(TRAP_TYPES_DIR, &"trap_kind")
 
 
-## Every `GameEvent` (`event_id`).
-static func events() -> Catalog:
-	return _catalog(EVENTS_DIR, &"event_id")
+## Every `StoryEvent` (`event_id`).
+static func story_events() -> Catalog:
+	return _catalog(STORY_EVENTS_DIR, &"event_id")
 
 
 static func _catalog(dir: String, id: StringName) -> Catalog:

@@ -10,29 +10,13 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| J. Content and story | 40 | Before Phase 5 |
 | K. Folders | 41 | Last, when files have stopped moving |
-
-## J. Content and story
-
-### 40. Story events: a new name and separate sources
-
-**Why.** Two things are called events. `CombatEvent` is a log entry; `GameEvent` is a story beat; they meet in `EventDirector._on_event_logged(event)`, which fires an event whose context holds an event. The director also reads the combat log itself, so a trigger outside combat (an SLG phase, entering a room) has no way in.
-
-**Gain.** The two can be told apart on sight, and Phase 5 adds a source without touching the picker.
-
-**Do.**
-- [ ] Rename the story side: `StoryEvent`, `StoryCondition`, `StoryEffect`, `StoryDirector`, in `scripts/story/`, found through the `Catalog`.
-- [ ] The director keeps picking, chance and limits. Small sources call `fire(trigger, context)`: `CombatStorySource` today; a calendar source and a location source (scenes only he can witness, events.md) come with Phase 5.
-- [ ] A `StoryCondition` that she is in his sight (`PlayerSight.sees(heroine)`), for full-screen art in combat (events.md).
-- [ ] An event whose only failed condition is her being in his sight is recorded instead of played. The records are saved with the campaign (`SaveStore`) and become the crystal replay at the next recharge.
-- [ ] The cutaway presentation is Dialogue Manager 3's job when it is added; the director only picks.
 
 ## K. Folders
 
 ### 41. Sort the folders
 
-**Why.** `scripts/sim/` has over thirty files flat beside its subfolders. Resource scripts are in `data/` (`BalanceConfig.gd` and `balance/`, `EnemyType.gd`, `GameEvent.gd`) or under `scripts/` (`Item.gd`, the conditions) with no rule. `scenes/combat/` holds one scene and over twenty scripts.
+**Why.** `scripts/sim/` has over thirty files flat beside its subfolders. Resource scripts are in `data/` (`BalanceConfig.gd` and `balance/`, `EnemyType.gd`) or under `scripts/` (`Item.gd`, `StoryEvent.gd`) with no rule. `scenes/combat/` holds one scene and over twenty scripts.
 
 **Gain.** A file's folder says what it is. Done last because every step above moves or renames files.
 
@@ -54,4 +38,4 @@ Not steps: each lands with the feature that needs it.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
 - **`AUTONOMOUS_PURGE`.** heroine.md's third stance has no input or code yet. When it lands it is a branch of her brain's `decide`: what a chaser behind her changes, her own Dashes (by `StandScore`), and clearing rooms.
 - **Her ambush from `HOLD_COVER`.** Enemies unaware of her within 2 cells: a step and an `AttackAction` on one tick.
-- **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 40); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.
+- **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat; what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.

@@ -1,6 +1,6 @@
 @tool
 class_name HeroineStateCondition
-extends EventCondition
+extends StoryCondition
 ## She is (or is not) pinned or down after a Peak right now, in a combat.
 
 enum State { PINNED, COLLAPSED }
@@ -10,7 +10,7 @@ enum State { PINNED, COLLAPSED }
 @export var expected: bool = true
 
 
-func passes(ctx: GameEvent.Context) -> bool:
+func passes(ctx: StoryEvent.Context) -> bool:
 	if ctx.sim == null:
 		return not expected # Out of combat she is neither
 	var actual: bool = ctx.sim.condition.is_down if state == State.COLLAPSED else ctx.sim.pins.is_held(ctx.sim.heroine)

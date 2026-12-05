@@ -3,7 +3,7 @@ extends RefCounted
 ## Headless combat simulation. Owns the units, the pin state and the tick order; applies every action and
 ## decides every outcome. Units decide what to do (`Unit.decide`, reading `world`); the player's actions come in
 ## through `perform`. Views (`RoomView`, `CombatScene`) read this object and draw; `TickManager`
-## only decides *when* a tick runs (auto-play); `EventDirector` presents what happened.
+## only decides *when* a tick runs (auto-play); `StoryDirector` presents what happened.
 ## Everything that happens is written to `log` as a `CombatEvent`, in order; that is how the outside hears of it.
 ## The rules are in `docs/design/combat.md`, `mana.md`, `heroine.md` and `stealth.md`.
 ##
