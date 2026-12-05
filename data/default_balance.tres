@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="BalanceConfig" format=3 uid="uid://br64vdbymc0tv"]
 
-[ext_resource type="Script" uid="uid://ukqm0vxdctse" path="res://data/BalanceConfig.gd" id="1_balance"]
+[ext_resource type="Script" uid="uid://ukqm0vxdctse" path="res://scripts/balance/BalanceConfig.gd" id="1_balance"]
 
 [resource]
 script = ExtResource("1_balance")

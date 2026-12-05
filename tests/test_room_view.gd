@@ -215,7 +215,7 @@ func test_pillars_corners_junctions_and_the_perimeter() -> void:
 	map.set_tile_type(Vector2i(3, 5), SimGridMap.TileType.WALL)
 	var pillar: WallAutotile.Shape = WallAutotile.classify(map, Vector2i(3, 5))
 	assert_eq(pillar.piece_id, &"pillar_1x1", "A wall cell on its own is a pillar")
-	assert_eq(pillar.get_scene_path(), "res://scenes/combat/walls/WallPillar1x1.tscn", "Its scene")
+	assert_eq(pillar.get_scene_path(), "res://scenes/rooms/walls/WallPillar1x1.tscn", "Its scene")
 
 	# A vertical left arm (6, 3..5), a bar (6..10, 5), a stub (8, 4) and a right arm going south (10, 5..7).
 	_set_walls(map, [Vector2i(6, 3), Vector2i(6, 4), Vector2i(6, 5), Vector2i(7, 5), Vector2i(8, 5), Vector2i(9, 5), Vector2i(10, 5)])

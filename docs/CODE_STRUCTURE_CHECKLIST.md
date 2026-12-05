@@ -4,26 +4,9 @@ The steps that take the code from where it is to where Phase 4 can be built on i
 
 When a step lands, update [architecture.md](tech/architecture.md) if it moved something, and delete the step. Every step deletes the code it replaces in the same change and ports or deletes that code's tests.
 
+Every planned step has landed; what is left below waits for the feature that needs it. A new refactor is added as a step.
+
 What works and stays: the sim is headless and takes its dependencies through `_init`, views only read it, every unit decides an `Action`, everything that happens is in one `CombatLog`, and the room is shown as it is painted. Also kept as they are: the exact vision polygons and the mask shader, `AStar2D` for her paths, JSON saves, the mana math and the energy accumulator.
-
-## The order in short
-
-| Stage | Steps | Why here |
-|---|---|---|
-| K. Folders | 41 | Last, when files have stopped moving |
-
-## K. Folders
-
-### 41. Sort the folders
-
-**Why.** `scripts/sim/` has over thirty files flat beside its subfolders. Resource scripts are in `data/` (`BalanceConfig.gd` and `balance/`, `EnemyType.gd`) or under `scripts/` (`Item.gd`, `StoryEvent.gd`) with no rule. `scenes/combat/` holds one scene and over twenty scripts.
-
-**Gain.** A file's folder says what it is. Done last because every step above moves or renames files.
-
-**Do.**
-- [ ] `scripts/sim/`: `units/`, `systems/`, `map/`, with the existing `actions/`, `events/`, `items/`, `light/`, `orders/`.
-- [ ] `data/` holds `.tres` and `.csv` only; resource scripts go under `scripts/`.
-- [ ] `scenes/combat/` (the scene and its nodes), `scenes/rooms/` (rooms, `props/`, `walls/`), `scripts/view/` for classes that are not scenes. `TacticalReadout` is built only from the sim but exists for the views: decide here whether it stays beside `PlayerSight` or moves to `scripts/view/`.
 
 ## Waiting for their feature
 

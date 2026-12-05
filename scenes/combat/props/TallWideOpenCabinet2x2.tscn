@@ -1,7 +1,0 @@
-[gd_scene format=3 uid="uid://5715kl31a0e5"]
-
-[ext_resource type="Script" uid="uid://dlhsj4qymsr36" path="res://scenes/combat/props/RoomProp.gd" id="1_1wqii"]
-
-[node name="TallWideOpenCabinet2x2" type="Node2D" unique_id=2053754934]
-script = ExtResource("1_1wqii")
-region = Rect2(2, 1, 2, 2)

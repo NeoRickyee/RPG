@@ -1,14 +1,14 @@
 [gd_scene format=4]
 
 [ext_resource type="TileSet" uid="uid://cti7bxwtospk5" path="res://assets/tilesets/stealth_room_tileset.tres" id="2_68kj8"]
-[ext_resource type="PackedScene" path="res://scenes/combat/props/TallCabinet1x2.tscn" id="3_tall1x2"]
-[ext_resource type="PackedScene" path="res://scenes/combat/props/LowLocker1x2.tscn" id="4_low1x2"]
-[ext_resource type="Script" path="res://scenes/combat/room/RoomView.gd" id="5_room"]
-[ext_resource type="Script" path="res://scenes/combat/encounter/Encounter.gd" id="7_enc"]
-[ext_resource type="Script" path="res://scenes/combat/encounter/UnitStart.gd" id="8_start"]
-[ext_resource type="Script" path="res://scenes/combat/encounter/EnemySpawn.gd" id="9_enemy"]
-[ext_resource type="Script" path="res://scenes/combat/encounter/RoomTrapMarker.gd" id="10_trap"]
-[ext_resource type="Script" path="res://scenes/combat/room/WallCameraMarker.gd" id="12_wallcam"]
+[ext_resource type="PackedScene" path="res://scenes/rooms/props/TallCabinet1x2.tscn" id="3_tall1x2"]
+[ext_resource type="PackedScene" path="res://scenes/rooms/props/LowLocker1x2.tscn" id="4_low1x2"]
+[ext_resource type="Script" path="res://scenes/rooms/RoomView.gd" id="5_room"]
+[ext_resource type="Script" path="res://scenes/rooms/encounter/Encounter.gd" id="7_enc"]
+[ext_resource type="Script" path="res://scenes/rooms/encounter/UnitStart.gd" id="8_start"]
+[ext_resource type="Script" path="res://scenes/rooms/encounter/EnemySpawn.gd" id="9_enemy"]
+[ext_resource type="Script" path="res://scenes/rooms/encounter/RoomTrapMarker.gd" id="10_trap"]
+[ext_resource type="Script" path="res://scenes/rooms/WallCameraMarker.gd" id="12_wallcam"]
 
 [node name="SandboxRoom" type="Node2D"]
 script = ExtResource("5_room")

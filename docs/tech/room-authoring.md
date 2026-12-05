@@ -30,7 +30,7 @@ Rules the loader applies:
 ## Furniture props (`RoomProp` scenes) — for all standing furniture
 
 All cabinets, lockers, tables and chair rows are **prop scenes**, not TileMap tiles.
-A prop is a small scene whose root is a `RoomProp` node. Ready-made props live in `res://scenes/combat/props/`
+A prop is a small scene whose root is a `RoomProp` node. Ready-made props live in `res://scenes/rooms/props/`
 (`TallCabinet1x2`, `LowLocker1x2`, etc.).
 
 ### A. Create a new prop
@@ -38,10 +38,10 @@ A prop is a small scene whose root is a `RoomProp` node. Ready-made props live i
 1. **Pick the art.** Open `res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png`
    in an image viewer. The sheet is a 32px grid. Note the top-left cell `(col, row)` and the size in cells `(w, h)` of the item.
    Example: a 1-wide, 3-tall cabinet at col 9, row 0 → `Rect2(9, 0, 1, 3)`.
-2. **Start from a copy (easiest).** In Godot's **FileSystem** dock open `res://scenes/combat/props/`, right-click the closest
+2. **Start from a copy (easiest).** In Godot's **FileSystem** dock open `res://scenes/rooms/props/`, right-click the closest
    existing prop (e.g. `TallCabinet1x3.tscn`) → **Duplicate...** → give it a new name → OK. Double-click the copy to open it.
    *From scratch instead:* **Scene → New Scene → Other Node**, search `RoomProp`, pick it, Create; then **Scene → Save Scene As...**
-   into `res://scenes/combat/props/`.
+   into `res://scenes/rooms/props/`.
 3. **Root node name auto-syncs:** Opening or saving (`Ctrl+S`) a duplicated prop scene automatically renames its root `RoomProp` node to match the `.tscn` filename (or press `F2` on the root node to rename it manually).
 4. **Select the root node and fill in the Inspector:**
    - `Region` — the `Rect2` in 32px grid cells from step 1 (`Position = col, row`; `Size = w, h`). The art appears in the 2D view.

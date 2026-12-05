@@ -1,8 +1,8 @@
 [gd_resource type="Resource" script_class="EnemyType" format=3]
 
-[ext_resource type="Script" path="res://data/EnemyType.gd" id="1_type"]
-[ext_resource type="Script" path="res://scripts/sim/EnemyBrain.gd" id="2_brain"]
-[ext_resource type="Script" path="res://scripts/sim/PatrolSenses.gd" id="3_senses"]
+[ext_resource type="Script" path="res://scripts/sim/units/EnemyType.gd" id="1_type"]
+[ext_resource type="Script" path="res://scripts/sim/brains/EnemyBrain.gd" id="2_brain"]
+[ext_resource type="Script" path="res://scripts/sim/brains/PatrolSenses.gd" id="3_senses"]
 [ext_resource type="BehaviorTree" path="res://ai/trees/patrol.tres" id="4_tree"]
 
 [resource]

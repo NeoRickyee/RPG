@@ -1,5 +1,5 @@
 extends GutTest
-## `BalanceConfig`: the game's tuning numbers, one group per system (`data/balance/`).
+## `BalanceConfig`: the game's tuning numbers, one group per system (`scripts/balance/`).
 
 
 func _default() -> BalanceConfig:

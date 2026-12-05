@@ -1,6 +1,6 @@
 # Mana, Instability and Peak
 
-Implemented in `scripts/sim/HeroineBody.gd` (what lasts from day to day) and `scripts/sim/CombatCondition.gd` (what lasts one fight). Defaults live in `data/balance/ManaBalance.gd` and `CollapseBalance.gd`.
+Implemented in `scripts/sim/units/HeroineBody.gd` (what lasts from day to day) and `scripts/sim/units/CombatCondition.gd` (what lasts one fight). Defaults live in `scripts/balance/ManaBalance.gd` and `CollapseBalance.gd`.
 
 ## The three numbers
 

@@ -10,7 +10,7 @@ extends SceneTree
 ## 2. Walkable `1x1` floor clutter decals (`is_decal = true`) from `Office_Furniture_32x32_Shadow.png`.
 ##
 ## All standing/blocking furniture (`PILLAR`, `LOW_COVER`, cabinets, tables, chair rows) is declared
-## as `RoomProp` scenes in `res://scenes/combat/props/` rather than in this TileSet.
+## as `RoomProp` scenes in `res://scenes/rooms/props/` rather than in this TileSet.
 
 const OUTPUT_PATH: String = "res://assets/tilesets/stealth_room_tileset.tres"
 const TILE_PX: int = Grid.TILE_PX

@@ -1,0 +1,9 @@
+[gd_scene format=3 uid="uid://dfjvk18ksdcht"]
+
+[ext_resource type="Script" uid="uid://dlhsj4qymsr36" path="res://scenes/rooms/props/RoomProp.gd" id="1_pylxo"]
+
+[node name="ShortWideOpenCabinet2x2" type="Node2D" unique_id=2053754934]
+script = ExtResource("1_pylxo")
+region = Rect2(2, 3, 2, 2)
+tile_type = 3
+fade_when_occluding = false

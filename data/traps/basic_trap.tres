@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="TrapType" format=3]
 
-[ext_resource type="Script" path="res://data/TrapType.gd" id="1_type"]
+[ext_resource type="Script" path="res://scripts/sim/systems/TrapType.gd" id="1_type"]
 
 [resource]
 script = ExtResource("1_type")
