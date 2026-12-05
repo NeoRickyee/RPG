@@ -28,6 +28,19 @@ func test_a_fire_lights_its_own_area_and_one_tile_around_it() -> void:
 	assert_false(sim.light.is_lit(centre + Vector2i(2, 0)), "Not two tiles out")
 
 
+func test_fire_light_does_not_go_round_a_wall_corner() -> void:
+	use_room(SimGridMap.from_rows([
+		"########",
+		"#..#...#",
+		"#...#..#",
+		"#......#",
+		"########",
+	]), Vector2i(6, 3), Vector2i(5, 3))
+	sim.fires.ignite([Vector2i(3, 2)], 3)
+	assert_false(sim.light.is_lit(Vector2i(4, 1)), "Walls on both sides between them: the corner stops it")
+	assert_true(sim.light.is_lit(Vector2i(2, 1)), "Floor on one side: it gets past")
+
+
 func test_a_light_goes_out_after_its_last_tick() -> void:
 	use_open_room()
 	var source := TestLight.new(Vector2i(8, 5))

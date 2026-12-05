@@ -6,7 +6,7 @@ The HUD has no HP, mana or instability bars. The heroine's portrait and the crys
 
 - **Left 70%** (1344x1080, `SubViewportContainer`): the tactical view at 2x zoom, about 21x16 tiles. It holds the darkness, the light cones, the scent ring and the floor arrows.
 - **Right 30%** (576x1080): the portrait fills the top 75% (576x810). The bottom 25% (576x270) holds the crystal widget, the SLG clock and the time controls.
-- **Bottom strip**: two heavy-slot icons, pocket hotkeys, stance toggles, `[F]` Dash target and `[Hold Close]`. The `[F]` key turns grey from the bottom up when she Dashes, and the grey sinks as the cooldown runs out, until the key is bright again; it is dark while she is held or down. The `[F]` mark on enemies is gone while she is held or down.
+- **Bottom strip**: two heavy-slot icons, pocket hotkeys, stance toggles, `[F]` Dash target and `[Hold Close]`. The `[F]` key turns grey from the bottom up when she Dashes, and the grey sinks as the cooldown runs out, until the key is bright again. It is bright whenever `[F]` would act, which includes a strike on an enemy next to her during the cooldown, and dark while she is held or down. The `[F]` mark on enemies is gone while she is held or down.
 - **Palette**: background `#181824`, borders `#4A4E69`, text `#F2E9E4`. Cyan `#00E5FF` stands for mana and vision; magenta `#D500F9` for instability and danger. Everything is skinned through one global `Theme` with 9-slice borders.
 
 ## Portrait (shows `mana_current`)

@@ -43,6 +43,8 @@ var heroine_intent_cells: Array[Vector2i] = []
 var heroine_vision_poly := PackedVector2Array()
 var heroine_seen_cells: Array[Vector2i] = []
 var dash_target_cell: Vector2i = Grid.NO_CELL
+## The other enemies `[F]` could be aimed at (`[Tab]`).
+var dash_other_cells: Array[Vector2i] = []
 ## Test mode for tuning her AI: draw her vision cone and show her through the fog. Off in the real game,
 ## where her cone is never drawn and she hides in the fog like an enemy.
 var show_heroine_debug: bool = false
@@ -109,8 +111,12 @@ func refresh() -> void:
 			if preview.size() >= 2:
 				intent_arrows.append(preview)
 
-	var dash_enemy: Enemy = sim.find_dash_target()
+	var dash_enemy: Enemy = sim.get_dash_target()
 	dash_target_cell = dash_enemy.cell if dash_enemy != null else Grid.NO_CELL
+	dash_other_cells.clear()
+	for other in sim.dash_targets():
+		if other != dash_enemy:
+			dash_other_cells.append(other.cell)
 	heroine_intent_cells = sim.companion.get_preview_cells(sim.world)
 	queue_redraw()
 
@@ -265,12 +271,19 @@ func _draw_intent_paths(font: Font) -> void:
 				draw_colored_polygon(PackedVector2Array([p1 + dir * 3.0, p1 - dir * 6.0 + perp * 4.5, p1 - dir * 6.0 - perp * 4.5]), Palette.INTENT)
 
 
+## The `[F]` target: brackets and an `F` badge beside its tile's top-right corner. Each other enemy it could be
+## aimed at (`[Tab]`): faint brackets.
 func _draw_dash_reticle(font: Font) -> void:
+	for cell in dash_other_cells:
+		_draw_corner_brackets(_cell_rect(cell).grow(-1.0), 5.0, Color(Palette.ALLY, 0.4), 1.0)
 	if map.is_in_bounds(dash_target_cell):
 		var rect := _cell_rect(dash_target_cell).grow(-1.0)
 		_draw_corner_brackets(rect, 7.0, Palette.ALLY, 2.0)
+		var badge := Rect2(Vector2(rect.end.x - 2.0, rect.position.y - 10.0), Vector2(12.0, 12.0))
+		draw_rect(badge, Color("#10121A"), true)
+		draw_rect(badge, Palette.ALLY, false, 1.0)
 		if font != null:
-			draw_string(font, rect.position + Vector2(3, 11), tr("UI_PROMPT_DASH"), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Palette.ALLY)
+			draw_string(font, badge.position + Vector2(0.0, 10.0), tr("UI_PROMPT_DASH"), HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 10, Palette.ALLY)
 
 
 func _draw_hazard_hatching(rect: Rect2, color: Color) -> void:

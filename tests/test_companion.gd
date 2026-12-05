@@ -478,8 +478,51 @@ func test_there_is_no_dash_strike_while_she_is_held() -> void:
 	var z: Enemy = guard(&"z", sim.heroine.cell + Vector2i.DOWN, Vector2.UP)
 	alert(z, sim.heroine)
 	sim.pins.grab(z, sim.heroine)
-	assert_null(sim.find_dash_target(), "No [F] mark")
+	assert_null(sim.get_dash_target(), "No [F] mark")
 	assert_false(sim.command_dash(), "And [F] does nothing")
+
+
+## Two guards she could Dash-Strike: `a` 4 tiles to her right, `b` farther, up by the camera.
+func _two_targets() -> void:
+	scene([
+		"########*###",
+		"#.......b..#",
+		"#..........#",
+		"#..@&...a..#",
+		"#..........#",
+		"############",
+	], {"a": Vector2.DOWN, "b": Vector2.UP})
+	assert_eq(sim.dash_targets().size(), 2, "Both can be struck")
+
+
+func test_the_dash_target_starts_on_the_nearest_enemy() -> void:
+	_two_targets()
+	assert_eq(sim.get_dash_target(), enemy(&"a"), "The nearer one")
+
+
+func test_tab_cycles_through_every_target_and_back() -> void:
+	_two_targets()
+	var start_tick: int = sim.tick_count
+	assert_eq(sim.cycle_dash_target(), enemy(&"b"), "The next one")
+	assert_eq(sim.cycle_dash_target(), enemy(&"a"), "Back to the first")
+	assert_eq(sim.tick_count, start_tick, "No time passes")
+
+
+func test_the_dash_strike_goes_to_the_chosen_target() -> void:
+	_two_targets()
+	sim.cycle_dash_target()
+	assert_true(sim.command_dash(), "[F]")
+	assert_false(enemy(&"b").is_active(), "The one the player picked")
+	assert_true(enemy(&"a").is_active(), "Not the nearest")
+
+
+func test_the_chosen_target_is_kept_until_she_cannot_strike_it() -> void:
+	_two_targets()
+	sim.cycle_dash_target()
+	sim.command_wait()
+	assert_eq(sim.get_dash_target(), enemy(&"b"), "Kept across a tick")
+	sim.damage_enemy(enemy(&"b"), 1000.0)
+	assert_eq(sim.get_dash_target(), enemy(&"a"), "Once it is down, the aim moves to the nearest she can strike")
 
 
 func test_a_second_dash_strike_is_refused_during_the_cooldown() -> void:

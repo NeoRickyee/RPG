@@ -59,6 +59,8 @@ var units: Array[Unit] = []
 var enemies: Array[Enemy] = []
 var tick_count: int = 0
 var is_game_over: bool = false
+## The enemy the player aimed `[F]` at (`get_dash_target`).
+var _dash_target: Enemy = null
 ## Drives the random side of a knock-aside. Seed it for reproducible runs.
 var rng := RandomNumberGenerator.new()
 ## What the units' brains read (`Unit.decide`). Views and tests read it too.
@@ -366,7 +368,7 @@ func command_hold_close(enabled: bool) -> bool:
 ## `[F]`: orders her to Dash-Strike `target` on her next turn (the first enemy she could, when none is given).
 ## Returns whether the order was given.
 func command_dash(target: Enemy = null) -> bool:
-	return perform(DashStrikeOrder.new(target if target != null else find_dash_target()))
+	return perform(DashStrikeOrder.new(target if target != null else get_dash_target()))
 
 
 ## He frees her from the trap holding her, from next to her. Returns whether he did.
@@ -379,12 +381,38 @@ func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
 
 
 # ==============================================================================
-# The dash target (for the views)
+# The `[F]` target
 # ==============================================================================
 
-## The first enemy the player could order a Dash-Strike on right now, or null.
-func find_dash_target() -> Enemy:
+## Every enemy the player could order a Dash-Strike on right now (`can_dash_strike`), nearest to her first, ties by id.
+func dash_targets() -> Array[Enemy]:
+	var targets: Array[Enemy] = []
 	for enemy in enemies:
 		if companion.can_dash_strike(world, enemy, true):
-			return enemy
-	return null
+			targets.append(enemy)
+	var her := Vector2(heroine.cell)
+	targets.sort_custom(func(a: Enemy, b: Enemy) -> bool:
+		var da: float = her.distance_squared_to(Vector2(a.cell))
+		var db: float = her.distance_squared_to(Vector2(b.cell))
+		return da < db or (da == db and String(a.id) < String(b.id)))
+	return targets
+
+
+## The enemy `[F]` is aimed at (heroine.md, the `[F]` mark): the one the player picked while she could still strike
+## it, else the nearest she could. Null with none.
+func get_dash_target() -> Enemy:
+	var targets: Array[Enemy] = dash_targets()
+	if not targets.has(_dash_target):
+		_dash_target = targets[0] if not targets.is_empty() else null
+	return _dash_target
+
+
+## `[Tab]`: aims `[F]` at the next enemy she could strike, nearest first, back to the first after the last. Takes
+## no time. Returns the new target.
+func cycle_dash_target() -> Enemy:
+	var targets: Array[Enemy] = dash_targets()
+	if targets.is_empty():
+		_dash_target = null
+	else:
+		_dash_target = targets[(targets.find(get_dash_target()) + 1) % targets.size()]
+	return _dash_target

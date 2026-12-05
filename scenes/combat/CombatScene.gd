@@ -66,13 +66,20 @@ func _start_combat(gs: GameStateBus) -> void:
 	hud.sim = sim
 
 
+## The event director outlives this scene: it lets go of this combat and its clock.
+func _exit_tree() -> void:
+	var director := _autoload("EventDirector") as EventDirectorBus
+	if director != null and sim != null and director.sim == sim:
+		director.bind_sim(null)
+
+
 ## What he carries in. A combat takes what the campaign gave him (`GameState.inventory`); a test scene packs its own.
 func _pack_loadout(_inventory: Inventory) -> void:
 	pass
 
 
 # ==============================================================================
-# Input (`WASD`, `Space`, `Q`, `E`, `F`, `1`, `2`, `F1`, `F2`)
+# Input (`WASD`, `Space`, `Q`, `E`, `F`, `Tab`, `R`, `1`, `2`, `F1`, `F2`)
 # ==============================================================================
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -96,6 +103,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		sim.command_toggle_heroine_mode()
 	elif event.is_action_pressed("hold_close"):
 		sim.command_hold_close(not sim.body.is_holding_close)
+	elif event.is_action_pressed("dash_target_next"):
+		sim.cycle_dash_target()
 	elif event.is_action_pressed("free_from_trap"):
 		sim.command_free_from_trap()
 	elif event.is_action_pressed("wait_tick"):

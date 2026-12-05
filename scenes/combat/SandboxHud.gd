@@ -35,14 +35,15 @@ func _draw() -> void:
 
 
 ## The `[F]` key: grey from the bottom up to what is left of the cooldown, filling it at once when she Dashes and
-## sinking as it runs out; bright once the Dash is ready, dark while she is held or down.
+## sinking as it runs out. Bright while `[F]` would act (the Dash is ready, or a target stands next to her during
+## the cooldown), dim otherwise, dark while she is held or down.
 func _draw_dash_key(font: Font) -> void:
 	var rect: Rect2 = DASH_KEY_RECT
 	var can_act: bool = sim.world.heroine_can_act()
 	var colour: Color = Palette.ALLY
 	if not can_act:
 		colour = Color("#4A4E69")
-	elif _dash_fill > 0.0 or not DashAction.is_ready(sim.world):
+	elif not DashAction.is_ready(sim.world) and sim.get_dash_target() == null:
 		colour = Palette.ALLY.darkened(0.55)
 	draw_rect(rect, Color("#10121A"), true)
 	if _dash_fill > 0.0:
@@ -92,7 +93,7 @@ func _telemetry_lines() -> Array[String]:
 			inventory.count(Items.MOLOTOV),
 		],
 		"Controls: [WASD] Move | [Space] Wait (hold = play) | [P] Play | [O] Fast",
-		"          [Q] Mode | [E] Hold | [F] Dash | [R] Free her | [1] Crystal | [2] Molotov",
+		"          [Q] Mode | [E] Hold | [F] Dash | [Tab] Next target | [R] Free her | [1] Crystal | [2] Molotov",
 	]
 	if sim.is_game_over:
 		lines.append(tr("UI_GAME_OVER_FRIENDLY_FIRE"))
