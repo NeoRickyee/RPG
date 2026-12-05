@@ -12,6 +12,9 @@ var trap: TrapType
 var trap_id: StringName
 ## Ticks this hold has lasted.
 var ticks: int = 0
+## Grab tier 0 (combat.md): an enemy that took her while she was down, or one that outlasted her Peak. It keeps her
+## down after her collapse and she cannot break free, until her next Peak or until it lets go.
+var holds_down: bool = false
 
 
 func _init(p_holder: Enemy, p_held: Unit, p_trap: TrapType = null, p_trap_id: StringName = &"") -> void:

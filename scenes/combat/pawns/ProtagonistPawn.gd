@@ -10,7 +10,7 @@ const COVERED_SIDE_HALF_LENGTH_PX: float = 10.0
 
 
 func _pose_offset() -> Vector2:
-	return hold_close_offset(unit.cell, sim.heroine.cell, sim.body.is_holding_close)
+	return hold_close_offset(unit.cell, sim.heroine.cell, sim.condition.is_holding_close)
 
 
 ## His lean toward her while `[Hold Close]` is active.

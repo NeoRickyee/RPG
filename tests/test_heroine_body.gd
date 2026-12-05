@@ -1,31 +1,29 @@
-extends "res://tests/SimTest.gd"
-## `HeroineBody`: mana and instability, outfit tiers, Peak, collapse and the weakened ticks, her scent, fire and
-## the crystal (`docs/design/mana.md`).
+extends GutTest
+## `HeroineBody`, what lasts of her from day to day: mana and instability, outfit tiers, her scent, the Peak and its
+## reset, and a crystal's charge (`docs/design/mana.md`). No combat is needed.
 
 const Tier := HeroineBody.OutfitIntegrityTier
 
+var balance: BalanceConfig
+var body: HeroineBody
+
 
 func before_each() -> void:
-	super()
-	use_open_room()
-
-
-func _collapse_and_stand_up() -> void:
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
-		body.process_combat_tick()
+	balance = BalanceConfig.new()
+	body = HeroineBody.new(balance)
 
 
 func test_she_starts_the_day_full_and_intact() -> void:
-	assert_approx(body.mana_total, 100.0, "mana_total")
-	assert_approx(body.instability_gauge, 0.0, "instability_gauge")
-	assert_approx(body.mana_current, 100.0, "mana_current")
+	assert_almost_eq(body.mana_total, 100.0, 0.01, "mana_total")
+	assert_almost_eq(body.instability_gauge, 0.0, 0.01, "instability_gauge")
+	assert_almost_eq(body.mana_current, 100.0, 0.01, "mana_current")
 	assert_eq(body.outfit_integrity_tier, Tier.TIER_4_INTACT, "Outfit tier")
 
 
 func test_instability_locks_away_that_share_of_her_mana() -> void:
 	body.add_instability(25.0)
-	assert_approx(body.instability_gauge, 25.0, "Instability")
-	assert_approx(body.mana_current, 75.0, "mana_current = mana_total * (1 - 25 / 100)")
+	assert_almost_eq(body.instability_gauge, 25.0, 0.01, "Instability")
+	assert_almost_eq(body.mana_current, 75.0, 0.01, "mana_current = mana_total * (1 - 25 / 100)")
 	assert_eq(body.outfit_integrity_tier, Tier.TIER_4_INTACT, "A ratio of 0.75 is still TIER_4")
 
 
@@ -33,128 +31,73 @@ func test_spending_while_unstable_costs_more_usable_mana() -> void:
 	body.add_instability(25.0)
 	# delta_current = 10 * ((1 - 0.35) * (1 - 0.25) + 0.35) = 8.375
 	body.spend_mana(10.0)
-	assert_approx(body.mana_total, 90.0, "mana_total drops by what was spent")
-	assert_approx(body.mana_current, 66.625, "mana_current drops by the strained amount")
-	assert_approx(body.mana_current, body.mana_total * (1.0 - body.instability_gauge / 100.0), "The invariant holds after a spend")
+	assert_almost_eq(body.mana_total, 90.0, 0.01, "mana_total drops by what was spent")
+	assert_almost_eq(body.mana_current, 66.625, 0.01, "mana_current drops by the strained amount")
+	assert_almost_eq(body.mana_current, body.mana_total * (1.0 - body.instability_gauge / 100.0), 0.01, "The invariant holds after a spend")
 	assert_eq(body.outfit_integrity_tier, Tier.TIER_3_COMPROMISED, "A ratio of 0.67 is TIER_3")
 
 
-func test_a_peak_holds_instability_at_100_through_the_collapse() -> void:
+func test_a_spend_or_instability_says_whether_it_peaked_her() -> void:
+	assert_false(body.spend_mana(10.0), "A small spend")
+	assert_false(body.add_instability(10.0), "A little instability")
+	assert_true(body.add_instability(100.0), "Up to 100: a Peak")
+	var fresh := HeroineBody.new(balance)
+	assert_true(fresh.spend_mana(100.0), "Spending to zero is a Peak")
+
+
+func test_a_peak_holds_instability_at_100_until_the_reset() -> void:
 	body.mana_total = 80.0
 	body.add_instability(100.0)
-	assert_true(body.is_heroine_collapsed(), "A Peak starts the collapse")
-	assert_eq(body.recovery_cooldown, gs.balance.peak_recovery_cooldown_ticks, "It lasts peak_recovery_cooldown_ticks")
-	assert_approx(body.instability_gauge, 100.0, "Instability is held at 100")
-	assert_approx(body.mana_current, 0.0, "So mana_current is 0")
-	assert_approx(body.mana_total, 80.0, "The reset has not happened yet")
+	assert_true(body.is_peaked, "Peaked")
+	assert_almost_eq(body.instability_gauge, 100.0, 0.01, "Instability is held at 100")
+	assert_almost_eq(body.mana_current, 0.0, 0.01, "So mana_current is 0")
 	assert_eq(body.outfit_integrity_tier, Tier.TIER_0_DEPLETED, "TIER_0 by the normal formula")
 	body.add_instability(-30.0)
-	assert_approx(body.instability_gauge, 100.0, "Nothing moves instability while she is collapsed")
+	assert_almost_eq(body.instability_gauge, 100.0, 0.01, "Nothing moves instability until the reset")
+	body.spend_mana(10.0)
+	assert_almost_eq(body.mana_total, 70.0, 0.01, "A spend only lowers mana_total")
 
 
-func test_standing_up_applies_the_peak_reset() -> void:
+func test_the_peak_reset() -> void:
 	body.mana_total = 80.0
 	body.add_instability(100.0)
-	_collapse_and_stand_up()
-	assert_eq(sim.log.of_kind(CombatEvents.StoodUp).size(), 1, "She reports standing up")
-	assert_false(body.is_heroine_collapsed(), "The collapse is over")
-	assert_approx(body.mana_total, 75.0, "mana_total = 80 * 0.75 + 15")
-	assert_approx(body.instability_gauge, 40.0, "Instability resets to 40")
-	assert_approx(body.mana_current, 45.0, "mana_current = 60% of 75")
+	body.reset_after_peak()
+	assert_false(body.is_peaked, "Over")
+	assert_almost_eq(body.mana_total, 75.0, 0.01, "mana_total = 80 * 0.75 + 15")
+	assert_almost_eq(body.instability_gauge, 40.0, 0.01, "Instability resets to 40")
+	assert_almost_eq(body.mana_current, 45.0, 0.01, "mana_current = 60% of 75")
 
 
-func test_she_stands_up_weakened_and_it_wears_off() -> void:
-	body.spend_mana(100.0)
-	assert_true(body.is_heroine_collapsed(), "Spending to zero is a Peak")
-	_collapse_and_stand_up()
-	assert_true(body.is_heroine_weakened(), "She stands up weakened")
-	assert_approx(body.get_heroine_move_cost_multiplier(), gs.balance.weakened_move_cost_multiplier, "Weakened, she moves slower")
-	assert_approx(body.get_heroine_damage_multiplier(), gs.balance.weakened_damage_multiplier, "And hits softer")
-	for _i in range(gs.balance.peak_weakened_ticks):
-		body.process_combat_tick()
-	assert_false(body.is_heroine_weakened(), "It wears off after peak_weakened_ticks")
-
-
-func test_a_hold_close_peak_is_a_normal_peak_with_a_muffled_bloom() -> void:
-	body.add_instability(99.0)
-	body.is_holding_close = true
-	body.process_combat_tick()
-	var peak := sim.log.last_of_kind(CombatEvents.Peak) as CombatEvents.Peak
-	assert_true(peak != null and peak.is_muffled_hold, "It is reported as muffled")
-	assert_approx(peak.bloom_radius_tiles, gs.balance.peak_bloom_radius_muffled_tiles, "With the muffled bloom radius")
-	assert_eq(body.recovery_cooldown, gs.balance.peak_recovery_cooldown_ticks, "The collapse is as long as any other")
-	assert_false(body.is_holding_close, "The Peak ends Hold Close")
+func test_a_peak_is_announced_with_its_cause() -> void:
+	var heard: Array[bool] = []
+	body.peaked.connect(func(is_muffled_hold: bool) -> void: heard.append(is_muffled_hold))
+	body.add_instability(100.0, true)
+	assert_eq(heard, [true] as Array[bool], "Once, as a [Hold Close] Peak")
 
 
 func test_her_scent_radius_grows_with_instability() -> void:
-	assert_approx(body.aura_scent_radius, gs.balance.aura_scent_radius_min, "The minimum at 0 instability")
+	assert_almost_eq(body.aura_scent_radius, balance.aura_scent_radius_min, 0.01, "The minimum at 0 instability")
 	body.add_instability(50.0)
-	assert_approx(body.aura_scent_radius, 5.75, "Halfway between 3.5 and 8 at 50")
+	assert_almost_eq(body.aura_scent_radius, 5.75, 0.01, "Halfway between 3.5 and 8 at 50")
 
 
-func test_hold_close_hides_her_scent_and_raises_instability() -> void:
-	body.add_instability(50.0)
-	body.is_holding_close = true
-	body.process_combat_tick()
-	assert_approx(body.aura_scent_radius, 0.0, "No scent while he holds her close")
-	assert_approx(body.instability_gauge, 50.0 + gs.balance.hold_close_instability_per_tick, "It costs instability every tick")
-
-
-func test_the_rescue_window_is_her_instability_alone() -> void:
-	body.add_instability(55.0)
-	pin_her()
-	assert_eq(body.get_pin_ticks_to_peak(), 3, "ceil((100 - 55) / 15) ticks until the Peak")
-
-
-func test_the_grab_state_follows_her_outfit_tier() -> void:
-	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_NONE, "Nobody holds her")
-	pin_her()
-	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_OVER_CLOTHES, "Pinned at TIER_4")
-	body.add_instability(55.0)
-	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_EXPOSED_CONTACT, "The same pin at TIER_2")
-
-
-func test_her_uniform_shields_her_from_fire_for_mana() -> void:
-	assert_true(body.apply_fire_to_heroine(15.0), "Clothed, she survives")
-	assert_approx(body.mana_total, 85.0, "The shield spends the fire's mana cost")
-
-
-func test_fire_on_her_at_tier_0_is_the_game_over() -> void:
-	body.trigger_peak()
-	assert_false(body.apply_fire_to_heroine(15.0), "At TIER_0 nothing shields her")
-	assert_true(sim.is_game_over and sim.log.last_of_kind(CombatEvents.GameOver) != null, "The Game Over is reported to the combat")
-
-
-func test_a_contaminated_crystal_adds_its_instability_spike() -> void:
-	body.absorb_crystal(50.0, true)
-	assert_approx(body.instability_gauge, gs.balance.crystal_contamination_instability_spike, "The spike from BalanceConfig")
-
-
-func test_a_clean_crystal_ends_a_collapse() -> void:
+func test_a_charge_takes_the_place_of_the_peak_reset() -> void:
 	body.add_instability(100.0)
-	body.absorb_crystal(50.0, false)
-	assert_false(body.is_heroine_collapsed(), "She is up")
-	assert_true(body.instability_gauge < gs.balance.peak_instability_reset, "The Peak reset applied, then the charge lowered instability further")
-	assert_true(body.is_heroine_weakened(), "Standing, but weakened")
+	body.take_charge(50.0)
+	assert_false(body.is_peaked, "No longer held at 100")
+	assert_almost_eq(body.mana_current, 50.0, 0.01, "The charge flows into usable mana")
 	assert_ne(body.outfit_integrity_tier, Tier.TIER_0_DEPLETED, "No longer TIER_0")
-
-
-func test_her_body_reports_only_to_the_current_combat() -> void:
-	var old_log: CombatLog = sim.log
-	var next := CombatSim.new(SimGridMap.from_rows(["#####", "#...#", "#...#", "#####"]), body, gs.balance)
-	next.place_units(Vector2i(1, 1), Vector2.RIGHT, Vector2i(2, 1), Vector2.RIGHT)
-	pin_her()
-	assert_false(body.is_heroine_pinned(), "A pin in the old combat no longer holds her")
-	body.trigger_peak()
-	assert_eq(old_log.of_kind(CombatEvents.Peak).size(), 0, "The old combat hears nothing")
-	assert_eq(next.log.of_kind(CombatEvents.Peak).size(), 1, "The new one does")
-	next.pins.grab(null, next.heroine)
-	assert_true(body.is_heroine_pinned(), "She reads the new combat's pins")
-	next = null
-	assert_false(body.is_heroine_pinned(), "When the combat is dropped she is in none")
 
 
 func test_she_knows_whether_a_spend_would_peak_her() -> void:
 	assert_false(body.would_peak(10.0), "Full of mana")
 	body.spend_mana(95.0)
 	assert_true(body.would_peak(10.0), "More than she has left")
+
+
+func test_a_save_keeps_what_lasts() -> void:
+	body.add_instability(100.0)
+	var loaded := HeroineBody.new(balance)
+	loaded.from_save_dictionary(body.to_save_dictionary())
+	assert_true(loaded.is_peaked, "Still peaked")
+	assert_almost_eq(loaded.instability_gauge, 100.0, 0.01, "At 100")

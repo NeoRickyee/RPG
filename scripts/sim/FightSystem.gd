@@ -81,7 +81,7 @@ func tick() -> void:
 		return
 	_engage_protagonist_holder()
 	_exchange_blows()
-	if sim.body.is_heroine_collapsed():
+	if sim.condition.is_down:
 		break_off()
 
 
@@ -114,7 +114,7 @@ func _exchange_blows() -> void:
 	var body: HeroineBody = sim.body
 	strike(fighters[0])
 	for enemy in fighters:
-		if body.is_heroine_collapsed():
+		if sim.condition.is_down:
 			break
 		if has(enemy):
 			var cost: float = hit_cost(enemy, sim.heroine.side_of_unit(enemy))
@@ -154,7 +154,7 @@ func strike_damage(target: Enemy) -> float:
 	var damage: float = sim.balance.assassination_damage
 	if target.is_aware_of(sim.heroine):
 		damage = sim.balance.heroine_attack_damage * sim.balance.alerted_damage_multiplier
-	return damage * sim.body.get_heroine_damage_multiplier()
+	return damage * sim.condition.damage_multiplier()
 
 
 ## What one hit of `enemy` costs her when it stands on her `side` tile: its `attack_mana_cost`, times

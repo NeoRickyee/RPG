@@ -17,7 +17,7 @@ static func heroine_joins(world: WorldView, his_target: Vector2i) -> bool:
 	var map: SimGridMap = world.map
 	var his_cell: Vector2i = world.protagonist.cell
 	var her_cell: Vector2i = world.heroine.cell
-	if world.is_heroine_anchored() or world.body.is_heroine_collapsed() or not map.can_move_between(her_cell, his_cell):
+	if world.is_heroine_anchored() or world.condition.is_down or not map.can_move_between(her_cell, his_cell):
 		return false
 	if his_target == her_cell:
 		return true
@@ -43,8 +43,7 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 	var from_cell: Vector2i = actor.cell
 	var to_cell: Vector2i = from_cell + delta
 	var she_joins: bool = heroine_joins(sim.world, to_cell)
-	if sim.body.is_holding_close:
-		sim.body.set_holding_close(false)
+	sim.condition.set_holding_close(false)
 	sim.step_unit(actor, to_cell)
 	if she_joins:
 		sim.step_unit(sim.heroine, from_cell)

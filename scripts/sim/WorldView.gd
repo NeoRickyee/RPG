@@ -6,6 +6,7 @@ extends RefCounted
 var map: SimGridMap
 var balance: BalanceConfig
 var body: HeroineBody
+var condition: CombatCondition
 var pins: PinSystem
 var fights: FightSystem
 var fires: FireSystem
@@ -29,6 +30,7 @@ func _init(sim: CombatSim) -> void:
 	map = sim.map
 	balance = sim.balance
 	body = sim.body
+	condition = sim.condition
 	pins = sim.pins
 	fights = sim.fights
 	protagonist = sim.protagonist
@@ -186,7 +188,7 @@ func is_engaged(enemy: Enemy) -> bool:
 
 ## Free and standing (not pinned, not collapsed).
 func heroine_can_act() -> bool:
-	return not pins.is_held(heroine) and not body.is_heroine_collapsed()
+	return not pins.is_held(heroine) and not condition.is_down
 
 
 ## Everyone fighting her, in the sim's enemy order.

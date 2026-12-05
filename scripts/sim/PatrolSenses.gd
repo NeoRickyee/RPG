@@ -28,7 +28,7 @@ func smell(unit: Unit, world: WorldView) -> bool:
 	var e := unit as Enemy
 	if not e.is_active() or world.is_engaged(e) or not (e.state == Enemy.State.PATROL or e.state == Enemy.State.SCENT_DRIFT):
 		return false
-	var aura_radius_tiles: float = world.body.aura_scent_radius
+	var aura_radius_tiles: float = world.condition.scent_radius()
 	if aura_radius_tiles <= 0.01:
 		if e.state == Enemy.State.SCENT_DRIFT:
 			e.state = Enemy.State.PATROL

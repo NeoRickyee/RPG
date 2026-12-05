@@ -1,7 +1,7 @@
 class_name HeroinePresenter
 extends RefCounted
 ## How the heroine's state looks on screen: the crystal widget, the portrait shader and the content level a pin
-## asks `ContentGate` for. It only reads `HeroineBody` and `Inventory`; nothing here changes a rule. The looks
+## asks `ContentGate` for. It only reads `HeroineBody`, `Inventory` and what the pins show; nothing here changes a rule. The looks
 ## are specified in `docs/design/ui.md`.
 
 const CRYSTAL_CLEAN_TINT := Color("#00E5FF")
@@ -24,8 +24,8 @@ static func crystal_brightness(body: HeroineBody, distance_tiles: float) -> floa
 
 
 ## Crystal heartbeat in Hz, faster as instability rises; 0.0 is the flatline hum while she is pinned.
-static func crystal_flicker_hz(body: HeroineBody) -> float:
-	if body.is_heroine_pinned():
+static func crystal_flicker_hz(body: HeroineBody, is_pinned: bool) -> float:
+	if is_pinned:
 		return 0.0
 	return lerpf(CRYSTAL_FLICKER_MIN_HZ, CRYSTAL_FLICKER_MAX_HZ, body.instability_gauge / 100.0)
 
@@ -35,10 +35,10 @@ static func crystal_tint(inventory: Inventory) -> Color:
 
 
 ## Parameters for `portrait_status.gdshader`.
-static func portrait_shader_params(body: HeroineBody) -> Dictionary:
+static func portrait_shader_params(body: HeroineBody, is_pinned: bool) -> Dictionary:
 	var tier: int = body.outfit_integrity_tier
 	var tremor_px: float = TREMOR_PX[tier]
-	if body.is_heroine_pinned():
+	if is_pinned:
 		tremor_px = maxf(tremor_px, PINNED_TREMOR_PX)
 	return {
 		"outfit_integrity_tier": tier,
@@ -48,14 +48,14 @@ static func portrait_shader_params(body: HeroineBody) -> Dictionary:
 	}
 
 
-## The escalation level an active pin asks `ContentGate` for, from her grab state.
-static func grab_escalation_level(body: HeroineBody) -> ContentGateBus.EscalationLevel:
-	match body.get_grab_state():
-		HeroineBody.GrabState.GRAB_OVER_CLOTHES:
+## The escalation level an active pin asks `ContentGate` for, from her grab state (`PinSystem.grab_state`).
+static func grab_escalation_level(grab_state: PinSystem.GrabState) -> ContentGateBus.EscalationLevel:
+	match grab_state:
+		PinSystem.GrabState.GRAB_OVER_CLOTHES:
 			return ContentGateBus.EscalationLevel.L1_SURFACE_CONTACT
-		HeroineBody.GrabState.GRAB_EXPOSED_CONTACT:
+		PinSystem.GrabState.GRAB_EXPOSED_CONTACT:
 			return ContentGateBus.EscalationLevel.L2_EXPOSED_CONTACT
-		HeroineBody.GrabState.GRAB_HARD_ESCALATION:
+		PinSystem.GrabState.GRAB_HARD_ESCALATION:
 			return ContentGateBus.EscalationLevel.L3_HARD_ESCALATION
 		_:
 			return ContentGateBus.EscalationLevel.L0_NONE

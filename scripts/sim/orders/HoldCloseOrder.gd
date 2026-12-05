@@ -17,7 +17,7 @@ func can_apply(sim: CombatSim, _actor: Unit) -> bool:
 
 
 func apply(sim: CombatSim, _actor: Unit) -> void:
-	sim.body.set_holding_close(enabled)
+	sim.condition.set_holding_close(enabled)
 
 
 ## The pair stand within 1.5 tiles of each other, and at least one of them is next to cover.

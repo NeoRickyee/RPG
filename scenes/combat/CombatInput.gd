@@ -41,7 +41,7 @@ func _init(p_sim: CombatSim, p_clock: TickManager) -> void:
 	_table = {
 		&"wait_tick": func() -> Action: return WaitAction.new(),
 		&"stance_toggle": func() -> Action: return StanceOrder.new(),
-		&"hold_close": func() -> Action: return HoldCloseOrder.new(not sim.body.is_holding_close),
+		&"hold_close": func() -> Action: return HoldCloseOrder.new(not sim.condition.is_holding_close),
 		&"free_from_trap": func() -> Action: return FreeFromTrapOrder.new(),
 		&"dash_target_next": func() -> Action: return AimDashOrder.new(),
 		&"dash_strike": func() -> Action: return DashStrikeOrder.new(sim.get_dash_target()),

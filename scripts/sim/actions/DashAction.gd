@@ -22,8 +22,7 @@ func _init(p_to_cell: Vector2i, p_facing: Vector2, p_strike: Enemy = null) -> vo
 
 ## The Dash is ready: no cooldown, standing, and some usable mana.
 static func is_ready(world: WorldView) -> bool:
-	var body: HeroineBody = world.body
-	return body.heroine_dash_cd <= 0 and not body.is_heroine_collapsed() and body.mana_current > 0.0
+	return world.condition.dash_cooldown <= 0 and not world.condition.is_down and world.body.mana_current > 0.0
 
 
 ## A Dash can take her from `from_cell` to `cell`: within `heroine_dash_range_tiles`, in a straight run that no wall
@@ -61,5 +60,5 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 	sim.place_unit(actor, to_cell)
 	sim.fights.break_off()
 	actor.turn_to(facing)
-	sim.body.start_dash_cooldown()
+	sim.condition.start_dash_cooldown()
 	peaked = sim.body.spend_mana(sim.balance.heroine_dash_mana_cost)

@@ -80,7 +80,7 @@ func decide(_unit: Unit, world: WorldView) -> Action:
 func pace(_unit: Unit, world: WorldView) -> int:
 	var balance: BalanceConfig = world.balance
 	var base: int = balance.heroine_run_energy_cost if world.heroine.is_running(world) else balance.heroine_walk_energy_cost
-	return int(roundf(float(base) * world.body.get_heroine_move_cost_multiplier()))
+	return int(roundf(float(base) * world.condition.move_cost_multiplier()))
 
 
 ## Separated from him in `PASSIVE_FOLLOW`: `from_cell` is farther than the leash.
@@ -156,7 +156,7 @@ func choose_regroup_cell(world: WorldView, from_cell: Vector2i) -> Vector2i:
 ## onto a tile a hard-edged cone will cover (`_will_be_seen_on`): she waits at its edge until it has passed. Changes
 ## nothing, so the preview can ask too.
 func plan_follow_step(world: WorldView, from_cell: Vector2i) -> Vector2i:
-	if world.pins.is_held(world.heroine) or world.body.is_heroine_collapsed() or not _is_regrouping(world, from_cell):
+	if world.pins.is_held(world.heroine) or world.condition.is_down or not _is_regrouping(world, from_cell):
 		return from_cell
 	var goal: Vector2i = choose_regroup_cell(world, from_cell)
 	if goal == Grid.NO_CELL or goal == from_cell:

@@ -1,7 +1,8 @@
 class_name Heroine
 extends Unit
-## The companion on the grid. Her mana model lives in `HeroineBody`, her pin state in `PinSystem` and her
-## decisions in her brain (`CompanionController`). This class holds her position, facing and stance.
+## The companion on the grid. Her mana model lives in `HeroineBody`, what lasts one fight in `CombatCondition`, her
+## pin state in `PinSystem` and her decisions in her brain (`CompanionController`). This class holds her position,
+## facing and stance.
 
 enum Stance {
 	PASSIVE_FOLLOW = 0,
@@ -20,12 +21,12 @@ var turn_spent: bool = false
 var dashed_this_tick: bool = false
 var dash_strike: Enemy = null
 
-var body: HeroineBody
+## Set by the combat once it has made it (`CombatSim`).
+var condition: CombatCondition
 
 
-func _init(p_body: HeroineBody, p_brain: Brain) -> void:
+func _init(p_brain: Brain) -> void:
 	id = &"heroine"
-	body = p_body
 	brain = p_brain
 	senses = HeroineSenses.new()
 
@@ -54,7 +55,7 @@ func look(world: WorldView, at_tick_end: bool = false) -> void:
 
 
 func is_standing() -> bool:
-	return not body.is_heroine_collapsed()
+	return not condition.is_down
 
 
 ## Collapsed, she still blocks her tile.

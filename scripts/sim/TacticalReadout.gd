@@ -145,8 +145,8 @@ func _read_heroine(sim: CombatSim) -> void:
 		return
 	heroine_cell = heroine.cell
 	heroine_steps = sim.companion.get_preview_cells(sim.world)
-	if sim.body.aura_scent_radius > 0.05:
-		scent_radius = sim.body.aura_scent_radius
+	if sim.condition.scent_radius() > 0.05:
+		scent_radius = sim.condition.scent_radius()
 		scent_cells = sim.map.compute_radius_cells(heroine.cell, scent_radius)
 
 
@@ -170,4 +170,4 @@ func _read_dash(sim: CombatSim) -> void:
 	else:
 		dash_key = DashKey.DIM
 	var total: int = maxi(sim.balance.heroine_dash_cooldown_ticks, 1)
-	dash_cooldown_left = clampf(float(sim.body.heroine_dash_cd) / float(total), 0.0, 1.0)
+	dash_cooldown_left = clampf(float(sim.condition.dash_cooldown) / float(total), 0.0, 1.0)

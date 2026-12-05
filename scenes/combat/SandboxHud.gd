@@ -86,18 +86,18 @@ func _telemetry_lines() -> Array[String]:
 		"Mana Total: %.1f / %.1f | Usable (Current): %.1f" % [body.mana_total, body.mana_max, body.mana_current],
 		"Instability: %.1f%% | Outfit Tier: %s" % [body.instability_gauge, HeroineBody.OutfitIntegrityTier.keys()[body.outfit_integrity_tier]],
 		"Aura Scent Radius: %.2f tiles | Collapse: %d | Weakened: %d | Crystal [1]: %.0f" % [
-			body.aura_scent_radius, body.recovery_cooldown, body.weakened_ticks, inventory.crystal_charge
+			sim.condition.scent_radius(), sim.condition.collapse_ticks, sim.condition.weakened_ticks, inventory.crystal_charge
 		],
-		"Hold Close [E]: %s" % str(body.is_holding_close),
+		"Hold Close [E]: %s" % str(sim.condition.is_holding_close),
 		"Heroine Stance [Q]: %s | Sees Player: %s" % [
 			Heroine.Stance.keys()[sim.heroine.stance], str(StanceOrder.she_could_see_him(sim.world))
 		],
 		"Heroine Pinned: %s (%s, Peak in %d ticks) | Fighting: %s | Dash CD [F]: %d" % [
 			str(sim.pins.is_held(sim.heroine)),
-			HeroineBody.GrabState.keys()[body.get_grab_state()],
-			body.get_pin_ticks_to_peak(),
+			PinSystem.GrabState.keys()[sim.pins.grab_state(sim.heroine)],
+			sim.pins.ticks_to_peak(sim.heroine),
 			_fight_summary(),
-			body.heroine_dash_cd,
+			sim.condition.dash_cooldown,
 		],
 		"Protagonist: %s%s | Heroine: %s | Molotovs [2]: %d" % [
 			str(sim.protagonist.cell),

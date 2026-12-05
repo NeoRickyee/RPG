@@ -86,7 +86,7 @@ func check_contact(enemy: Enemy) -> void:
 	var side: Unit.Side = her.side_of_unit(enemy)
 	if side != Unit.Side.NONE:
 		if not pins.is_held(her):
-			if sim.body.is_heroine_collapsed() or side == Unit.Side.BACK:
+			if sim.condition.is_down or side == Unit.Side.BACK:
 				pins.grab(enemy, her)
 			elif not sim.fights.has(enemy):
 				sim.fights.start(enemy)

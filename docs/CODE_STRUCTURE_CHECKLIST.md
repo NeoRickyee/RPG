@@ -10,23 +10,11 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| I. Her body, saves and balance | 36–38 | In this order: each moves fields the next one groups or saves |
+| I. Her body, saves and balance | 37–38 | In this order: the saves before the fields they write are grouped |
 | J. Content and story | 39–40 | After the saves, which they write to; before Phase 5 |
 | K. Folders | 41 | Last, when files have stopped moving |
 
 ## I. Her body, saves and balance
-
-### 36. `HeroineBody` is what lasts; a fight adds the rest
-
-**Why.** Its 411 lines hold the mana model (kept across days, saved) together with per-combat condition (`recovery_cooldown`, `weakened_ticks`, `heroine_dash_cd`, `is_holding_close`), and it reaches back into the combat through two weak references to ask whether she is pinned and to write to the log.
-
-**Gain.** SLG events can use her body without a combat. A save stores only what lasts. The weak references go.
-
-**Do.**
-- [ ] `HeroineBody`: mana, instability, tier and Peak. `CombatCondition`: the rest, created by the sim per encounter and told the pin state each tick: whether she is held, and whether a grab tier 0 holds her down.
-- [ ] The end of the collapse and standing up are two moments (mana.md, combat.md): the reset happens when the collapse ends, she stands up once no grab tier 0 holds her, and the weakened ticks start then. Each is logged.
-- [ ] The crystal transfer is one function of a charge, whether it is contaminated, and her: the body takes the charge, the condition ends the collapse without the Peak reset and clears the weakened ticks, `PinSystem.free_with_crystal` releases every hold with the burst, then the contamination lands. `CrystalItem` calls it with his charge; the Inspector's shard calls the same function, so it must not read his inventory or assume he is the giver. `try_absorb_crystal` goes.
-- [ ] Drop the type name from members (`is_collapsed()`, `damage_multiplier()`), and `spend_mana` returns whether it caused a Peak, replacing the `peak_count` comparison.
 
 ### 37. Split `GameState`
 
@@ -49,7 +37,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 - [ ] The input timings (`auto_tick_*`, `move_repeat_*`) are how the controls feel, not the balance of the game. Suggested: they leave `BalanceConfig` for a small settings resource of the combat scene, which a player options menu can later change.
 
 **Do.**
-- [ ] Split what is left after step 36 into sub-resources, and give each system its group.
+- [ ] Split it into sub-resources, and give each system its group.
 
 ## J. Content and story
 

@@ -29,7 +29,7 @@ func test_a_slanted_facing_counts_as_the_nearest_cardinal() -> void:
 
 func test_every_unit_has_an_id_for_the_log() -> void:
 	assert_eq(Protagonist.new().id, &"protagonist", "Him")
-	assert_eq(Heroine.new(HeroineBody.new(), CompanionController.new()).id, &"heroine", "Her")
+	assert_eq(Heroine.new(CompanionController.new()).id, &"heroine", "Her")
 	assert_eq(Enemy.new(&"guard_3").id, &"guard_3", "An enemy keeps the id it was placed with")
 
 
@@ -44,7 +44,8 @@ func test_a_knocked_out_enemy_and_a_downed_protagonist_lie_on_the_floor_and_bloc
 
 func test_a_collapsed_heroine_is_not_standing_but_still_blocks_her_tile() -> void:
 	var collapsed_body := HeroineBody.new()
-	var her := Heroine.new(collapsed_body, CompanionController.new())
+	var her := Heroine.new(CompanionController.new())
+	her.condition = CombatCondition.new(collapsed_body, collapsed_body.balance, CombatLog.new())
 	assert_true(her.is_standing(), "Standing to begin with")
 	collapsed_body.add_instability(100.0)
 	assert_false(her.is_standing(), "Collapsed after a Peak")

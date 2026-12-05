@@ -158,7 +158,7 @@ func test_a_free_order_is_logged_and_reported_without_a_tick() -> void:
 
 
 func test_hold_close_ending_with_her_peak_is_logged() -> void:
-	body.set_holding_close(true)
+	sim.condition.set_holding_close(true)
 	body.trigger_peak(true)
 	var change := sim.log.last_of_kind(CombatEvents.HoldCloseChanged) as CombatEvents.HoldCloseChanged
 	assert_true(change != null and not change.enabled, "Her Peak turns it off, and the log says so")

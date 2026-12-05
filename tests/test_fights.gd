@@ -87,8 +87,8 @@ func test_an_enemy_that_drops_is_out_of_the_fight_at_once() -> void:
 
 func test_a_long_fight_drains_her_to_a_peak_that_drops_nobody() -> void:
 	var brute: Enemy = _fighter(1000.0)
-	tick_until(func() -> bool: return body.is_heroine_collapsed(), 60)
-	assert_true(body.is_heroine_collapsed(), "Its hits drained her to a Peak")
+	tick_until(func() -> bool: return sim.condition.is_down, 60)
+	assert_true(sim.condition.is_down, "Its hits drained her to a Peak")
 	assert_true(brute.is_active(), "A Peak from hits has no discharge")
 	assert_false(sim.world.is_heroine_fighting(), "The fight breaks off")
 	pass_tick()

@@ -5,6 +5,15 @@ extends RefCounted
 ## an enemy's grab, a room trap or a scripted hold (`Hold`); a unit can be under several at once, and every
 ## question takes the unit it is about.
 
+## What a hold on her shows, from her outfit tier, or hard escalation while it holds her down (grab tier 0).
+## Hard escalation is reachable only through a hold that holds her down, so it is always avoidable.
+enum GrabState {
+	GRAB_NONE = 0,
+	GRAB_OVER_CLOTHES = 1, ## TIER_4 / TIER_3: she can still self-unpin
+	GRAB_EXPOSED_CONTACT = 2, ## TIER_2 / TIER_1: needs player rescue before Peak
+	GRAB_HARD_ESCALATION = 3, ## TIER_0, or held down (grab tier 0)
+}
+
 ## How a hold ended.
 enum Resolution {
 	PEAK = 0, ## Her Peak discharge knocked its holder out (a boss takes `peak_discharge_damage` instead)
@@ -106,10 +115,39 @@ func instability_per_tick(held: Unit) -> float:
 	return rate
 
 
-## She can break free of what holds her (self-unpin): something holds her and no trap does. A scripted hold breaks
-## like an enemy's.
+## True while an enemy holds `held` at grab tier 0 (`Hold.holds_down`).
+func holds_down(held: Unit) -> bool:
+	return holds.any(func(hold: Hold) -> bool: return hold.held == held and hold.holds_down)
+
+
+## She can break free of what holds her (self-unpin): something holds her, no trap does and nothing holds her down.
+## A scripted hold breaks like an enemy's.
 func can_break_free(held: Unit) -> bool:
-	return is_held(held) and not is_held_by_trap(held)
+	return is_held(held) and not is_held_by_trap(held) and not holds_down(held)
+
+
+## What the holds on her show (`GrabState`).
+func grab_state(her: Heroine) -> GrabState:
+	if not is_held(her):
+		return GrabState.GRAB_NONE
+	if holds_down(her):
+		return GrabState.GRAB_HARD_ESCALATION
+	match sim.body.outfit_integrity_tier:
+		HeroineBody.OutfitIntegrityTier.TIER_4_INTACT, HeroineBody.OutfitIntegrityTier.TIER_3_COMPROMISED:
+			return GrabState.GRAB_OVER_CLOTHES
+		HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED:
+			return GrabState.GRAB_HARD_ESCALATION
+		_:
+			return GrabState.GRAB_EXPOSED_CONTACT
+
+
+## Ticks left before the holds on her reach Peak at their current rate (the rescue window). -1 while she is
+## peaked (instability is held) or when the holds add no instability.
+func ticks_to_peak(her: Heroine) -> int:
+	var rate: float = instability_per_tick(her)
+	if rate <= 0.0 or sim.body.is_peaked:
+		return -1
+	return int(ceilf((100.0 - sim.body.instability_gauge) / rate))
 
 
 # ==============================================================================
@@ -117,12 +155,14 @@ func can_break_free(held: Unit) -> bool:
 # ==============================================================================
 
 ## `holder` grabs `held` (a null holder is a scripted hold). Grabbing her breaks off her fights and ends
-## `[Hold Close]`.
+## `[Hold Close]`; an enemy that grabs her while she is down holds her down (grab tier 0).
 func grab(holder: Enemy, held: Unit) -> void:
+	var hold := Hold.new(holder, held)
 	if holder != null:
 		holder.alert_on(held, held.cell)
 		holder.face_target(held.cell)
-	_start(Hold.new(holder, held))
+		hold.holds_down = held == sim.heroine and sim.condition.is_down
+	_start(hold)
 
 
 ## A room trap of kind `trap` catches `held`. The spring is logged once the hold is on, so a story event it triggers
@@ -135,7 +175,7 @@ func spring_trap(held: Unit, trap: TrapType, trap_id: StringName, cell: Vector2i
 func _start(hold: Hold, first: CombatEvent = null) -> void:
 	if hold.held == sim.heroine:
 		sim.fights.break_off()
-		sim.body.set_holding_close(false)
+		sim.condition.set_holding_close(false)
 	holds.append(hold)
 	if first != null:
 		sim.log.add(first)
@@ -149,12 +189,12 @@ func _start(hold: Hold, first: CombatEvent = null) -> void:
 # The clock
 # ==============================================================================
 
-## Once a tick, after her body's tick: the holds on her add their instability (a Peak resolves at once), every
-## hold counts a tick, a trap whose time is up lets go, and she breaks free if she can.
+## Once a tick, after her condition's tick: the holds on her add their instability (none while she is peaked; a
+## Peak resolves at once), every hold counts a tick, a trap whose time is up lets go, and she breaks free if she can.
 func tick() -> void:
 	var her: Heroine = sim.heroine
-	if is_held(her) and not sim.body.is_heroine_collapsed():
-		sim.body.add_instability(instability_per_tick(her), false)
+	if is_held(her):
+		sim.body.add_instability(instability_per_tick(her))
 	for hold in holds.duplicate():
 		hold.ticks += 1
 		if hold.trap != null and hold.ticks >= hold.trap.hold_ticks and holds.has(hold):
@@ -162,16 +202,19 @@ func tick() -> void:
 	_try_self_unpin(her)
 
 
-## Self-unpin (combat.md): after `self_unpin_delay_ticks` held by enemies only, at `TIER_3` or better, she spends
-## `self_unpin_mana_cost`, deals `self_unpin_damage` to every enemy holding her and breaks free; those that are
-## still up fight her. A spend that Peaks her has already been resolved by the discharge.
+## Self-unpin (combat.md): after `self_unpin_delay_ticks` held by enemies only, none holding her down, standing and
+## at `TIER_3` or better, she spends `self_unpin_mana_cost`, deals `self_unpin_damage` to every enemy holding her
+## and breaks free; those that are still up fight her. A spend that Peaks her has already been resolved by the
+## discharge.
 func _try_self_unpin(her: Heroine) -> void:
-	if not can_break_free(her):
+	if not can_break_free(her) or sim.condition.is_down:
 		return
 	var held_for: int = 0
 	for hold in holds_on(her):
 		held_for = maxi(held_for, hold.ticks)
-	if not sim.body.can_heroine_self_unpin(held_for) or not sim.body.perform_self_unpin():
+	if held_for < sim.balance.self_unpin_delay_ticks or sim.body.get_effective_mana_ratio() < sim.balance.tier_3_compromised_min:
+		return
+	if sim.body.spend_mana(sim.balance.self_unpin_mana_cost):
 		return
 	burst(her, sim.balance.self_unpin_damage, Resolution.SELF_UNPIN)
 	for holder in holders_of(her):
@@ -193,8 +236,8 @@ func burst(held: Unit, damage: float, resolution: Resolution) -> void:
 
 
 ## Her Peak discharge (mana.md): every enemy holding her is knocked out, except a kind that resists it (a boss),
-## which takes `peak_discharge_damage` and keeps holding her if it is still up. A trap keeps holding her; a scripted
-## hold ends.
+## which takes `peak_discharge_damage` and, if it is still up, keeps holding her down (grab tier 0). A trap keeps
+## holding her; a scripted hold ends.
 func discharge_peak(held: Unit) -> void:
 	for hold in holds_on(held):
 		var holder: Enemy = hold.holder
@@ -207,6 +250,8 @@ func discharge_peak(held: Unit) -> void:
 		if holder.type.resists_peak_discharge:
 			if sim.damage_enemy(holder, sim.balance.peak_discharge_damage, held):
 				release(hold, Resolution.PEAK)
+			else:
+				hold.holds_down = true
 		else:
 			holder.incapacitate()
 			sim.log.add(CombatEvents.EnemyDown.new(holder))

@@ -32,13 +32,13 @@ func _init(p_sim: CombatSim) -> void:
 
 
 ## Sets `zone` on fire. An enemy holding someone in it lets go. If she is in it, her uniform shields her
-## (`TIER_1`+) for the zone's impact cost or, at `TIER_0`, it is the Combat Game Over (`HeroineBody.apply_fire_to_heroine`).
+## (`TIER_1`+) for the zone's impact cost or, at `TIER_0`, it is the Combat Game Over (`CombatCondition.burn`).
 func ignite(zone: Zone) -> void:
 	zones.append(zone)
 	_rebuild()
 	sim.log.add(CombatEvents.FireStarted.new(zone.cells, zone.ttl_ticks))
 	if _covers(zone, sim.heroine):
-		sim.body.apply_fire_to_heroine(zone.heroine_impact_mana_cost)
+		sim.condition.burn(zone.heroine_impact_mana_cost)
 	sim.pins.release_holders_in_fire()
 
 
@@ -50,7 +50,7 @@ func tick() -> void:
 		if enemy.is_active() and sim.world.is_in_fire(enemy):
 			sim.damage_enemy(enemy, _strongest(enemy, func(z: Zone) -> float: return z.damage_per_tick))
 	if sim.world.is_in_fire(sim.heroine):
-		sim.body.apply_fire_to_heroine(_strongest(sim.heroine, func(z: Zone) -> float: return z.heroine_burn_mana_per_tick))
+		sim.condition.burn(_strongest(sim.heroine, func(z: Zone) -> float: return z.heroine_burn_mana_per_tick))
 	_age()
 
 

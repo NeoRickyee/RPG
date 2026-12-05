@@ -135,7 +135,7 @@ func toggle_stance() -> bool:
 
 ## `[E]`. Returns whether `[Hold Close]` is on afterwards.
 func hold_close(enabled: bool) -> bool:
-	return sim.perform(HoldCloseOrder.new(enabled)) and body.is_holding_close
+	return sim.perform(HoldCloseOrder.new(enabled)) and sim.condition.is_holding_close
 
 
 ## `[F]` on `target`, or on the enemy it is aimed at. Returns whether she struck.

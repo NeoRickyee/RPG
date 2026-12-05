@@ -201,7 +201,13 @@ class Peak extends CombatEvent:
 		return "she Peaks%s" % (" (muffled)" if is_muffled_hold else "")
 
 
-## The collapse ended and the Peak reset applied.
+## Her collapse ran its course and the Peak reset applied. She stays down while an enemy holds her at grab tier 0.
+class CollapseEnded extends CombatEvent:
+	func _to_string() -> String:
+		return "her collapse ends"
+
+
+## She is on her feet again, weakened after a collapse, or not after a clean crystal.
 class StoodUp extends CombatEvent:
 	func _to_string() -> String:
 		return "she stands up"

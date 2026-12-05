@@ -222,23 +222,23 @@ func test_below_tier_3_she_cannot_break_free() -> void:
 	pin_her()
 	pass_tick()
 	assert_true(sim.pins.is_held(sim.heroine), "She needs a rescue")
-	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_EXPOSED_CONTACT, "The grab state follows her tier")
+	assert_eq(sim.pins.grab_state(sim.heroine), PinSystem.GrabState.GRAB_EXPOSED_CONTACT, "The grab state follows her tier")
 
 
 func test_a_first_pin_never_reaches_hard_escalation() -> void:
 	_pin_her_at_tier_2()
 	var highest: int = 0
 	while sim.pins.is_held(sim.heroine):
-		highest = maxi(highest, int(body.get_grab_state()))
+		highest = maxi(highest, int(sim.pins.grab_state(sim.heroine)))
 		pass_tick()
-	assert_true(highest < HeroineBody.GrabState.GRAB_HARD_ESCALATION, "It resolves at the Peak first")
+	assert_true(highest < PinSystem.GrabState.GRAB_HARD_ESCALATION, "It resolves at the Peak first")
 
 
 func test_a_pin_during_the_collapse_is_hard_escalation() -> void:
 	use_open_room()
 	body.trigger_peak()
 	pin_her()
-	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_HARD_ESCALATION, "Pinned again at TIER_0")
+	assert_eq(sim.pins.grab_state(sim.heroine), PinSystem.GrabState.GRAB_HARD_ESCALATION, "Pinned again at TIER_0")
 
 
 func test_a_pin_holds_through_the_collapse_without_a_second_peak() -> void:
@@ -249,7 +249,7 @@ func test_a_pin_holds_through_the_collapse_without_a_second_peak() -> void:
 		pass_tick()
 		assert_true(sim.pins.is_held(sim.heroine), "The pin holds")
 		assert_approx(body.instability_gauge, 100.0, "The pin cannot push her past 100 while she is collapsed")
-	assert_eq(body.peak_count, 1, "No second Peak")
+	assert_eq(sim.log.of_kind(CombatEvents.Peak).size(), 1, "No second Peak")
 
 
 func test_a_pin_carries_on_under_the_normal_rules_once_she_stands_up() -> void:
@@ -258,12 +258,72 @@ func test_a_pin_carries_on_under_the_normal_rules_once_she_stands_up() -> void:
 	pin_her()
 	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
 		pass_tick()
-	assert_false(body.is_heroine_collapsed(), "She stood up")
+	assert_false(sim.condition.is_down, "She stood up")
 	assert_approx(body.mana_total, 90.0, "The Peak reset applied: 100 * 0.75 + 15")
 	assert_approx(body.instability_gauge, gs.balance.peak_instability_reset + gs.balance.pin_instability_per_tick, "The pin adds its tick on the same tick")
 	assert_true(sim.pins.is_held(sim.heroine), "Below TIER_3 she cannot break free")
 	tick_until(func() -> bool: return not sim.pins.is_held(sim.heroine))
-	assert_eq(body.peak_count, 2, "The pin climbs to the next Peak")
+	assert_eq(sim.log.of_kind(CombatEvents.Peak).size(), 2, "The pin climbs to the next Peak")
+
+
+func test_the_rescue_window_is_her_instability_alone() -> void:
+	use_open_room()
+	body.add_instability(55.0)
+	pin_her()
+	assert_eq(sim.pins.ticks_to_peak(sim.heroine), 3, "ceil((100 - 55) / 15) ticks until the Peak")
+
+
+func test_the_grab_state_follows_her_outfit_tier() -> void:
+	use_open_room()
+	assert_eq(sim.pins.grab_state(sim.heroine), PinSystem.GrabState.GRAB_NONE, "Nobody holds her")
+	pin_her()
+	assert_eq(sim.pins.grab_state(sim.heroine), PinSystem.GrabState.GRAB_OVER_CLOTHES, "Pinned at TIER_4")
+	body.add_instability(55.0)
+	assert_eq(sim.pins.grab_state(sim.heroine), PinSystem.GrabState.GRAB_EXPOSED_CONTACT, "The same pin at TIER_2")
+
+
+## She collapses and the enemy above her grabs her during the collapse: grab tier 0.
+func _held_down() -> Enemy:
+	scene([
+		"######",
+		"#.a..#",
+		"#.&.@#",
+		"#....#",
+		"######",
+	])
+	body.trigger_peak()
+	var holder: Enemy = enemy(&"a")
+	alert(holder, sim.heroine)
+	sim.pins.grab(holder, sim.heroine)
+	return holder
+
+
+func test_an_enemy_that_grabs_her_while_she_is_down_holds_her_down() -> void:
+	_held_down()
+	assert_true(sim.pins.holds_down(sim.heroine), "Grab tier 0")
+	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+		pass_tick()
+	assert_eq(sim.log.of_kind(CombatEvents.CollapseEnded).size(), 1, "Her collapse ends and the reset applies")
+	assert_true(sim.condition.is_down, "But she stays down")
+	assert_eq(sim.log.of_kind(CombatEvents.StoodUp).size(), 0, "She has not stood up")
+	assert_true(sim.pins.is_held(sim.heroine), "And she cannot break free at TIER_3")
+	assert_eq(sim.pins.grab_state(sim.heroine), PinSystem.GrabState.GRAB_HARD_ESCALATION, "It stays hard escalation")
+
+
+func test_held_down_she_climbs_to_her_next_peak() -> void:
+	_held_down()
+	tick_until(func() -> bool: return sim.log.of_kind(CombatEvents.Peak).size() >= 2, 30)
+	assert_eq(sim.log.of_kind(CombatEvents.Peak).size(), 2, "The hold Peaks her again")
+
+
+func test_she_stands_up_at_once_when_what_held_her_down_lets_go() -> void:
+	var holder: Enemy = _held_down()
+	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+		pass_tick()
+	sim.pins.release(sim.pins.holds_on(sim.heroine)[0], PinSystem.Resolution.FIRE)
+	assert_false(sim.condition.is_down, "Up on the same tick")
+	assert_true(sim.condition.is_weakened(), "Weakened")
+	assert_true(holder.is_active(), "Its holder is still up")
 
 
 func test_pinned_she_stays_where_she_is_when_he_walks_away() -> void:
@@ -428,7 +488,7 @@ func test_his_holder_lets_him_go_for_a_tier_0_heroine() -> void:
 	assert_eq(holder.select_chase_target(sim.world), sim.heroine, "And goes for her")
 	tick_until(func() -> bool: return sim.pins.is_held(sim.heroine), 10)
 	assert_eq(her_holder(), holder, "It pins her during the collapse")
-	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_HARD_ESCALATION, "Which is the TIER_0 grab")
+	assert_eq(sim.pins.grab_state(sim.heroine), PinSystem.GrabState.GRAB_HARD_ESCALATION, "Which is the TIER_0 grab")
 
 
 func test_she_frees_him_from_its_side_and_fights_it_on_that_tick() -> void:

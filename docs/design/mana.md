@@ -1,6 +1,6 @@
 # Mana, Instability and Peak
 
-Implemented in `scripts/sim/HeroineBody.gd`. Defaults live in `data/BalanceConfig.gd`.
+Implemented in `scripts/sim/HeroineBody.gd` (what lasts from day to day) and `scripts/sim/CombatCondition.gd` (what lasts one fight). Defaults live in `data/BalanceConfig.gd`.
 
 ## The three numbers
 
@@ -52,9 +52,11 @@ A Peak can come from a pin, from a long fight, from spending mana to zero, or fr
 
 1. **Discharge.** Every enemy holding her is knocked out, except a boss: it takes `peak_discharge_damage` and, if it survives, keeps holding her through the collapse. A room trap holding her keeps holding her too. The discharge causes no knockback and affects no other enemy. A Peak while she is not pinned hits no one.
 2. **Bloom.** An open Peak blooms 3.5 tiles. A muffled `[Hold Close]` Peak blooms 2.5 tiles. The bloom is both a burst of her scent and a noise of that radius, and lasts one tick: unalerted enemies inside it pick up her scent, and enemies that hear it come to investigate (see [stealth.md](stealth.md)).
-3. **Collapse.** This is `recovery_cooldown`, lasting `peak_recovery_cooldown_ticks` for every Peak, including `[Hold Close]`. Instability is held at 100, so `mana_current` is 0 and she is `TIER_0_DEPLETED` by the normal formula. She cannot move or act.
+3. **Collapse.** This is `collapse_ticks`, lasting `peak_recovery_cooldown_ticks` for every Peak, including `[Hold Close]`. Instability is held at 100, so `mana_current` is 0 and she is `TIER_0_DEPLETED` by the normal formula. She cannot move or act.
 4. **Reset when the collapse ends.** `mana_total = clamp(mana_total * (1 - x) + y * mana_max, 0, mana_max)` with `x = 0.25` and `y = 0.15`. Instability resets to 40, so `mana_current = 0.6 * mana_total`. Repeated Peaks pull `mana_total` toward `(y / x) * mana_max`. She stands up, unless an enemy holds her at grab tier 0 (see [combat.md](combat.md)).
 5. **Weakened** for `peak_weakened_ticks` once she is up. Movement cost is multiplied by `weakened_move_cost_multiplier` and damage by `weakened_damage_multiplier`.
+
+If a combat ends during her collapse, she is still held at 100 when the next one starts, and it starts with a full collapse. Sleep clears it.
 
 A Peak costs no extra calendar time. Time passes only as ticks pass.
 

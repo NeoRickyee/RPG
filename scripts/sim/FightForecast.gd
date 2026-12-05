@@ -95,7 +95,7 @@ func _roll(
 	var balance: BalanceConfig = world.balance
 	var body: HeroineBody = world.body
 	var ahead := Vector2i(Unit.snap_cardinal(facing))
-	var strike: float = balance.heroine_attack_damage * balance.alerted_damage_multiplier * body.get_heroine_damage_multiplier()
+	var strike: float = balance.heroine_attack_damage * balance.alerted_damage_multiplier * world.condition.damage_multiplier()
 	var fighters: Array[Opponent] = []
 	var waiting: Array[Opponent] = paper.duplicate()
 	mana_left = current

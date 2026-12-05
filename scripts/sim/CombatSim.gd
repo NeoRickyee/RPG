@@ -10,8 +10,8 @@ extends RefCounted
 ## The protagonist acts between ticks: `perform` applies his action, then runs one tick unless the action is a
 ## free order. Every key press of his is exactly one tick. One combat tick (`advance_tick`) runs in this order:
 ##   0. She looks (`Heroine.look`): her record of enemies is what her brain reads all tick.
-##   1. Heroine body: `HeroineBody.process_combat_tick()` (cooldowns, collapse and stand-up, hold-close and
-##      suppress instability).
+##   1. Her condition: `CombatCondition.tick()` (the Dash cooldown, the collapse and its reset, standing up, the
+##      weakened ticks, `[Hold Close]` instability), told whether she is held and held down.
 ##   2. Holds: `PinSystem.tick()` adds the instability of the holds on her (a Peak discharges at once, `_on_peak`),
 ##      counts every hold's tick, lets a trap whose time is up go, and lets her break free if she can. Whatever
 ##      frees her, she may turn or escape-dash on the same tick (`on_heroine_freed`).
@@ -35,6 +35,8 @@ signal changed(events: Array[CombatEvent])
 var map: SimGridMap
 ## The heroine's mana and Peak state (`GameState.heroine` in the game, a fresh one in tests).
 var body: HeroineBody
+## What lasts of her for this fight: collapse, standing up, weakened ticks, `[Hold Close]`, Dash cooldown.
+var condition: CombatCondition
 var balance: BalanceConfig
 ## Everything that happened, in order (`CombatEvents`).
 var log := CombatLog.new()
@@ -76,10 +78,12 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	companion = CompanionController.new()
 	protagonist = Protagonist.new()
 	protagonist.inventory = p_inventory if p_inventory != null else Inventory.new(balance.heavy_slots_max)
-	heroine = Heroine.new(body, companion)
+	heroine = Heroine.new(companion)
 	units = [protagonist, heroine]
 	protagonist.bind_log(log)
 	heroine.bind_log(log)
+	condition = CombatCondition.new(body, balance, log)
+	heroine.condition = condition
 	pins = PinSystem.new(self)
 	fights = FightSystem.new(self)
 	fires = FireSystem.new(self)
@@ -93,7 +97,6 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	player_sight = PlayerSight.new(self)
 	world.player_sight = player_sight
 	log.logged.connect(_on_event_logged)
-	body.bind_combat(pins, log)
 
 
 func place_units(p_cell: Vector2i, p_facing: Vector2, h_cell: Vector2i, h_facing: Vector2) -> void:
@@ -144,8 +147,8 @@ func advance_tick() -> Array[CombatEvent]:
 	# 0. What she knows.
 	heroine.look(world)
 
-	# 1. Heroine body (may Peak and resolve the pin).
-	body.process_combat_tick()
+	# 1. Her condition (may Peak and resolve the pin).
+	condition.tick(pins.is_held(heroine), pins.holds_down(heroine))
 
 	# 2. Holds.
 	pins.tick()
@@ -206,20 +209,24 @@ func checked(unit: Unit, action: Action) -> Action:
 ## One paid action of an AI unit, with the free ones around it (`decide_for`): after it, the free actions it decides
 ## next are applied too (her attack after a Dash). An action that Peaks her ends her turn (mana.md, Spending to zero).
 func _take_action(unit: Unit) -> void:
-	var peaks: int = body.peak_count
 	var action: Action = decide_for(unit)
 	if action == null:
 		return
 	action.apply(self, unit)
 	for _i in range(MAX_FREE_ACTIONS):
-		if action.ends_turn or body.peak_count != peaks:
+		if action.ends_turn or _has_peaked(unit):
 			break
 		var follow: Action = checked(unit, unit.decide(world))
 		if follow == null or not follow.free:
 			break
 		follow.apply(self, unit)
-	if action.ends_turn or (unit == heroine and body.peak_count != peaks):
+	if action.ends_turn or _has_peaked(unit):
 		unit.energy.clear()
+
+
+## She acts only while she is up, so finding her down after her action means it Peaked her.
+func _has_peaked(unit: Unit) -> bool:
+	return unit == heroine and condition.is_down
 
 
 # ==============================================================================
@@ -331,9 +338,22 @@ func _on_peak() -> void:
 	fights.break_off()
 
 
-## Nothing holds her any more, whatever freed her (`PinSystem.release`): if she can act, her brain reacts once on
-## this tick (`CompanionController.plan_when_freed`: an escape dash, or a turn to the enemy that held her last).
+## A crystal's charge reaches her (mana.md), from his crystal or the Inspector's shard: her body takes the charge, a
+## clean one ends her collapse without the Peak reset and clears the weakened ticks, the burst frees her from every
+## hold and deals `unpin_damage` to each enemy holding her, and then a contaminated one adds
+## `crystal_contamination_instability_spike`, which, if it Peaks her, hits nobody.
+func transfer_crystal(charge: float, is_contaminated: bool, unpin_damage: float) -> void:
+	body.take_charge(charge)
+	condition.end_collapse_with_crystal()
+	pins.free_with_crystal(heroine, unpin_damage)
+	if is_contaminated:
+		body.add_instability(balance.crystal_contamination_instability_spike)
+
+
+## Nothing holds her any more, whatever freed her (`PinSystem.release`): she stands up if her collapse is over, and
+## if she can act, her brain reacts once on this tick (`CompanionController.plan_when_freed`: an escape dash, or a turn to the enemy that held her last).
 func on_heroine_freed(last_holder: Enemy) -> void:
+	condition.stand_up_if_free(false)
 	if not world.heroine_can_act():
 		return
 	var action: Action = checked(heroine, companion.plan_when_freed(world, last_holder))
