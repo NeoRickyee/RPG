@@ -79,7 +79,7 @@ func decide(_unit: Unit, world: WorldView) -> Action:
 ## `heroine_walk_energy_cost` otherwise, multiplied by `weakened_move_cost_multiplier` while weakened.
 func pace(_unit: Unit, world: WorldView) -> int:
 	var balance: BalanceConfig = world.balance
-	var base: int = balance.heroine_run_energy_cost if world.heroine.is_running(world) else balance.heroine_walk_energy_cost
+	var base: int = balance.heroine.heroine_run_energy_cost if world.heroine.is_running(world) else balance.heroine.heroine_walk_energy_cost
 	return int(roundf(float(base) * world.condition.move_cost_multiplier()))
 
 
@@ -87,7 +87,7 @@ func pace(_unit: Unit, world: WorldView) -> int:
 func _is_regrouping(world: WorldView, from_cell: Vector2i) -> bool:
 	return (
 		world.heroine.stance == Heroine.Stance.PASSIVE_FOLLOW
-		and world.map.manhattan_distance(from_cell, world.protagonist.cell) > world.balance.companion_leash_tiles
+		and world.map.manhattan_distance(from_cell, world.protagonist.cell) > world.balance.heroine.companion_leash_tiles
 	)
 
 
@@ -129,7 +129,7 @@ func _turn_to_chaser(world: WorldView) -> TurnAction:
 		if dist < nearest_dist - 0.001 or (absf(dist - nearest_dist) <= 0.001 and String(known.enemy.id) < String(nearest.enemy.id)):
 			nearest = known
 			nearest_dist = dist
-	if nearest == null or Sight.sees(world.map, heroine.get_viewer(world), nearest.last_cell, world.balance.vision_tile_min_coverage):
+	if nearest == null or Sight.sees(world.map, heroine.get_viewer(world), nearest.last_cell, world.balance.vision.vision_tile_min_coverage):
 		return null
 	return TurnAction.new(Vector2(nearest.last_cell - heroine.cell))
 
@@ -163,9 +163,9 @@ func plan_follow_step(world: WorldView, from_cell: Vector2i) -> Vector2i:
 		return from_cell
 	var danger: Dictionary[Vector2i, bool] = {}
 	for known in world.heroine.known_enemies():
-		var cone: Viewer = known.cone_on(world.tick(), world.balance.cone_memory_ticks)
+		var cone: Viewer = known.cone_on(world.tick(), world.balance.judgement.cone_memory_ticks)
 		if cone != null:
-			for c in Sight.cells(world.map, cone, world.balance.vision_tile_min_coverage):
+			for c in Sight.cells(world.map, cone, world.balance.vision.vision_tile_min_coverage):
 				danger[c] = true
 
 	# First try a path that stays out of every known enemy's reach; fall back to one that only avoids it.
@@ -203,7 +203,7 @@ func _will_be_seen_on(world: WorldView, cell: Vector2i) -> bool:
 			var end: Vector2i = path[path.size() - 1]
 			if path.size() >= 2:
 				eyes = eyes.at(end, Vector2(end - path[path.size() - 2]))
-		if Sight.sees(world.map, eyes, cell, world.balance.vision_tile_min_coverage):
+		if Sight.sees(world.map, eyes, cell, world.balance.vision.vision_tile_min_coverage):
 			return true
 	return false
 
@@ -216,7 +216,7 @@ func get_preview_cells(world: WorldView) -> Array[Vector2i]:
 		return preview
 	var heroine: Heroine = world.heroine
 	var actions: int = heroine.energy.actions_after_grant(
-		world.balance.base_tick_energy_threshold, heroine.get_action_energy_cost(world)
+		world.balance.pace.base_tick_energy_threshold, heroine.get_action_energy_cost(world)
 	)
 	if actions <= 0 or not _is_regrouping(world, heroine.cell):
 		return preview

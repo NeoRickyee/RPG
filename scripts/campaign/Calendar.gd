@@ -41,7 +41,7 @@ func reset() -> void:
 
 
 func ticks_per_day() -> int:
-	return balance.morning_commute_ticks + balance.daytime_ticks + balance.evening_operations_ticks + balance.night_home_ticks
+	return balance.campaign.morning_commute_ticks + balance.campaign.daytime_ticks + balance.campaign.evening_operations_ticks + balance.campaign.night_home_ticks
 
 
 func advance(ticks: int = 1) -> void:
@@ -63,9 +63,9 @@ func _advance_one() -> void:
 
 ## The part of the day tick `tick_index` falls in.
 func phase_of(tick_index: int) -> DailyPhase:
-	var t_morning: int = balance.morning_commute_ticks
-	var t_daytime: int = t_morning + balance.daytime_ticks
-	var t_evening: int = t_daytime + balance.evening_operations_ticks
+	var t_morning: int = balance.campaign.morning_commute_ticks
+	var t_daytime: int = t_morning + balance.campaign.daytime_ticks
+	var t_evening: int = t_daytime + balance.campaign.evening_operations_ticks
 	if tick_index < t_morning:
 		return DailyPhase.PHASE_MORNING_COMMUTE
 	if tick_index < t_daytime:

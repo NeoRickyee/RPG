@@ -11,7 +11,7 @@ func before_each() -> void:
 
 
 func _ticks_until_evening() -> int:
-	return balance.morning_commute_ticks + balance.daytime_ticks
+	return balance.campaign.morning_commute_ticks + balance.campaign.daytime_ticks
 
 
 func test_the_day_starts_with_the_commute() -> void:
@@ -25,7 +25,7 @@ func test_the_evening_starts_after_the_commute_and_the_day() -> void:
 
 func test_the_curfew_is_signalled_when_the_evening_ends() -> void:
 	watch_signals(calendar)
-	calendar.advance(_ticks_until_evening() + balance.evening_operations_ticks - 1)
+	calendar.advance(_ticks_until_evening() + balance.campaign.evening_operations_ticks - 1)
 	assert_signal_not_emitted(calendar, "curfew_reached", "Not before 21:00")
 	calendar.advance()
 	assert_signal_emitted(calendar, "curfew_reached", "At 21:00")

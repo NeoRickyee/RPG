@@ -10,24 +10,8 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| I. Balance | 38 | Before content, whose files read it |
 | J. Content and story | 39–40 | Before Phase 5 |
 | K. Folders | 41 | Last, when files have stopped moving |
-
-## I. Balance
-
-### 38. Group `BalanceConfig`
-
-**Why.** About 90 flat fields whose names carry the group (`peak_*`, `aura_*`). Every system receives all of them.
-
-**Gain.** A system takes only its own group, and a test swaps one group.
-
-**To decide first.**
-- [ ] The full list of groups, by the system that reads each field. Suggested: `mana`, `vision`, `noise`, `pace` (tick energy and speeds), `combat` (damage, fights, holds), `heroine` (dash, leash, stances), `fire_and_traps`, `calendar`.
-- [ ] The input timings (`auto_tick_*`, `move_repeat_*`) are how the controls feel, not the balance of the game. Suggested: they leave `BalanceConfig` for a small settings resource of the combat scene, which a player options menu can later change.
-
-**Do.**
-- [ ] Split it into sub-resources, and give each system its group.
 
 ## J. Content and story
 
@@ -57,7 +41,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 ### 41. Sort the folders
 
-**Why.** `scripts/sim/` has over thirty files flat beside its subfolders. Resource scripts are in `data/` (`BalanceConfig.gd`, `EnemyType.gd`, `GameEvent.gd`) or under `scripts/` (`Item.gd`, the conditions) with no rule. `scenes/combat/` holds one scene and over twenty scripts.
+**Why.** `scripts/sim/` has over thirty files flat beside its subfolders. Resource scripts are in `data/` (`BalanceConfig.gd` and `balance/`, `EnemyType.gd`, `GameEvent.gd`) or under `scripts/` (`Item.gd`, the conditions) with no rule. `scenes/combat/` holds one scene and over twenty scripts.
 
 **Gain.** A file's folder says what it is. Done last because every step above moves or renames files.
 

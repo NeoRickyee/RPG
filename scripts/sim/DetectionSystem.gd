@@ -60,7 +60,7 @@ func broadcast_alert(source: Enemy, target: Unit, target_cell: Vector2i) -> void
 	for other in sim.enemies:
 		if other == source or not other.is_active() or sim.world.is_engaged(other):
 			continue
-		if Grid.within(source.cell, other.cell, sim.balance.enemy_alert_broadcast_tiles):
+		if Grid.within(source.cell, other.cell, sim.balance.vision.enemy_alert_broadcast_tiles):
 			other.alert_on(target, target_cell)
 
 

@@ -19,7 +19,7 @@ var tm: TickManager
 
 
 func before_each() -> void:
-	balance = (load(GameStateBus.DEFAULT_BALANCE_PATH) as BalanceConfig).duplicate() as BalanceConfig
+	balance = (load(GameStateBus.DEFAULT_BALANCE_PATH) as BalanceConfig).duplicate(true) as BalanceConfig
 	body = HeroineBody.new(balance)
 	use_room(SandboxRoomFixture.build_map())
 	add_camera(SandboxRoomFixture.CAMERA_CELL)
@@ -152,7 +152,7 @@ func use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
 
 ## A wall camera of `wall_camera_radius_tiles` hung on `cell` and lighting the combat.
 func add_camera(cell: Vector2i) -> WallCamera:
-	var camera := WallCamera.mount(map, cell, Vector2i.ZERO, balance.wall_camera_radius_tiles, 360.0)
+	var camera := WallCamera.mount(map, cell, Vector2i.ZERO, balance.vision.wall_camera_radius_tiles, 360.0)
 	sim.light.add(CameraLight.new(camera))
 	return camera
 

@@ -115,7 +115,7 @@ func _read_units(sim: CombatSim) -> void:
 
 
 func _read_enemies(sim: CombatSim) -> void:
-	var min_coverage: float = sim.balance.vision_tile_min_coverage
+	var min_coverage: float = sim.balance.vision.vision_tile_min_coverage
 	for enemy in sim.enemies:
 		if not enemy.is_active():
 			continue
@@ -140,7 +140,7 @@ func _read_heroine(sim: CombatSim) -> void:
 	if heroine_debug:
 		var her_eyes: Viewer = heroine.get_viewer(sim.world)
 		heroine_sight_shape = Sight.shape(sim.map, her_eyes)
-		heroine_seen_cells = Sight.cells(sim.map, her_eyes, sim.balance.vision_tile_min_coverage)
+		heroine_seen_cells = Sight.cells(sim.map, her_eyes, sim.balance.vision.vision_tile_min_coverage)
 	if not shown.has(heroine):
 		return
 	heroine_cell = heroine.cell
@@ -169,5 +169,5 @@ func _read_dash(sim: CombatSim) -> void:
 		dash_key = DashKey.BRIGHT
 	else:
 		dash_key = DashKey.DIM
-	var total: int = maxi(sim.balance.heroine_dash_cooldown_ticks, 1)
+	var total: int = maxi(sim.balance.heroine.heroine_dash_cooldown_ticks, 1)
 	dash_cooldown_left = clampf(float(sim.condition.dash_cooldown) / float(total), 0.0, 1.0)

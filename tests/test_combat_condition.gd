@@ -20,14 +20,14 @@ func _tick(times: int = 1) -> void:
 func test_a_peak_starts_the_collapse() -> void:
 	body.add_instability(100.0)
 	assert_true(condition.is_down and condition.is_collapsed(), "Down, collapsed")
-	assert_eq(condition.collapse_ticks, balance.peak_recovery_cooldown_ticks, "For peak_recovery_cooldown_ticks")
+	assert_eq(condition.collapse_ticks, balance.collapse.peak_recovery_cooldown_ticks, "For peak_recovery_cooldown_ticks")
 	assert_eq(sim.log.of_kind(CombatEvents.Peak).size(), 1, "The Peak is logged")
 
 
 func test_the_end_of_the_collapse_resets_her_and_she_stands_up() -> void:
 	body.mana_total = 80.0
 	body.add_instability(100.0)
-	_tick(balance.peak_recovery_cooldown_ticks)
+	_tick(balance.collapse.peak_recovery_cooldown_ticks)
 	assert_eq(sim.log.of_kind(CombatEvents.CollapseEnded).size(), 1, "The collapse ends")
 	assert_eq(sim.log.of_kind(CombatEvents.StoodUp).size(), 1, "And she stands up")
 	assert_false(condition.is_down, "Up")
@@ -36,10 +36,10 @@ func test_the_end_of_the_collapse_resets_her_and_she_stands_up() -> void:
 
 func test_held_down_she_stays_down_after_the_reset() -> void:
 	body.add_instability(100.0)
-	for _i in range(balance.peak_recovery_cooldown_ticks):
+	for _i in range(balance.collapse.peak_recovery_cooldown_ticks):
 		condition.tick(true, true)
 	assert_eq(sim.log.of_kind(CombatEvents.CollapseEnded).size(), 1, "The collapse is over")
-	assert_approx(body.instability_gauge, balance.peak_instability_reset, "And the reset applied")
+	assert_approx(body.instability_gauge, balance.mana.peak_instability_reset, "And the reset applied")
 	assert_true(condition.is_down, "But she stays down")
 	condition.stand_up_if_free(false)
 	assert_false(condition.is_down, "Up once nothing holds her down")
@@ -48,11 +48,11 @@ func test_held_down_she_stays_down_after_the_reset() -> void:
 
 func test_she_stands_up_weakened_and_it_wears_off() -> void:
 	body.spend_mana(100.0)
-	_tick(balance.peak_recovery_cooldown_ticks)
+	_tick(balance.collapse.peak_recovery_cooldown_ticks)
 	assert_true(condition.is_weakened(), "She stands up weakened")
-	assert_approx(condition.move_cost_multiplier(), balance.weakened_move_cost_multiplier, "Weakened, she moves slower")
-	assert_approx(condition.damage_multiplier(), balance.weakened_damage_multiplier, "And hits softer")
-	_tick(balance.peak_weakened_ticks)
+	assert_approx(condition.move_cost_multiplier(), balance.collapse.weakened_move_cost_multiplier, "Weakened, she moves slower")
+	assert_approx(condition.damage_multiplier(), balance.collapse.weakened_damage_multiplier, "And hits softer")
+	_tick(balance.collapse.peak_weakened_ticks)
 	assert_false(condition.is_weakened(), "It wears off after peak_weakened_ticks")
 
 
@@ -62,8 +62,8 @@ func test_a_hold_close_peak_is_a_normal_peak_with_a_muffled_bloom() -> void:
 	_tick()
 	var peak := sim.log.last_of_kind(CombatEvents.Peak) as CombatEvents.Peak
 	assert_true(peak != null and peak.is_muffled_hold, "It is reported as muffled")
-	assert_approx(peak.bloom_radius_tiles, balance.peak_bloom_radius_muffled_tiles, "With the muffled bloom radius")
-	assert_eq(condition.collapse_ticks, balance.peak_recovery_cooldown_ticks, "The collapse is as long as any other")
+	assert_approx(peak.bloom_radius_tiles, balance.collapse.peak_bloom_radius_muffled_tiles, "With the muffled bloom radius")
+	assert_eq(condition.collapse_ticks, balance.collapse.peak_recovery_cooldown_ticks, "The collapse is as long as any other")
 	assert_false(condition.is_holding_close, "The Peak ends Hold Close")
 
 
@@ -72,7 +72,7 @@ func test_hold_close_hides_her_scent_and_raises_instability() -> void:
 	condition.set_holding_close(true)
 	_tick()
 	assert_approx(condition.scent_radius(), 0.0, "No scent while he holds her close")
-	assert_approx(body.instability_gauge, 50.0 + balance.hold_close_instability_per_tick, "It costs instability every tick")
+	assert_approx(body.instability_gauge, 50.0 + balance.collapse.hold_close_instability_per_tick, "It costs instability every tick")
 
 
 func test_her_uniform_shields_her_from_fire_for_mana() -> void:
@@ -96,7 +96,7 @@ func test_a_clean_crystal_ends_a_collapse_without_the_reset() -> void:
 
 func test_a_contaminated_crystal_adds_its_spike_after_the_charge() -> void:
 	sim.transfer_crystal(50.0, true, 0.0)
-	assert_approx(body.instability_gauge, balance.crystal_contamination_instability_spike, "The spike from BalanceConfig")
+	assert_approx(body.instability_gauge, balance.mana.crystal_contamination_instability_spike, "The spike from BalanceConfig")
 
 
 func test_her_body_reports_only_to_the_newest_combat() -> void:

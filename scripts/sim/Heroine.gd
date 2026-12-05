@@ -69,7 +69,7 @@ func is_running(world: WorldView) -> bool:
 		return true
 	return (
 		stance == Stance.PASSIVE_FOLLOW
-		and world.map.manhattan_distance(cell, world.protagonist.cell) > world.balance.companion_leash_tiles
+		and world.map.manhattan_distance(cell, world.protagonist.cell) > world.balance.heroine.companion_leash_tiles
 	)
 
 

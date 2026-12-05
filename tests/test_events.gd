@@ -74,7 +74,7 @@ func test_every_condition_must_pass() -> void:
 	_event(&"day_three_collapse", GameEvent.Trigger.PEAK, [collapsed, tier, late])
 	body.spend_mana(100.0)
 	assert_eq(played, [] as Array[StringName], "Day 1: the day condition fails")
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+	for _i in range(gs.balance.collapse.peak_recovery_cooldown_ticks):
 		sim.advance_tick()
 	gs.calendar.day_index = 3
 	body.trigger_peak()
@@ -101,10 +101,10 @@ func test_effects_set_named_flags_and_go_through_the_mana_rules() -> void:
 	assert_false(gs.has_flag(&"saw_first_peak"), "Not set at the start")
 	body.spend_mana(100.0)
 	assert_true(gs.has_flag(&"saw_first_peak"), "The Peak event set the flag")
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+	for _i in range(gs.balance.collapse.peak_recovery_cooldown_ticks):
 		sim.advance_tick()
 	assert_eq(played, [&"first_peak", &"aftermath"] as Array[StringName], "The flag lets one event play and stops the other")
-	var reset_total: float = gs.balance.peak_max_mana_gain_ratio * gs.balance.mana_max
+	var reset_total: float = gs.balance.mana.peak_max_mana_gain_ratio * gs.balance.mana.mana_max
 	assert_almost_eq(body.mana_total, reset_total - 10.0, 0.01, "The effect spent mana through spend_mana")
 
 
@@ -112,7 +112,7 @@ func test_a_once_only_event_and_the_flags_survive_a_save_and_load() -> void:
 	var once: GameEvent = _event(&"first_peak", GameEvent.Trigger.PEAK, [], [_set_flag(&"saw_first_peak")])
 	once.once_per_save = true
 	body.spend_mana(100.0)
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+	for _i in range(gs.balance.collapse.peak_recovery_cooldown_ticks):
 		sim.advance_tick()
 	assert_eq(gs.save_pre_combat(), OK, "Saved")
 	gs.reset_to_new_game()

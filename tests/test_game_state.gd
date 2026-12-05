@@ -17,13 +17,13 @@ func before_each() -> void:
 
 
 func _ticks_until_evening() -> int:
-	return balance.morning_commute_ticks + balance.daytime_ticks
+	return balance.campaign.morning_commute_ticks + balance.campaign.daytime_ticks
 
 
 func test_instability_decays_on_every_daytime_tick() -> void:
 	body.add_instability(50.0)
 	gs.calendar.advance(_ticks_until_evening())
-	var decay: float = balance.daytime_ticks * balance.daytime_instability_decay_per_tick
+	var decay: float = balance.campaign.daytime_ticks * balance.mana.daytime_instability_decay_per_tick
 	assert_approx(body.instability_gauge, 50.0 - decay, "16 daytime ticks at 0.5 each")
 
 
@@ -36,8 +36,8 @@ func test_a_night_of_sleep_refills_her_mana_and_keeps_a_share_of_instability() -
 		gs.calendar.advance(1)
 	assert_eq(gs.calendar.day_index, 2, "The next day")
 	assert_eq(gs.calendar.tick_in_day, 0, "At 07:00")
-	assert_approx(body.mana_total, balance.mana_max, "mana_total is back to mana_max")
-	assert_approx(body.instability_gauge, instability_at_night * balance.overnight_instability_retention, "15% of the day's instability stays")
+	assert_approx(body.mana_total, balance.mana.mana_max, "mana_total is back to mana_max")
+	assert_approx(body.instability_gauge, instability_at_night * balance.mana.overnight_instability_retention, "15% of the day's instability stays")
 
 
 func test_a_save_restores_the_day_the_body_and_what_he_carries() -> void:
@@ -69,7 +69,7 @@ func test_a_new_day_writes_the_day_start_save() -> void:
 func test_a_peak_costs_no_calendar_time() -> void:
 	gs.calendar.tick_in_day = 20
 	body.spend_mana(100.0)
-	for _i in range(balance.peak_recovery_cooldown_ticks):
+	for _i in range(balance.collapse.peak_recovery_cooldown_ticks):
 		sim.advance_tick()
 	assert_eq(gs.calendar.tick_in_day, 20, "Combat ticks are not SLG ticks")
 

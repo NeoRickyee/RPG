@@ -17,7 +17,7 @@ var balance: BalanceConfig = preload(DEFAULT_BALANCE_PATH)
 ## The heroine's mana, Peak and aura. Handed to `CombatSim` for each encounter.
 var heroine: HeroineBody = HeroineBody.new(balance)
 ## What the protagonist carries, and the crystal's charge. Handed to `CombatSim` too.
-var inventory: Inventory = Inventory.new(balance.heavy_slots_max)
+var inventory: Inventory = Inventory.new(balance.campaign.heavy_slots_max)
 ## The day and the half hour (`Calendar`). A daytime tick calms her; a new day is a night's sleep and a save.
 var calendar: Calendar = Calendar.new(balance)
 ## The save files and how an older one is upgraded.
@@ -54,8 +54,8 @@ func apply_balance_config(cfg: BalanceConfig) -> void:
 	if cfg == null:
 		return
 	balance = cfg
-	inventory.heavy_slots_max = balance.heavy_slots_max
-	player_stamina = mini(player_stamina, balance.player_stamina_max)
+	inventory.heavy_slots_max = balance.campaign.heavy_slots_max
+	player_stamina = mini(player_stamina, balance.campaign.player_stamina_max)
 	heroine.balance = cfg
 	calendar.balance = cfg
 
@@ -65,9 +65,9 @@ func reset_to_new_game() -> void:
 	heroine.reset()
 	inventory.clear()
 	inventory.empty_crystal()
-	inventory.heavy_slots_max = balance.heavy_slots_max
+	inventory.heavy_slots_max = balance.campaign.heavy_slots_max
 	intimacy_level = 0.0
-	player_stamina = balance.player_stamina_max
+	player_stamina = balance.campaign.player_stamina_max
 	calendar.reset()
 	enemy_adaptation_tier = 0
 	rival_interference_level = 0
@@ -90,13 +90,13 @@ func has_flag(flag: StringName) -> bool:
 ## A daytime tick: her instability decays.
 func _on_calendar_tick(_day_index: int, phase: Calendar.DailyPhase, _tick_in_day: int) -> void:
 	if phase == Calendar.DailyPhase.PHASE_DAYTIME:
-		heroine.decay_instability(balance.daytime_instability_decay_per_tick)
+		heroine.decay_instability(balance.mana.daytime_instability_decay_per_tick)
 
 
 ## The night's sleep, then the morning saves.
 func _on_day_started(_day_index: int) -> void:
 	heroine.rest_overnight()
-	player_stamina = balance.player_stamina_max
+	player_stamina = balance.campaign.player_stamina_max
 	save_day_start_and_history()
 
 
@@ -121,9 +121,9 @@ func to_save_dictionary() -> Dictionary:
 func from_save_dictionary(data: Dictionary) -> void:
 	heroine.from_save_dictionary(data.get("heroine", {}) as Dictionary)
 	intimacy_level = float(data.get("intimacy_level", 0.0))
-	inventory.from_save_dictionary(data.get("inventory", {}) as Dictionary, balance.heavy_slots_max)
+	inventory.from_save_dictionary(data.get("inventory", {}) as Dictionary, balance.campaign.heavy_slots_max)
 	calendar.from_save_dictionary(data.get("calendar", {}) as Dictionary)
-	player_stamina = int(data.get("player_stamina", balance.player_stamina_max))
+	player_stamina = int(data.get("player_stamina", balance.campaign.player_stamina_max))
 	enemy_adaptation_tier = int(data.get("enemy_adaptation_tier", 0))
 	rival_interference_level = int(data.get("rival_interference_level", 0))
 	event_flags = _names_from_save(data.get("event_flags", []))

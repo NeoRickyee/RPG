@@ -30,7 +30,7 @@ func _init(p_body: HeroineBody, p_balance: BalanceConfig, p_log: CombatLog) -> v
 		body.peaked.disconnect(connection["callable"])
 	body.peaked.connect(_on_peaked)
 	if body.is_peaked:
-		collapse_ticks = balance.peak_recovery_cooldown_ticks
+		collapse_ticks = balance.collapse.peak_recovery_cooldown_ticks
 		is_down = true
 
 
@@ -44,12 +44,12 @@ func is_weakened() -> bool:
 
 ## Movement energy cost multiplier (1.0 normally, higher while weakened).
 func move_cost_multiplier() -> float:
-	return balance.weakened_move_cost_multiplier if is_weakened() else 1.0
+	return balance.collapse.weakened_move_cost_multiplier if is_weakened() else 1.0
 
 
 ## Damage multiplier (1.0 normally, lower while weakened).
 func damage_multiplier() -> float:
-	return balance.weakened_damage_multiplier if is_weakened() else 1.0
+	return balance.collapse.weakened_damage_multiplier if is_weakened() else 1.0
 
 
 ## Her scent ring in tiles: her body's, or 0 while `[Hold Close]` hides it.
@@ -78,7 +78,7 @@ func tick(is_held: bool, is_held_down: bool) -> void:
 	elif weakened_ticks > 0:
 		weakened_ticks -= 1
 	if is_holding_close and not is_held:
-		body.add_instability(balance.hold_close_instability_per_tick, true)
+		body.add_instability(balance.collapse.hold_close_instability_per_tick, true)
 
 
 ## She stands up, weakened, once her collapse is over and no enemy holds her at grab tier 0: on a tick, or at
@@ -87,7 +87,7 @@ func stand_up_if_free(is_held_down: bool) -> void:
 	if not is_down or is_collapsed() or is_held_down:
 		return
 	is_down = false
-	weakened_ticks = balance.peak_weakened_ticks
+	weakened_ticks = balance.collapse.peak_weakened_ticks
 	_log.add(CombatEvents.StoodUp.new())
 
 
@@ -111,9 +111,9 @@ func end_collapse_with_crystal() -> void:
 func _on_peaked(is_muffled_hold: bool) -> void:
 	weakened_ticks = 0
 	set_holding_close(false)
-	collapse_ticks = balance.peak_recovery_cooldown_ticks
+	collapse_ticks = balance.collapse.peak_recovery_cooldown_ticks
 	is_down = true
-	var bloom_radius: float = balance.peak_bloom_radius_muffled_tiles if is_muffled_hold else balance.peak_bloom_radius_open_tiles
+	var bloom_radius: float = balance.collapse.peak_bloom_radius_muffled_tiles if is_muffled_hold else balance.collapse.peak_bloom_radius_open_tiles
 	_log.add(CombatEvents.Peak.new(is_muffled_hold, bloom_radius))
 
 
@@ -137,4 +137,4 @@ func set_holding_close(enabled: bool) -> void:
 
 ## Starts the Dash-Strike cooldown.
 func start_dash_cooldown() -> void:
-	dash_cooldown = balance.heroine_dash_cooldown_ticks
+	dash_cooldown = balance.heroine.heroine_dash_cooldown_ticks

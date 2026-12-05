@@ -1,6 +1,6 @@
 # Development Plan
 
-**Graybox first, serious art last.** Every system is proven with coloured shapes, debug overlays and headless tests before any final art is made. Rules are in `docs/design/`, numbers in `data/BalanceConfig.gd`.
+**Graybox first, serious art last.** Every system is proven with coloured shapes, debug overlays and headless tests before any final art is made. Rules are in `docs/design/`, numbers in `BalanceConfig` (`data/balance/`).
 
 ## Phase 1: Core state and ticks (done)
 

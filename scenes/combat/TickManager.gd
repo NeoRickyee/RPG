@@ -10,6 +10,8 @@ signal auto_play_changed(mode: AutoPlay)
 enum AutoPlay { OFF, PLAY, FAST }
 
 var sim: CombatSim = null
+## The auto-play rates.
+var controls: ControlSettings
 var auto_play: AutoPlay = AutoPlay.OFF
 ## True while the player holds `Space`.
 var space_held: bool = false
@@ -18,8 +20,9 @@ var paused: bool = false
 var _timer_sec: float = 0.0
 
 
-func _init(p_sim: CombatSim) -> void:
+func _init(p_sim: CombatSim, p_controls: ControlSettings = null) -> void:
 	sim = p_sim
+	controls = p_controls if p_controls != null else ControlSettings.new()
 	name = "TickManager"
 
 
@@ -28,9 +31,9 @@ func get_auto_interval_sec() -> float:
 	if sim == null or paused:
 		return 0.0
 	if auto_play == AutoPlay.FAST:
-		return maxf(0.05, sim.balance.auto_tick_fast_interval_sec)
+		return maxf(0.05, controls.auto_tick_fast_interval_sec)
 	if auto_play == AutoPlay.PLAY or space_held:
-		return maxf(0.05, sim.balance.auto_tick_interval_sec)
+		return maxf(0.05, controls.auto_tick_interval_sec)
 	return 0.0
 
 

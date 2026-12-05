@@ -21,7 +21,7 @@ func can_use(sim: CombatSim, actor: Protagonist, _target_cell: Vector2i) -> bool
 		return true
 	return (
 		Grid.within(actor.cell, her_cell, throw_range_tiles)
-		and Sight.has_line_of_sight(sim.map, actor.cell, her_cell, sim.balance.vision_tile_min_coverage)
+		and Sight.has_line_of_sight(sim.map, actor.cell, her_cell, sim.balance.vision.vision_tile_min_coverage)
 	)
 
 

@@ -189,7 +189,7 @@ func get_chase_goal(world: WorldView) -> Vector2i:
 
 ## Its cone of `type.vision_tiles`. While it holds him it watches all around at the same range (stealth.md, Vision).
 func get_viewer(world: WorldView) -> Viewer:
-	var angle: float = 360.0 if world.pins.is_holding_unit(self, world.protagonist) else world.balance.vision_cone_angle_deg
+	var angle: float = 360.0 if world.pins.is_holding_unit(self, world.protagonist) else world.balance.vision.vision_cone_angle_deg
 	return Viewer.new(cell, facing, type.vision_tiles, angle)
 
 
@@ -201,7 +201,7 @@ func is_watching(world: WorldView) -> bool:
 
 ## The tile is inside its sight.
 func sees_cell(world: WorldView, target_cell: Vector2i) -> bool:
-	return Sight.sees(world.map, get_viewer(world), target_cell, world.balance.vision_tile_min_coverage)
+	return Sight.sees(world.map, get_viewer(world), target_cell, world.balance.vision.vision_tile_min_coverage)
 
 
 ## It sees him or her standing on that tile: inside its sight and not hidden behind low cover.

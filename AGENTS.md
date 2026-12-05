@@ -26,7 +26,7 @@ Each rule is written in one place. Change it there, not in a summary.
 | [CODE_STRUCTURE_CHECKLIST.md](docs/CODE_STRUCTURE_CHECKLIST.md) | Refactors that make the code easier to read and extend. Delete an item when it lands. |
 | [DESIGN_CHECKLIST.md](docs/DESIGN_CHECKLIST.md) | Open questions and the code to-do list. When an item lands, write the rule into its doc and delete the item. |
 
-All numbers are playtest placeholders. `data/BalanceConfig.gd` holds the rules' defaults; what differs per kind of enemy is in its file in `data/enemies/`, and an item's own numbers are in its file in `data/items/`.
+All numbers are playtest placeholders. `BalanceConfig` holds the rules' defaults, one group per system in `data/balance/`; what differs per kind of enemy is in its file in `data/enemies/`, and an item's own numbers are in its file in `data/items/`.
 
 ## Design rules
 
@@ -35,7 +35,7 @@ The pillars in [overview.md](docs/design/overview.md) apply to every change, esp
 ## Code rules
 
 - **English only** in code, node names, comments, docs and default text. User-facing strings go through `tr("KEY")` with keys in `data/translations.csv`, so `zh_CN`, `zh_TW` and `ja` can be added later without code changes.
-- **Data `Resource` scripts are `@tool`** (`BalanceConfig`, `ContentPolicy`, `GameEvent`, `EventCondition`, `EventEffect`, `EnemyType`, `Item`). Inside the editor, a `.tres` whose script is not `@tool` gets a placeholder script: calling its methods fails, and reading a property the file does not store can crash Godot.
+- **Data `Resource` scripts are `@tool`** (`BalanceConfig` and its groups, `ControlSettings`, `ContentPolicy`, `GameEvent`, `EventCondition`, `EventEffect`, `EnemyType`, `Item`). Inside the editor, a `.tres` whose script is not `@tool` gets a placeholder script: calling its methods fails, and reading a property the file does not store can crash Godot.
 - **Statically typed GDScript** for Godot 4: `TileMapLayer`, `CharacterBody2D`, `PointLight2D`, `@export`, `await`. Never use the Godot 3 equivalents.
 - **Clean mechanical terms** in code and chat (`instability_gauge`, `outfit_integrity_tier`, `GrabState`, `EscalationLevel`, "surface contact", "hard escalation"). Explicit scenario prose belongs only in the gated localization files. This keeps LLM safety filters (Gemini, Antigravity) from blocking whole responses.
 - Edit `.gd` and `.tscn` files directly on disk. Use the Godot AI MCP bridge (`hi-godot/godot-ai`) to run scenes, read logs, and inspect the live scene tree.

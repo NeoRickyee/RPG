@@ -181,7 +181,7 @@ func _choices(
 
 
 func _sees_after(enemy: Enemy, from_cell: Vector2i, to_cell: Vector2i, cell: Vector2i) -> bool:
-	return Sight.sees(sim.map, enemy.get_viewer(sim.world).at(to_cell, Vector2(to_cell - from_cell)), cell, sim.balance.vision_tile_min_coverage)
+	return Sight.sees(sim.map, enemy.get_viewer(sim.world).at(to_cell, Vector2(to_cell - from_cell)), cell, sim.balance.vision.vision_tile_min_coverage)
 
 
 ## Its distance map this round. Walls: fire (unless it is running out of it) and every unit that is not walking
@@ -262,7 +262,7 @@ func _cells(unit: Unit, place: Dictionary[Unit, Vector2i]) -> Array[Vector2i]:
 ## (her planned step), so the enemies walk around them there. Changes nothing.
 func cells_reached_next_tick(enemy: Enemy, moved: Dictionary[Unit, Vector2i] = {}) -> Array[Vector2i]:
 	var world: WorldView = sim.world
-	var grant: int = sim.balance.base_tick_energy_threshold
+	var grant: int = sim.balance.pace.base_tick_energy_threshold
 	var walks: Dictionary[Enemy, WalkAction] = {}
 	var actions: Dictionary[Enemy, int] = {}
 	for other in sim.enemies:

@@ -76,7 +76,7 @@ func test_a_peak_is_announced_with_its_cause() -> void:
 
 
 func test_her_scent_radius_grows_with_instability() -> void:
-	assert_almost_eq(body.aura_scent_radius, balance.aura_scent_radius_min, 0.01, "The minimum at 0 instability")
+	assert_almost_eq(body.aura_scent_radius, balance.mana.aura_scent_radius_min, 0.01, "The minimum at 0 instability")
 	body.add_instability(50.0)
 	assert_almost_eq(body.aura_scent_radius, 5.75, 0.01, "Halfway between 3.5 and 8 at 50")
 

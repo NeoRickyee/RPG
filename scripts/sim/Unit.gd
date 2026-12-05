@@ -73,7 +73,7 @@ func place(p_cell: Vector2i, p_facing: Vector2) -> void:
 
 ## Energy one action costs the unit now (its speed): its brain's pace.
 func get_action_energy_cost(world: WorldView) -> int:
-	return brain.pace(self, world) if brain != null else world.balance.base_tick_energy_threshold
+	return brain.pace(self, world) if brain != null else world.balance.pace.base_tick_energy_threshold
 
 
 ## Up and able to act: not knocked out, down or collapsed.
@@ -93,7 +93,7 @@ func get_cells() -> Array[Vector2i]:
 
 ## Its eyes (stealth.md, Vision): him and her look through a cone of `player_vision_tiles`; an enemy overrides it.
 func get_viewer(world: WorldView) -> Viewer:
-	return Viewer.new(cell, facing, world.balance.player_vision_tiles, world.balance.vision_cone_angle_deg)
+	return Viewer.new(cell, facing, world.balance.vision.player_vision_tiles, world.balance.vision.vision_cone_angle_deg)
 
 
 ## What the unit does with its next action (its brain decides), or null to do nothing and keep its energy.

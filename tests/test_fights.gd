@@ -53,7 +53,7 @@ func test_breaking_free_she_turns_to_face_her_attacker() -> void:
 func test_each_exchange_deals_her_attack_damage_scaled_for_an_alerted_target() -> void:
 	var enemy: Enemy = _fighter()
 	pass_tick()
-	var hit: float = balance.heroine_attack_damage * balance.alerted_damage_multiplier
+	var hit: float = balance.fights.heroine_attack_damage * balance.fights.alerted_damage_multiplier
 	assert_approx(enemy.hp, enemy.type.max_hp - hit, "One exchange, one hit")
 	var logged := sim.log.last_of_kind(CombatEvents.Hit) as CombatEvents.Hit
 	assert_true(logged != null, "The hit is in the log")
@@ -144,7 +144,7 @@ func test_a_hit_from_her_front_tile_costs_her_less_than_one_from_her_side_or_bac
 	var cost_by: Dictionary = {}
 	for hit: Array in _hits(events):
 		cost_by[hit[0]] = hit[1]
-	assert_approx(cost_by[enemy(&"b")], full * balance.frontal_hit_mana_multiplier, "From her front: frontal_hit_mana_multiplier")
+	assert_approx(cost_by[enemy(&"b")], full * balance.fights.frontal_hit_mana_multiplier, "From her front: frontal_hit_mana_multiplier")
 	assert_approx(cost_by[enemy(&"a")], full, "From her side: the full cost")
 	assert_approx(cost_by[enemy(&"c")], full, "From her back: the full cost")
 
@@ -184,16 +184,16 @@ func _next_to_her(level: Awareness.Level) -> Enemy:
 func test_her_strike_on_an_enemy_unaware_of_her_deals_assassination_damage() -> void:
 	var target: Enemy = _next_to_her(Awareness.Level.NONE)
 	sim.fights.strike(target)
-	assert_approx(200.0 - target.hp, balance.assassination_damage, "Chasing him, it never noticed her")
+	assert_approx(200.0 - target.hp, balance.fights.assassination_damage, "Chasing him, it never noticed her")
 
 
 func test_an_enemy_on_question_mark_for_her_still_takes_surprise_damage() -> void:
 	var target: Enemy = _next_to_her(Awareness.Level.SUSPICIOUS)
 	sim.fights.strike(target)
-	assert_approx(200.0 - target.hp, balance.assassination_damage, "Only `!` is aware of her")
+	assert_approx(200.0 - target.hp, balance.fights.assassination_damage, "Only `!` is aware of her")
 
 
 func test_her_strike_on_an_enemy_aware_of_her_is_a_normal_hit() -> void:
 	var target: Enemy = _next_to_her(Awareness.Level.ALERT)
 	sim.fights.strike(target)
-	assert_approx(200.0 - target.hp, balance.heroine_attack_damage * balance.alerted_damage_multiplier, "On `!` for her")
+	assert_approx(200.0 - target.hp, balance.fights.heroine_attack_damage * balance.fights.alerted_damage_multiplier, "On `!` for her")

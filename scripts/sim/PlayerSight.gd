@@ -26,7 +26,7 @@ func cone_polygon(into_blockers: bool = false) -> PackedVector2Array:
 
 ## His sense halo all around him (tile units, a full circle of `player_sense_halo_tiles`; walls still block).
 func halo_polygon(into_blockers: bool = false) -> PackedVector2Array:
-	var halo := Viewer.new(sim.protagonist.cell, Vector2.ZERO, sim.balance.player_sense_halo_tiles, 360.0)
+	var halo := Viewer.new(sim.protagonist.cell, Vector2.ZERO, sim.balance.vision.player_sense_halo_tiles, 360.0)
 	return Sight.shape(sim.map, halo, into_blockers)
 
 
@@ -39,9 +39,9 @@ func seen_cells() -> Dictionary[Vector2i, bool]:
 		return _seen_cells
 	_seen_key = key
 	_seen_cells = {him.cell: true}
-	for c in Sight.covered_cells(sim.map, cone_polygon(), sim.balance.vision_tile_min_coverage):
+	for c in Sight.covered_cells(sim.map, cone_polygon(), sim.balance.vision.vision_tile_min_coverage):
 		_seen_cells[c] = true
-	for c in Sight.covered_cells(sim.map, halo_polygon(), sim.balance.vision_tile_min_coverage):
+	for c in Sight.covered_cells(sim.map, halo_polygon(), sim.balance.vision.vision_tile_min_coverage):
 		_seen_cells[c] = true
 	return _seen_cells
 

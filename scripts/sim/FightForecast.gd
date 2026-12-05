@@ -56,7 +56,7 @@ func _init(world: WorldView, tile: Vector2i, facing: Vector2, maps: Dictionary =
 	var back: Vector2i = tile - Vector2i(Unit.snap_cardinal(facing))
 	var paper: Array[Opponent] = []
 	for known in world.heroine.known_enemies():
-		if not known.after_her and not Grid.within(known.last_cell, tile, balance.enemy_attack_noise_radius_tiles):
+		if not known.after_her and not Grid.within(known.last_cell, tile, balance.noise.enemy_attack_noise_radius_tiles):
 			continue
 		opponents.append(known)
 		var foe := _opponent(world, known, maps)
@@ -95,11 +95,11 @@ func _roll(
 	var balance: BalanceConfig = world.balance
 	var body: HeroineBody = world.body
 	var ahead := Vector2i(Unit.snap_cardinal(facing))
-	var strike: float = balance.heroine_attack_damage * balance.alerted_damage_multiplier * world.condition.damage_multiplier()
+	var strike: float = balance.fights.heroine_attack_damage * balance.fights.alerted_damage_multiplier * world.condition.damage_multiplier()
 	var fighters: Array[Opponent] = []
 	var waiting: Array[Opponent] = paper.duplicate()
 	mana_left = current
-	for t in range(balance.fight_forecast_max_ticks):
+	for t in range(balance.judgement.fight_forecast_max_ticks):
 		ticks = t
 		for foe in waiting.duplicate():
 			if foe.arrives > t:
@@ -127,11 +127,11 @@ func _roll(
 		var struck: Opponent = fighters[0]
 		ahead = struck.tile - tile
 		struck.hp -= strike
-		var spend: Array[float] = [balance.heroine_attack_mana_cost]
+		var spend: Array[float] = [balance.fights.heroine_attack_mana_cost]
 		for foe in fighters:
 			if foe.hp > 0.0:
 				var front: bool = foe.tile == tile + ahead
-				spend.append(foe.attack_mana_cost * (balance.frontal_hit_mana_multiplier if front else 1.0))
+				spend.append(foe.attack_mana_cost * (balance.fights.frontal_hit_mana_multiplier if front else 1.0))
 		for amount in spend:
 			if amount <= 0.0:
 				continue
@@ -140,7 +140,7 @@ func _roll(
 			current = after.y
 			instability = 100.0 * (1.0 - current / total) if total > 0.0 else 100.0
 		mana_left = current
-		if current < balance.fight_mana_reserve:
+		if current < balance.judgement.fight_mana_reserve:
 			result = Result.RESERVE
 			return
 		if struck.hp <= 0.0:
@@ -160,16 +160,16 @@ func _opponent(world: WorldView, known: KnownEnemy, maps: Dictionary) -> Opponen
 	foe.id = String(known.enemy.id)
 	var kind: EnemyType = known.type
 	if kind == null:
-		var caution: float = world.balance.unknown_enemy_caution_multiplier
+		var caution: float = world.balance.judgement.unknown_enemy_caution_multiplier
 		foe.hp = _unknown_kind.max_hp * caution
 		foe.attack_mana_cost = _unknown_kind.attack_mana_cost * caution
-		foe.tiles_per_tick = float(world.balance.base_tick_energy_threshold) / float(EnemyType.ChaseSpeed.TWO_TILES)
+		foe.tiles_per_tick = float(world.balance.pace.base_tick_energy_threshold) / float(EnemyType.ChaseSpeed.TWO_TILES)
 		foe.to_back = _unknown_kind.paths_to_her_back
 		foe.holds_in_place = _unknown_kind.fight_holds_in_place
 	else:
 		foe.hp = known.enemy.hp
 		foe.attack_mana_cost = kind.attack_mana_cost
-		foe.tiles_per_tick = float(world.balance.base_tick_energy_threshold) / float(kind.chase_speed)
+		foe.tiles_per_tick = float(world.balance.pace.base_tick_energy_threshold) / float(kind.chase_speed)
 		foe.to_back = kind.paths_to_her_back
 		foe.holds_in_place = kind.fight_holds_in_place
 	var key: Array = [known.enemy, known.last_cell]

@@ -28,7 +28,7 @@ func can_target(sim: CombatSim, cell: Vector2i) -> bool:
 		return false
 	if not Grid.within(him.cell, cell, throw_range_tiles):
 		return false
-	if not Sight.has_line_of_sight(sim.map, him.cell, cell, sim.balance.vision_tile_min_coverage):
+	if not Sight.has_line_of_sight(sim.map, him.cell, cell, sim.balance.vision.vision_tile_min_coverage):
 		return false
 	return not get_area(sim, cell).has(him.cell) # He will not burn himself
 

@@ -12,7 +12,7 @@ func decide(_unit: Unit, _world: WorldView) -> Action:
 
 ## Energy one action costs it now (its speed).
 func pace(_unit: Unit, world: WorldView) -> int:
-	return world.balance.base_tick_energy_threshold
+	return world.balance.pace.base_tick_energy_threshold
 
 
 ## What it does instead of a step it cannot take (already where it is going, or blocked): a free turn, or null.

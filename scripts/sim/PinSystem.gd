@@ -109,9 +109,9 @@ func instability_per_tick(held: Unit) -> float:
 			return hold.trap.instability_with_enemy_per_tick
 		rate = maxf(rate, hold.trap.instability_per_tick)
 	if by_enemy:
-		return sim.balance.pin_instability_per_tick
+		return sim.balance.pins.pin_instability_per_tick
 	if on.any(func(hold: Hold) -> bool: return hold.holder == null and hold.trap == null):
-		return sim.balance.pin_instability_per_tick # A scripted hold climbs like a pin
+		return sim.balance.pins.pin_instability_per_tick # A scripted hold climbs like a pin
 	return rate
 
 
@@ -212,11 +212,11 @@ func _try_self_unpin(her: Heroine) -> void:
 	var held_for: int = 0
 	for hold in holds_on(her):
 		held_for = maxi(held_for, hold.ticks)
-	if held_for < sim.balance.self_unpin_delay_ticks or sim.body.get_effective_mana_ratio() < sim.balance.tier_3_compromised_min:
+	if held_for < sim.balance.pins.self_unpin_delay_ticks or sim.body.get_effective_mana_ratio() < sim.balance.mana.tier_3_compromised_min:
 		return
-	if sim.body.spend_mana(sim.balance.self_unpin_mana_cost):
+	if sim.body.spend_mana(sim.balance.pins.self_unpin_mana_cost):
 		return
-	burst(her, sim.balance.self_unpin_damage, Resolution.SELF_UNPIN)
+	burst(her, sim.balance.pins.self_unpin_damage, Resolution.SELF_UNPIN)
 	for holder in holders_of(her):
 		if holder.is_active():
 			sim.fights.start(holder)
@@ -248,7 +248,7 @@ func discharge_peak(held: Unit) -> void:
 		if not holder.is_active():
 			continue
 		if holder.type.resists_peak_discharge:
-			if sim.damage_enemy(holder, sim.balance.peak_discharge_damage, held):
+			if sim.damage_enemy(holder, sim.balance.pins.peak_discharge_damage, held):
 				release(hold, Resolution.PEAK)
 			else:
 				hold.holds_down = true

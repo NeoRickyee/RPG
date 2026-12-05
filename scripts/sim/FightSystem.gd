@@ -119,7 +119,7 @@ func _exchange_blows() -> void:
 		if has(enemy):
 			var cost: float = hit_cost(enemy, sim.heroine.side_of_unit(enemy))
 			sim.log.add(CombatEvents.Hit.new(enemy, sim.heroine, cost))
-			sim.noise.emit(enemy.cell, sim.balance.enemy_attack_noise_radius_tiles)
+			sim.noise.emit(enemy.cell, sim.balance.noise.enemy_attack_noise_radius_tiles)
 			body.spend_mana(cost)
 
 
@@ -134,7 +134,7 @@ func strike(target: Enemy) -> void:
 	her.attacked_this_tick = true
 	var at: Vector2i = sim.world.footprint_tile_next_to(her.cell, target)
 	her.face_target(at if at != Grid.NO_CELL else target.cell)
-	sim.body.spend_mana(sim.balance.heroine_attack_mana_cost)
+	sim.body.spend_mana(sim.balance.fights.heroine_attack_mana_cost)
 	sim.damage_enemy(target, strike_damage(target), her)
 	for hold in sim.pins.held_by(target):
 		if hold.held == sim.protagonist:
@@ -151,9 +151,9 @@ func strike(target: Enemy) -> void:
 ## combat.md): `assassination_damage` on one that is not, `heroine_attack_damage` times `alerted_damage_multiplier`
 ## on one that is, both times her weakened multiplier.
 func strike_damage(target: Enemy) -> float:
-	var damage: float = sim.balance.assassination_damage
+	var damage: float = sim.balance.fights.assassination_damage
 	if target.is_aware_of(sim.heroine):
-		damage = sim.balance.heroine_attack_damage * sim.balance.alerted_damage_multiplier
+		damage = sim.balance.fights.heroine_attack_damage * sim.balance.fights.alerted_damage_multiplier
 	return damage * sim.condition.damage_multiplier()
 
 
@@ -162,5 +162,5 @@ func strike_damage(target: Enemy) -> float:
 func hit_cost(enemy: Enemy, side: Unit.Side) -> float:
 	var cost: float = enemy.type.attack_mana_cost
 	if side == Unit.Side.FRONT:
-		cost *= sim.balance.frontal_hit_mana_multiplier
+		cost *= sim.balance.fights.frontal_hit_mana_multiplier
 	return cost

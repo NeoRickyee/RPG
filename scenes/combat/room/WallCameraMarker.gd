@@ -55,7 +55,7 @@ func _draw() -> void:
 	draw_rect(rect, GUIDE_COLOR, false, 1.5)
 	var centre: Vector2 = rect.get_center()
 	var balance := load(GameStateBus.DEFAULT_BALANCE_PATH) as BalanceConfig
-	var reach: float = get_radius_tiles(balance.wall_camera_radius_tiles if balance != null else 0.0) * Grid.TILE_PX
+	var reach: float = get_radius_tiles(balance.vision.wall_camera_radius_tiles if balance != null else 0.0) * Grid.TILE_PX
 	var look := Vector2(get_facing())
 	if cone_angle_deg >= 359.9 or look == Vector2.ZERO:
 		draw_arc(centre, reach, 0.0, TAU, 64, Color(GUIDE_COLOR, 0.6), 1.0)

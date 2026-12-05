@@ -28,7 +28,7 @@ static func is_ready(world: WorldView) -> bool:
 ## A Dash can take her from `from_cell` to `cell`: within `heroine_dash_range_tiles`, in a straight run that no wall
 ## or prop blocks.
 static func reaches(world: WorldView, from_cell: Vector2i, cell: Vector2i) -> bool:
-	return Grid.within(from_cell, cell, world.balance.heroine_dash_range_tiles) and world.map.has_clear_run(from_cell, cell)
+	return Grid.within(from_cell, cell, world.balance.heroine.heroine_dash_range_tiles) and world.map.has_clear_run(from_cell, cell)
 
 
 ## She can land on `cell` from where she stands: another free floor tile a Dash reaches.
@@ -61,4 +61,4 @@ func apply(sim: CombatSim, actor: Unit) -> void:
 	sim.fights.break_off()
 	actor.turn_to(facing)
 	sim.condition.start_dash_cooldown()
-	peaked = sim.body.spend_mana(sim.balance.heroine_dash_mana_cost)
+	peaked = sim.body.spend_mana(sim.balance.heroine.heroine_dash_mana_cost)

@@ -72,7 +72,7 @@ func _follow_cooldown() -> void:
 	if left >= dash_fill or sim == null or not is_inside_tree():
 		dash_fill = left
 		return
-	var total: int = maxi(sim.balance.heroine_dash_cooldown_ticks, 1)
+	var total: int = maxi(sim.balance.heroine.heroine_dash_cooldown_ticks, 1)
 	_fill_tween = create_tween()
 	_fill_tween.tween_property(self, "dash_fill", left, (dash_fill - left) * DASH_FILL_SECONDS_PER_TICK * float(total))
 

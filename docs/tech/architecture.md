@@ -88,7 +88,7 @@ Lighting: `VisionMask` (a `SubViewport`) draws the player's light (his vision sh
 
 ## Tuning values
 
-Every number in the design docs is a field on `data/BalanceConfig.gd`, with defaults in `data/default_balance.tres`. Add new thresholds there instead of hard-coding them. The exceptions are what differs per kind of enemy, in that kind's `EnemyType` file, and an item's own numbers, in its `Item` file (`data/items/`).
+Every number in the design docs is a field of `BalanceConfig`, in one of its groups (`data/balance/`): `mana`, `collapse`, `pins`, `fights`, `judgement`, `heroine`, `noise`, `vision`, `pace` and `campaign`, each what one system reads. Code reads `balance.<group>.<field>`; the defaults are in the group scripts and `data/default_balance.tres` overrides them. Add new thresholds to the group of the system that reads them instead of hard-coding them. A test that tunes a number works on a deep copy (`duplicate(true)`), so the groups are copied too. How the controls feel (the auto-play rates, the key repeat) is not balance: it is `ControlSettings` (`data/control_settings.tres`), which the combat scene hands its `TickManager` and, through it, `CombatInput`. The exceptions are what differs per kind of enemy, in that kind's `EnemyType` file, and an item's own numbers, in its `Item` file (`data/items/`).
 
 ## State glossary
 

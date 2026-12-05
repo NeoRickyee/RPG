@@ -124,7 +124,7 @@ func note_blocked(unit: Unit, world: WorldView, was_blocked: bool) -> void:
 		return
 	_blocked_ticks += 1
 	var count: int = enemy.patrol_waypoints.size()
-	if enemy.state != Enemy.State.PATROL or count < 2 or _blocked_ticks < world.balance.patrol_blocked_ticks:
+	if enemy.state != Enemy.State.PATROL or count < 2 or _blocked_ticks < world.balance.pace.patrol_blocked_ticks:
 		return
 	_blocked_ticks = 0
 	var heading: int = _patrol_goal_index(enemy, enemy.cell)

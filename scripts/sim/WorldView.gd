@@ -156,7 +156,7 @@ func get_enemy_vision_cells() -> Dictionary[Vector2i, bool]:
 	_vision_key = key
 	_vision_cells = {}
 	for eyes in viewers:
-		for c in Sight.cells(map, eyes, balance.vision_tile_min_coverage):
+		for c in Sight.cells(map, eyes, balance.vision.vision_tile_min_coverage):
 			_vision_cells[c] = true
 	return _vision_cells
 

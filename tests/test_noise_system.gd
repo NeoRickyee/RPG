@@ -73,7 +73,7 @@ func test_an_enemys_hit_on_her_makes_a_noise_where_it_stands() -> void:
 	var fighter: Enemy = chaser(&"a")
 	sim.detection.check_contact(fighter)
 	pass_tick()
-	assert_true(_noises().has([fighter.cell, balance.enemy_attack_noise_radius_tiles]), "enemy_attack_noise_radius_tiles")
+	assert_true(_noises().has([fighter.cell, balance.noise.enemy_attack_noise_radius_tiles]), "enemy_attack_noise_radius_tiles")
 
 
 func test_a_molotov_impact_makes_a_noise_where_it_lands() -> void:
@@ -95,4 +95,4 @@ func test_a_trap_springing_makes_its_kinds_noise() -> void:
 func test_her_peak_bloom_is_a_noise() -> void:
 	use_open_room()
 	body.trigger_peak()
-	assert_true(_noises().has([sim.heroine.cell, balance.peak_bloom_radius_open_tiles]), "peak_bloom_radius_open_tiles")
+	assert_true(_noises().has([sim.heroine.cell, balance.collapse.peak_bloom_radius_open_tiles]), "peak_bloom_radius_open_tiles")

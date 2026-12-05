@@ -77,7 +77,7 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	balance = p_balance
 	companion = CompanionController.new()
 	protagonist = Protagonist.new()
-	protagonist.inventory = p_inventory if p_inventory != null else Inventory.new(balance.heavy_slots_max)
+	protagonist.inventory = p_inventory if p_inventory != null else Inventory.new(balance.campaign.heavy_slots_max)
 	heroine = Heroine.new(companion)
 	units = [protagonist, heroine]
 	protagonist.bind_log(log)
@@ -87,7 +87,7 @@ func _init(p_map: SimGridMap, p_body: HeroineBody, p_balance: BalanceConfig, p_i
 	pins = PinSystem.new(self)
 	fights = FightSystem.new(self)
 	fires = FireSystem.new(self)
-	light = LightSystem.new(map, balance.vision_tile_min_coverage)
+	light = LightSystem.new(map, balance.vision.vision_tile_min_coverage)
 	light.add(FireLight.new(fires))
 	traps = TrapSystem.new(self)
 	detection = DetectionSystem.new(self)
@@ -154,7 +154,7 @@ func advance_tick() -> Array[CombatEvent]:
 	pins.tick()
 
 	# 3. Actions: her, then the enemies.
-	var grant: int = balance.base_tick_energy_threshold
+	var grant: int = balance.pace.base_tick_energy_threshold
 	heroine.energy.run_turn(grant, heroine.get_action_energy_cost(world), _take_action.bind(heroine))
 	var fled_fire: Array[Enemy] = enemy_moves.run(grant)
 
@@ -257,12 +257,12 @@ func step_unit(unit: Unit, to_cell: Vector2i) -> void:
 	unit.step_to(to_cell)
 	log.add(CombatEvents.UnitMoved.new(unit, from_cell, to_cell, true))
 	if unit == protagonist:
-		noise.emit(to_cell, balance.walking_step_noise_radius_tiles)
+		noise.emit(to_cell, balance.noise.walking_step_noise_radius_tiles)
 	elif unit == heroine:
 		var running: bool = heroine.is_running(world)
-		noise.emit(to_cell, balance.heroine_run_noise_radius_tiles if running else balance.walking_step_noise_radius_tiles)
+		noise.emit(to_cell, balance.noise.heroine_run_noise_radius_tiles if running else balance.noise.walking_step_noise_radius_tiles)
 	elif unit is Enemy and (unit as Enemy).state == Enemy.State.ALERT:
-		noise.emit(to_cell, balance.chase_step_noise_radius_tiles, 1, unit, [heroine] as Array[Unit])
+		noise.emit(to_cell, balance.noise.chase_step_noise_radius_tiles, 1, unit, [heroine] as Array[Unit])
 	_on_unit_entered(unit)
 
 
@@ -295,7 +295,7 @@ func _knock_aside_protagonist(enemy: Enemy) -> void:
 	var occupied: Dictionary[Vector2i, bool] = world.blockers_for(protagonist)
 	for side in sides:
 		var dest: Vector2i = protagonist.cell
-		for _i in range(maxi(1, balance.protagonist_knockaside_tiles)):
+		for _i in range(maxi(1, balance.fights.protagonist_knockaside_tiles)):
 			var nxt: Vector2i = dest + side
 			if not map.can_move_between(dest, nxt) or occupied.has(nxt):
 				break
@@ -347,7 +347,7 @@ func transfer_crystal(charge: float, is_contaminated: bool, unpin_damage: float)
 	condition.end_collapse_with_crystal()
 	pins.free_with_crystal(heroine, unpin_damage)
 	if is_contaminated:
-		body.add_instability(balance.crystal_contamination_instability_spike)
+		body.add_instability(balance.mana.crystal_contamination_instability_spike)
 
 
 ## Nothing holds her any more, whatever freed her (`PinSystem.release`): she stands up if her collapse is over, and

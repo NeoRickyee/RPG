@@ -13,6 +13,8 @@ extends Node2D
 @export var encounter_name: StringName = &"Encounter"
 ## Test mode for tuning her AI: draw her vision cone and show her through the fog (toggle with `F2`).
 @export var heroine_debug_view: bool = false
+## How the controls feel: the auto-play rates and the key repeat.
+@export var controls: ControlSettings = preload("res://data/control_settings.tres")
 
 var sim: CombatSim = null
 var room: RoomView = null
@@ -59,7 +61,7 @@ func _start_combat(gs: GameStateBus) -> void:
 	room.add_lights_to(sim)
 	encounter.populate(sim)
 
-	clock = TickManager.new(sim)
+	clock = TickManager.new(sim, controls)
 	add_child(clock)
 	var input := CombatInput.new(sim, clock)
 	add_child(input)

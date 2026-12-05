@@ -33,7 +33,7 @@ func _build(balance: BalanceConfig) -> bool:
 		_collect(props_node, props, func(n: Node) -> bool: return n is RoomProp)
 	var markers: Array[WallCameraMarker] = []
 	_collect(_room, markers, func(n: Node) -> bool: return n is WallCameraMarker)
-	var loaded: RoomLoader.Room = RoomLoader.load_room(layers, props, markers, balance.wall_camera_radius_tiles)
+	var loaded: RoomLoader.Room = RoomLoader.load_room(layers, props, markers, balance.vision.wall_camera_radius_tiles)
 	if loaded == null:
 		return false
 	var map: SimGridMap = loaded.map

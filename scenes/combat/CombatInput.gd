@@ -36,7 +36,7 @@ func _init(p_sim: CombatSim, p_clock: TickManager) -> void:
 	sim = p_sim
 	clock = p_clock
 	name = "CombatInput"
-	repeater = MoveRepeater.new(sim.balance.move_repeat_delay_sec, sim.balance.move_repeat_interval_sec)
+	repeater = MoveRepeater.new(clock.controls.move_repeat_delay_sec, clock.controls.move_repeat_interval_sec)
 	sim.tick_completed.connect(_on_tick_completed)
 	_table = {
 		&"wait_tick": func() -> Action: return WaitAction.new(),

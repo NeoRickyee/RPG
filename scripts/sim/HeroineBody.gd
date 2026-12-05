@@ -26,7 +26,7 @@ var balance: BalanceConfig:
 ## Ceiling of her mana pool (`BalanceConfig.mana_max`).
 var mana_max: float:
 	get:
-		return balance.mana_max
+		return balance.mana.mana_max
 ## Share of `mana_total` locked away (0 to 100).
 var instability_gauge: float = 0.0
 ## Today's reserve (0 to `mana_max`).
@@ -115,7 +115,7 @@ func would_peak(amount: float) -> bool:
 ## `mana_total` and `mana_current` (as x and y) after spending `amount` at that `instability`, by the formula above,
 ## for a body that is not peaked. Changes nothing: the fight forecast rolls her mana forward with it.
 func mana_after_spend(total: float, current: float, instability: float, amount: float) -> Vector2:
-	var k: float = balance.spell_strain_factor
+	var k: float = balance.mana.spell_strain_factor
 	var instab_ratio: float = instability / 100.0
 	var delta_current: float = amount * ((1.0 - k) * (1.0 - instab_ratio) + k)
 	return Vector2(maxf(0.0, total - amount), maxf(0.0, current - delta_current))
@@ -136,10 +136,10 @@ func trigger_peak(is_muffled_hold: bool = false) -> void:
 ## `peak_instability_reset`.
 func reset_after_peak() -> void:
 	is_peaked = false
-	var x: float = balance.peak_total_mana_loss_ratio
-	var y: float = balance.peak_max_mana_gain_ratio
+	var x: float = balance.mana.peak_total_mana_loss_ratio
+	var y: float = balance.mana.peak_max_mana_gain_ratio
 	mana_total = clampf(mana_total * (1.0 - x) + (y * mana_max), 0.0, mana_max)
-	instability_gauge = balance.peak_instability_reset
+	instability_gauge = balance.mana.peak_instability_reset
 	_derive_state()
 
 
@@ -171,7 +171,7 @@ func decay_instability(amount: float) -> void:
 func rest_overnight() -> void:
 	is_peaked = false
 	mana_total = mana_max
-	instability_gauge = clampf(instability_gauge * balance.overnight_instability_retention, 0.0, 100.0)
+	instability_gauge = clampf(instability_gauge * balance.mana.overnight_instability_retention, 0.0, 100.0)
 	_derive_state()
 
 
@@ -192,16 +192,16 @@ func _derive_state() -> void:
 	instability_gauge = clampf(instability_gauge, 0.0, 100.0)
 	mana_total = clampf(mana_total, 0.0, mana_max)
 	mana_current = get_mana_available_ceiling()
-	aura_scent_radius = maxf(0.0, lerpf(balance.aura_scent_radius_min, balance.aura_scent_radius_max, instability_gauge / 100.0))
+	aura_scent_radius = maxf(0.0, lerpf(balance.mana.aura_scent_radius_min, balance.mana.aura_scent_radius_max, instability_gauge / 100.0))
 
 	var ratio: float = get_effective_mana_ratio()
-	if ratio < balance.tier_1_critical_min:
+	if ratio < balance.mana.tier_1_critical_min:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_0_DEPLETED
-	elif ratio >= balance.tier_4_intact_min:
+	elif ratio >= balance.mana.tier_4_intact_min:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_4_INTACT
-	elif ratio >= balance.tier_3_compromised_min:
+	elif ratio >= balance.mana.tier_3_compromised_min:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_3_COMPROMISED
-	elif ratio >= balance.tier_2_exposed_min:
+	elif ratio >= balance.mana.tier_2_exposed_min:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_2_EXPOSED
 	else:
 		outfit_integrity_tier = OutfitIntegrityTier.TIER_1_CRITICAL
