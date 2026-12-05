@@ -67,12 +67,12 @@ During the day (09:00–17:00), instability decays by only 0.5 per 30-minute tic
 ## Resonance Crystal
 
 - `crystal_charge` (0–150) is the crystal's stored mana. It is fully insulated while the protagonist carries it.
-- **Transfer.** He hands it over when she is on one of the 8 tiles around him, or throws it within `crystal_throw_range_tiles` with a clear line of sight. He cannot use it while he is held or down. Contact transfers the whole charge:
+- **Transfer.** He hands it over when she is on one of the 8 tiles around him, or throws it within the crystal's `throw_range_tiles` with a clear line of sight. He cannot use it while he is held or down. Contact transfers the whole charge:
   - **Clean crystal.** `mana_total = min(mana_total + charge, mana_max)` and `mana_current = min(mana_current + charge, mana_total)`. Instability is re-derived from the invariant, so it drops. Three things also happen on the same tick:
     - A collapse ends at once, and the weakened ticks are cleared. The Peak reset does not apply; the charge takes its place.
-    - If she is pinned, she breaks free, whatever her tier and however long she has been held. This is not her self-unpin: it costs her no mana, and it deals `crystal_unpin_damage` to every enemy holding her, far more than `self_unpin_damage`. A room trap's hold ends too.
+    - If she is pinned, she breaks free, whatever her tier and however long she has been held. This is not her self-unpin: it costs her no mana, and it deals the crystal's `unpin_damage` to every enemy holding her, far more than `self_unpin_damage`. A room trap's hold ends too.
     - Once free, her AI may Dash away on that tick (see [heroine.md](heroine.md)).
-  - **Contaminated crystal.** It transfers its charge the same way, collapse and pin included, but its burst deals `contaminated_crystal_unpin_damage`, more than a boss takes from her Peak. Then it adds +50 instability and applies `STATUS_AGITATED`. If that Peaks her, she Peaks after she is free, so the Peak hits nobody and she collapses where she stands.
+  - **Contaminated crystal.** It transfers its charge the same way, collapse and pin included, but its burst deals `contaminated_unpin_damage`, more than a boss takes from her Peak. Then it adds +50 instability and applies `STATUS_AGITATED`. If that Peaks her, she Peaks after she is free, so the Peak hits nobody and she collapses where she stands.
   - Either way, the charge resets to 0.
 - **Sensory call.** A call costs `spend_mana(crystal_call_mana_ratio * mana_total)` and makes no noise. See [ui.md](ui.md).
 - **Recharging** happens at the apartment and in safe-zone events (see [campaign.md](campaign.md)).

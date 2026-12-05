@@ -49,7 +49,7 @@ func test_a_crystal_is_not_thrown_beyond_its_range() -> void:
 		"#.........#",
 		"###########",
 	])
-	gs.balance.crystal_throw_range_tiles = 4.0
+	assert_lt(crystal().throw_range_tiles, 6.0, "Its throw range")
 	assert_false(use_item(Items.RESONANCE_CRYSTAL), "Six tiles is too far")
 	assert_approx(inventory.crystal_charge, 100.0, "The charge is kept")
 
@@ -93,11 +93,11 @@ func test_a_molotov_burns_three_by_three_for_its_duration() -> void:
 	assert_eq((Items.MOLOTOV as MolotovItem).get_area(sim, target).size(), 9, "One tile around the impact, on open floor")
 	assert_true(use_item(Items.MOLOTOV, target), "Thrown")
 	assert_eq(inventory.count(Items.MOLOTOV), 0, "It is used up")
-	for _i in range(gs.balance.molotov_duration_ticks - 2):
+	for _i in range(molotov().duration_ticks - 2):
 		pass_tick()
 	assert_true(sim.world.is_burning(target), "Still burning on its last tick")
 	pass_tick()
-	assert_false(sim.world.is_burning(target), "Out after molotov_duration_ticks, the tick of the throw included")
+	assert_false(sim.world.is_burning(target), "Out after its duration_ticks, the tick of the throw included")
 
 
 func test_he_never_throws_a_molotov_that_would_burn_him() -> void:
@@ -118,5 +118,5 @@ func test_fire_reaching_her_is_absorbed_by_her_uniform() -> void:
 	_pinned_with_him_in_reach()
 	var total_before: float = body.mana_total
 	use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim))
-	assert_true(body.mana_total <= total_before - gs.balance.molotov_heroine_shield_mana_cost + 0.01, "For molotov_heroine_shield_mana_cost")
+	assert_true(body.mana_total <= total_before - molotov().heroine_shield_mana_cost + 0.01, "For heroine_shield_mana_cost")
 	assert_false(sim.is_game_over, "Clothed: no Game Over")

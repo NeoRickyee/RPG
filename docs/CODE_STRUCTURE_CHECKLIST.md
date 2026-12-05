@@ -10,22 +10,12 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| H. Items | 34–35 | Before Phase 4 adds the items items.md specifies |
+| H. Items | 35 | Before Phase 4 adds the items items.md specifies |
 | I. Her body, saves and balance | 36–38 | In this order: each moves fields the next one groups or saves |
 | J. Content and story | 39–40 | After the saves, which they write to; before Phase 5 |
 | K. Folders | 41 | Last, when files have stopped moving |
 
 ## H. Items
-
-### 34. An item's numbers live in its file
-
-**Why.** A new item today is a script, a `.tres`, a line in `Items.ALL` and a group of fields in `BalanceConfig`. items.md specifies five more.
-
-**Gain.** A new item is a script and a file, as `Item.gd` already claims.
-
-**Do.**
-- [ ] Move what belongs to one item onto its script as `@export`s: the `molotov_*` fields onto `MolotovItem`, and the crystal's hand-off and throw ranges and `crystal_unpin_damage` and `contaminated_crystal_unpin_damage` onto `CrystalItem`.
-- [ ] `BalanceConfig` keeps the rules any source can trigger: `crystal_contamination_instability_spike` is a mana rule, and the Inspector's shard triggers it too (campaign.md). The crystal transfer itself moves in step 36.
 
 ### 35. Aiming the Molotov
 
@@ -34,7 +24,7 @@ A feature on top of `CombatInput` and the readout: items.md has him aim the Molo
 **Gain.** The throw rule in items.md, and the aim mode every later tile-aimed item (stones, traps) uses.
 
 **Do.**
-- [ ] An item says where it can go and what it covers: `can_target(sim, cell)` (in range, not a wall, a pillar or a full-height prop, not covering his own tile) and `get_area(sim, cell)`. It can also say what the fire would do to her tile (shielded or injured) without throwing.
+- [ ] An item says where it can go and what it covers: `can_target(sim, cell)` (within its `throw_range_tiles`, not a wall, a pillar or a full-height prop, not covering his own tile) and `get_area(sim, cell)`. It can also say what the fire would do to her tile (shielded or injured) without throwing.
 - [ ] An aim mode in `CombatInput`: the item's key enters it on the nearest valid tile, direction keys move the aim without passing time, the key or `Enter` throws (one `UseItemAction`), `Esc` leaves. Nothing ticks while aiming, and auto-play stops.
 - [ ] The readout carries the aim: the tile, the footprint, whether it is valid, and the mark on her tile. The overlay draws it.
 - [ ] Items aimed at her (the crystal) keep their automatic target; `default_target` is only for them.
@@ -75,7 +65,7 @@ A feature on top of `CombatInput` and the readout: items.md has him aim the Molo
 - [ ] The input timings (`auto_tick_*`, `move_repeat_*`) are how the controls feel, not the balance of the game. Suggested: they leave `BalanceConfig` for a small settings resource of the combat scene, which a player options menu can later change.
 
 **Do.**
-- [ ] Split what is left after steps 34 and 36 into sub-resources, and give each system its group.
+- [ ] Split what is left after step 36 into sub-resources, and give each system its group.
 
 ## J. Content and story
 

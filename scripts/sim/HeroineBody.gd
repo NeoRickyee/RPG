@@ -279,12 +279,6 @@ func process_combat_tick() -> void:
 		add_instability(balance.hold_close_instability_per_tick, true)
 
 
-## Molotov impact: her uniform shields her for `molotov_heroine_shield_mana_cost`, or at `TIER_0` it is
-## the Combat Game Over.
-func apply_molotov_to_heroine() -> bool:
-	return apply_fire_to_heroine(balance.molotov_heroine_shield_mana_cost)
-
-
 ## Fire touching her: her uniform absorbs it for `spend_mana(mana_cost)`, or at `TIER_0_DEPLETED` it is the
 ## Combat Game Over. Used for the impact and for every tick she stands on a burning tile. Returns false on Game Over.
 func apply_fire_to_heroine(mana_cost: float) -> bool:

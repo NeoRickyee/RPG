@@ -214,7 +214,7 @@ func discharge_peak(held: Unit) -> void:
 
 
 ## The crystal frees `held` (mana.md): every hold on it ends, a trap's included, at any tier and for no mana, and
-## every enemy holding it takes `damage` (`crystal_unpin_damage`, or `contaminated_crystal_unpin_damage` for a
+## every enemy holding it takes `damage` (`CrystalItem.unpin_damage`, or `contaminated_unpin_damage` for a
 ## contaminated one). Those still up are after her again.
 func free_with_crystal(held: Unit, damage: float) -> void:
 	if not is_held(held):

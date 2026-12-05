@@ -338,7 +338,7 @@ func test_the_crystal_frees_her_and_its_burst_drops_her_attacker() -> void:
 	assert_true(use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
 	assert_false(sim.pins.is_held(sim.heroine), "She is free")
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.CRYSTAL], "By the crystal")
-	assert_false(pinner.is_active(), "crystal_unpin_damage drops an enemy of the standard kind")
+	assert_false(pinner.is_active(), "The crystal's unpin_damage drops an enemy of the standard kind")
 	assert_approx(inventory.crystal_charge, 0.0, "The charge is spent")
 
 
@@ -600,7 +600,7 @@ func test_freed_by_the_crystal_she_turns_to_face_a_holder_that_survived() -> voi
 	assert_eq(sim.heroine.side_of_unit(holder), Unit.Side.FRONT, "It is on her front tile, not her back")
 
 
-func test_a_contaminated_crystal_bursts_for_contaminated_crystal_unpin_damage() -> void:
+func test_a_contaminated_crystal_bursts_for_its_contaminated_unpin_damage() -> void:
 	var holder: Enemy = _her_with_a_guard_behind(type_with_hp(200.0))
 	put(sim.protagonist, sim.heroine.cell + Vector2i.RIGHT)
 	alert(holder, sim.heroine)
@@ -610,7 +610,7 @@ func test_a_contaminated_crystal_bursts_for_contaminated_crystal_unpin_damage() 
 	assert_false(sim.pins.is_held(sim.heroine), "It frees her too")
 	var burst := sim.log.of_kind(CombatEvents.Hit)[0] as CombatEvents.Hit
 	assert_eq(burst.target, holder, "The burst hits its holder")
-	assert_approx(burst.amount, gs.balance.contaminated_crystal_unpin_damage, "For contaminated_crystal_unpin_damage")
+	assert_approx(burst.amount, crystal().contaminated_unpin_damage, "For contaminated_unpin_damage")
 
 
 func test_an_enemy_holding_him_notices_her_all_round_a_step_at_a_time() -> void:

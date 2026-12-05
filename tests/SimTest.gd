@@ -210,6 +210,24 @@ func hold_her_still() -> void:
 	sim.heroine.stance = Heroine.Stance.HOLD_COVER
 
 
+## The items, with the numbers their files give them.
+func molotov() -> MolotovItem:
+	return Items.MOLOTOV as MolotovItem
+
+
+func crystal() -> CrystalItem:
+	return Items.RESONANCE_CRYSTAL as CrystalItem
+
+
+## Sets `cells` on fire for `ticks`, burning as hard as a Molotov.
+func burn(cells: Array[Vector2i], ticks: int) -> void:
+	var zone := FireSystem.Zone.new(cells, ticks)
+	zone.damage_per_tick = molotov().fire_damage_per_tick
+	zone.heroine_impact_mana_cost = molotov().heroine_shield_mana_cost
+	zone.heroine_burn_mana_per_tick = molotov().heroine_burn_mana_per_tick
+	sim.fires.ignite(zone)
+
+
 ## The patrol type chasing at another of the three speeds.
 func type_with_chase_speed(speed: EnemyType.ChaseSpeed) -> EnemyType:
 	var type := EnemyTypes.PATROL.duplicate() as EnemyType

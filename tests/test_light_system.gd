@@ -22,7 +22,7 @@ func test_a_fire_lights_its_own_area_and_one_tile_around_it() -> void:
 	use_open_room()
 	var centre := Vector2i(8, 5)
 	assert_false(sim.light.is_lit(centre), "Dark before")
-	sim.fires.ignite([centre], 3)
+	burn([centre] as Array[Vector2i], 3)
 	assert_true(sim.light.is_lit(centre), "The burning tile")
 	assert_true(sim.light.is_lit(centre + Vector2i(1, 1)), "The tile around it, diagonals too")
 	assert_false(sim.light.is_lit(centre + Vector2i(2, 0)), "Not two tiles out")
@@ -36,7 +36,7 @@ func test_fire_light_does_not_go_round_a_wall_corner() -> void:
 		"#......#",
 		"########",
 	]), Vector2i(6, 3), Vector2i(5, 3))
-	sim.fires.ignite([Vector2i(3, 2)], 3)
+	burn([Vector2i(3, 2)] as Array[Vector2i], 3)
 	assert_false(sim.light.is_lit(Vector2i(4, 1)), "Walls on both sides between them: the corner stops it")
 	assert_true(sim.light.is_lit(Vector2i(2, 1)), "Floor on one side: it gets past")
 

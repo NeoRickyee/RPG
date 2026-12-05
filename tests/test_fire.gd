@@ -70,7 +70,7 @@ func test_he_cannot_walk_into_fire() -> void:
 func test_burning_cells_block_paths() -> void:
 	_open_floor()
 	var fire: Vector2i = sim.protagonist.cell + 3 * Vector2i.RIGHT
-	sim.fires.ignite([fire] as Array[Vector2i], 5)
+	burn([fire] as Array[Vector2i], 5)
 	var path: Array[Vector2i] = map.get_grid_path(fire + Vector2i.LEFT, fire + Vector2i.RIGHT, sim.world.get_burning_cells(), {}, 1.0, false)
 	assert_false(path.is_empty(), "There is a way around")
 	assert_false(path.has(fire), "It does not cross the fire")
@@ -80,7 +80,7 @@ func test_burning_cells_block_paths() -> void:
 func test_a_fire_goes_out_when_its_ticks_run_out() -> void:
 	_open_floor()
 	var fire: Vector2i = sim.protagonist.cell + 3 * Vector2i.RIGHT
-	sim.fires.ignite([fire, fire + Vector2i.RIGHT] as Array[Vector2i], 2)
+	burn([fire, fire + Vector2i.RIGHT] as Array[Vector2i], 2)
 	assert_true(sim.fires.is_burning(fire), "Burning")
 	assert_true(sim.log.last_of_kind(CombatEvents.FireStarted) != null, "The fire is logged")
 	pass_tick()
@@ -106,9 +106,41 @@ func test_fire_damages_an_enemy_every_tick_it_stands_in_it() -> void:
 	])
 	var trapped: Enemy = enemy(&"a")
 	assert_true(use_item(Items.MOLOTOV, trapped.cell), "Thrown")
-	assert_approx(trapped.hp, trapped.type.max_hp - gs.balance.molotov_fire_damage_per_tick, "The first tick of fire")
+	assert_approx(trapped.hp, trapped.type.max_hp - molotov().fire_damage_per_tick, "The first tick of fire")
 	pass_tick()
-	assert_approx(trapped.hp, trapped.type.max_hp - 2.0 * gs.balance.molotov_fire_damage_per_tick, "And the second")
+	assert_approx(trapped.hp, trapped.type.max_hp - 2.0 * molotov().fire_damage_per_tick, "And the second")
+
+
+## An enemy fenced in by low cover, which he can see over, and a fire of its own numbers on it.
+func _fenced_enemy_in(fires: Array[float]) -> Enemy:
+	scene([
+		"#########",
+		"#.......#",
+		"#&.@....#",
+		"#....L..#",
+		"#...LaL.#",
+		"#....L..#",
+		"#.......#",
+		"#########",
+	])
+	var trapped: Enemy = enemy(&"a")
+	for damage in fires:
+		var zone := FireSystem.Zone.new([trapped.cell] as Array[Vector2i], 5)
+		zone.damage_per_tick = damage
+		sim.fires.ignite(zone)
+	return trapped
+
+
+func test_a_fire_burns_with_the_numbers_its_source_gave_it() -> void:
+	var trapped: Enemy = _fenced_enemy_in([3.0])
+	pass_tick()
+	assert_approx(trapped.hp, trapped.type.max_hp - 3.0, "Its own damage, not the Molotov's")
+
+
+func test_where_fires_overlap_the_strongest_one_counts() -> void:
+	var trapped: Enemy = _fenced_enemy_in([3.0, 5.0])
+	pass_tick()
+	assert_approx(trapped.hp, trapped.type.max_hp - 5.0, "Once, at the stronger fire's damage")
 
 
 func test_a_burning_enemy_runs_for_the_nearest_safe_tile() -> void:
@@ -141,7 +173,7 @@ func test_an_enemy_outside_never_walks_into_fire() -> void:
 	], {"a": Vector2.LEFT})
 	var bystander: Enemy = enemy(&"a")
 	use_item(Items.MOLOTOV, bystander.cell + 2 * Vector2i.LEFT)
-	for _i in range(gs.balance.molotov_duration_ticks):
+	for _i in range(molotov().duration_ticks):
 		pass_tick()
 		assert_false(_burning(bystander.cell), "It stays out")
 
@@ -157,12 +189,12 @@ func test_she_pays_mana_for_every_tick_she_stands_in_fire() -> void:
 	assert_true(use_item(Items.MOLOTOV, sim.heroine.cell), "Thrown on her")
 	var after_throw: float = body.mana_total
 	pass_tick()
-	assert_approx(after_throw - body.mana_total, gs.balance.molotov_heroine_burn_mana_per_tick, "molotov_heroine_burn_mana_per_tick", 0.05)
+	assert_approx(after_throw - body.mana_total, molotov().heroine_burn_mana_per_tick, "heroine_burn_mana_per_tick", 0.05)
 
 
 func test_free_she_walks_out_of_the_fire() -> void:
 	_her_apart_from_him()
-	sim.fires.ignite((Items.MOLOTOV as MolotovItem).get_area(sim, sim.heroine.cell), gs.balance.molotov_duration_ticks)
+	burn(molotov().get_area(sim, sim.heroine.cell), molotov().duration_ticks)
 	tick_until(func() -> bool: return not _burning(sim.heroine.cell), 3)
 	assert_false(_burning(sim.heroine.cell), "By the shortest way out")
 
@@ -208,5 +240,5 @@ func test_fire_on_her_at_tier_0_is_the_only_game_over() -> void:
 
 func test_a_big_enemy_is_in_fire_when_any_of_its_tiles_burns() -> void:
 	var wide: Enemy = wide_chaser(sim.heroine.cell + Vector2i(0, 3))
-	sim.fires.ignite([wide.cell + Vector2i.RIGHT] as Array[Vector2i], 2)
+	burn([wide.cell + Vector2i.RIGHT] as Array[Vector2i], 2)
 	assert_true(sim.world.is_in_fire(wide), "Only its right tile burns")

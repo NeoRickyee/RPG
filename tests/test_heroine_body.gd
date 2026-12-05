@@ -115,13 +115,13 @@ func test_the_grab_state_follows_her_outfit_tier() -> void:
 
 
 func test_her_uniform_shields_her_from_fire_for_mana() -> void:
-	assert_true(body.apply_molotov_to_heroine(), "Clothed, she survives")
-	assert_approx(body.mana_total, 100.0 - gs.balance.molotov_heroine_shield_mana_cost, "The shield spends its mana cost")
+	assert_true(body.apply_fire_to_heroine(15.0), "Clothed, she survives")
+	assert_approx(body.mana_total, 85.0, "The shield spends the fire's mana cost")
 
 
 func test_fire_on_her_at_tier_0_is_the_game_over() -> void:
 	body.trigger_peak()
-	assert_false(body.apply_molotov_to_heroine(), "At TIER_0 nothing shields her")
+	assert_false(body.apply_fire_to_heroine(15.0), "At TIER_0 nothing shields her")
 	assert_true(sim.is_game_over and sim.log.last_of_kind(CombatEvents.GameOver) != null, "The Game Over is reported to the combat")
 
 

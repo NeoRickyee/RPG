@@ -33,7 +33,7 @@ In priority order. Answer each before the matching code is written.
 - Room traps (combat.md): the spring noise per kind of trap (with the noise system).
 - Awareness (combat.md, heroine.md): the target pip on `?` and `!`.
 - The `[F]` mark (heroine.md): the surprise-damage look and the pink-purple Peak warning (`HeroineBody.would_peak`); chase ripples count as detected once they are built.
-- Crystal (mana.md): hand-off on the 8 tiles around him (`crystal_contact_max_distance_tiles` to 1.5); a charge ends a collapse without the reset and clears the weakened ticks; a contaminated crystal transfers its charge too before its instability (`HeroineBody.absorb_crystal`).
+- Crystal (mana.md): hand-off on the 8 tiles around him (the crystal's `hand_off_range_tiles` to 1.5); a charge ends a collapse without the reset and clears the weakened ticks; a contaminated crystal transfers its charge too before its instability (`HeroineBody.absorb_crystal`).
 - He cannot use items while held or down (`UseItemAction.can_apply` does not check `is_protagonist_restrained`).
 - Grab tiers (combat.md): a grab tier on each enemy `Hold`, stepping every `grab_tier_step_ticks` and floored by her tier; grab tier 0 when she is collapsed, kept until her Peak, with no self-unpin; `grab_tier_instability_per_tick` replaces `pin_instability_per_tick`; the reset at the end of the collapse while she stays down (mana.md); `GrabState` and `HeroinePresenter.grab_escalation_level` read the grab tier.
 - Full-screen event art in combat (events.md): a cutaway UI for `EventDirector.event_started` (it auto-finishes today) that freezes the map; the sight condition, the effects and the recording land with CODE_STRUCTURE_CHECKLIST.md step 35.

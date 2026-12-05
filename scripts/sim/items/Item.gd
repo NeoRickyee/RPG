@@ -3,7 +3,8 @@ class_name Item
 extends Resource
 ## One kind of thing the protagonist carries (`docs/design/items.md`), one `.tres` per kind in `data/items/`.
 ## The file says how it is carried; a subclass says what using it does. `UseItemAction` asks the item, so a new
-## item is a new script and a new file, listed in `Items`. Its tuning numbers are in `BalanceConfig`.
+## item is a new script and a new file, listed in `Items`. Its own numbers are `@export`s of its script, tuned in
+## its file; `BalanceConfig` holds only the rules any source can trigger.
 
 enum Slot {
 	HEAVY, ## Each one carried takes a heavy slot (`Inventory.heavy_slots_max`)

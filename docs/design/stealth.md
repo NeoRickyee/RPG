@@ -114,7 +114,7 @@ A noise is a tile, a radius and what made it. Every radius is a `BalanceConfig` 
 | His sprinting step | 4 |
 | Her running step | `heroine_run_noise_radius_tiles`, 0 for now |
 | An enemy's attack: each hit it lands on her | `enemy_attack_noise_radius_tiles` (4) |
-| A Molotov impact | `molotov_noise_radius_tiles` (5) |
+| A Molotov impact | the Molotov's `noise_radius_tiles` (5) |
 | A stone | 4, for 2 ticks |
 | A Motion Doorbell | 6 |
 | Her Peak bloom | 3.5, or 2.5 for a `[Hold Close]` Peak, for one tick |

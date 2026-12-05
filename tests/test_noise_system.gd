@@ -81,7 +81,7 @@ func test_a_molotov_impact_makes_a_noise_where_it_lands() -> void:
 	inventory.add(Items.MOLOTOV)
 	var target: Vector2i = sim.protagonist.cell + Vector2i(3, 1) # Far enough that its fire misses him
 	assert_true(use_item(Items.MOLOTOV, target), "Thrown")
-	assert_true(_noises().has([target, gs.balance.molotov_noise_radius_tiles]), "molotov_noise_radius_tiles")
+	assert_true(_noises().has([target, molotov().noise_radius_tiles]), "Its noise_radius_tiles")
 
 
 func test_a_trap_springing_makes_its_kinds_noise() -> void:
