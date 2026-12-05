@@ -46,9 +46,9 @@ func test_a_light_goes_out_after_its_last_tick() -> void:
 	var source := TestLight.new(Vector2i(8, 5))
 	source.last_tick = sim.tick_count + 2
 	sim.light.add(source)
-	sim.command_wait()
+	pass_tick()
 	assert_true(sim.light.is_lit(Vector2i(8, 5)), "It lights through its last tick")
-	sim.command_wait()
+	pass_tick()
 	assert_false(sim.light.is_lit(Vector2i(8, 5)), "Then it is gone")
 
 

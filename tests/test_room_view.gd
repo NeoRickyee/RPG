@@ -305,7 +305,7 @@ func test_pawns_follow_their_units_and_hide_in_the_fog() -> void:
 	assert_false(room.pawns[in_fog].visible, "An enemy in unlit fog is not shown")
 	assert_true(room.pawns[in_light].visible, "An enemy in camera light is")
 
-	assert_true(sim.command_move(Vector2i.RIGHT), "He steps right")
+	assert_true(sim.perform(MoveAction.new(Vector2i.RIGHT)), "He steps right")
 	await wait_seconds(PawnView.STEP_SEC + 0.05) # Steps slide
 	assert_eq(_pawn_cell(room.pawns[sim.protagonist]), sim.protagonist.cell, "His pawn is where he is")
 	assert_eq(_pawn_cell(room.pawns[sim.heroine]), sim.heroine.cell, "Hers followed her")
@@ -415,12 +415,12 @@ func test_events_play_without_changing_the_sim() -> void:
 	var sim: CombatSim = room.sim
 	var guard := Enemy.new(&"guard", Vector2i(5, 7), Vector2.LEFT, [Vector2i(5, 7)])
 	sim.add_enemy(guard)
-	sim.command_wait() # He notices them
-	sim.command_wait() # And raises the alarm
+	sim.perform(WaitAction.new()) # He notices them
+	sim.perform(WaitAction.new()) # And raises the alarm
 	assert_eq(guard.state, Enemy.State.ALERT, "The guard in front of them is alerted")
 	assert_true(room.pawns[guard].visible, "And shown")
 	gs.heroine.trigger_peak()
-	sim.command_wait()
+	sim.perform(WaitAction.new())
 	assert_eq(room.overlay._blooms.size(), 1, "Her Peak shows as a bloom")
 	room.overlay._process(RoomOverlay.BLOOM_SEC + 0.1)
 	assert_eq(room.overlay._blooms.size(), 0, "Which fades out")
@@ -459,7 +459,7 @@ func test_her_scent_ring_ripples_inward_while_someone_follows_it_seen_or_not() -
 	var unseen := Enemy.new(&"unseen", Vector2i(2, 10), Vector2.DOWN, [Vector2i(2, 10)])
 	sim.add_enemy(unseen)
 	sim.heroine.stance = Heroine.Stance.HOLD_COVER # She stays where she is
-	sim.command_wait()
+	sim.perform(WaitAction.new())
 	assert_false(sim.player_sight.sees(unseen), "It is in the fog")
 	assert_eq(unseen.state, Enemy.State.SCENT_DRIFT, "It picked up her scent")
 	assert_true(room.overlay.is_scent_pulling(), "So the ripples run inward, with no direction to give it away")

@@ -28,7 +28,7 @@ func _hunter_pins_him() -> Enemy:
 	var hunter: Enemy = enemy(&"a")
 	alert(hunter, sim.protagonist)
 	remember(hunter, sim.heroine)
-	sim.command_wait()
+	pass_tick()
 	return hunter
 
 
@@ -131,7 +131,7 @@ func _chased_down_a_corridor(speed: EnemyType.ChaseSpeed) -> Enemy:
 func test_a_chaser_no_faster_than_her_never_catches_her_while_she_keeps_moving() -> void:
 	var behind: Enemy = _chased_down_a_corridor(EnemyType.ChaseSpeed.ONE_TILE)
 	for _i in range(8):
-		sim.command_move(Vector2i.RIGHT)
+		walk(Vector2i.RIGHT)
 	assert_false(sim.pins.is_held(sim.heroine), "Never caught")
 	assert_eq(sim.heroine.cell.x - behind.cell.x, 3, "It is as far behind as it started")
 
@@ -141,7 +141,7 @@ func test_a_faster_chaser_catches_her_and_pins_her_from_behind() -> void:
 	for _i in range(6):
 		if sim.pins.is_held(sim.heroine):
 			break
-		sim.command_move(Vector2i.RIGHT)
+		walk(Vector2i.RIGHT)
 	assert_eq(her_holder(), behind, "It closed the gap while she walked away from it")
 	assert_eq(sim.heroine.side_of(behind.cell), Unit.Side.BACK, "And reached her back tile")
 
@@ -156,7 +156,7 @@ func test_an_enemy_that_goes_alert_next_to_her_grabs_her_on_that_tick() -> void:
 	hold_her_still()
 	var noticing: Enemy = enemy(&"a")
 	noticing.evaluate_vision(sim.world) # Its first sighting: `?`
-	sim.command_wait()
+	pass_tick()
 	assert_eq(noticing.state, Enemy.State.ALERT, "Still in sight at the end of the tick: `!`")
 	assert_eq(her_holder(), noticing, "And it grabs her from her back tile at once")
 
@@ -196,11 +196,11 @@ func test_a_second_enemy_behind_her_pins_her_mid_fight() -> void:
 
 func test_each_pinned_tick_adds_instability_until_the_peak_ends_the_pin() -> void:
 	_pin_her_at_tier_2()
-	sim.command_wait()
+	pass_tick()
 	assert_approx(body.instability_gauge, TIER_2_INSTABILITY + gs.balance.pin_instability_per_tick, "One tick of pin_instability_per_tick")
 	assert_true(sim.pins.is_held(sim.heroine), "Still pinned below 100")
-	sim.command_wait() # 85
-	sim.command_wait() # 100: Peak
+	pass_tick() # 85
+	pass_tick() # 100: Peak
 	assert_false(sim.pins.is_held(sim.heroine), "The pin ends when instability reaches 100")
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.PEAK], "It ended by her Peak")
 	assert_approx(body.instability_gauge, 100.0, "Instability is held at 100 through the collapse")
@@ -210,7 +210,7 @@ func test_a_healthy_heroine_breaks_free_after_the_unpin_delay() -> void:
 	use_open_room()
 	pin_her()
 	var total_before: float = body.mana_total
-	sim.command_wait()
+	pass_tick()
 	assert_false(sim.pins.is_held(sim.heroine), "At TIER_4 she breaks free after one pinned tick")
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.SELF_UNPIN], "It ended by a self-unpin")
 	assert_approx(body.mana_total, total_before - gs.balance.self_unpin_mana_cost, "Which costs self_unpin_mana_cost")
@@ -220,7 +220,7 @@ func test_below_tier_3_she_cannot_break_free() -> void:
 	use_open_room()
 	body.add_instability(45.0) # TIER_3 now, but the first pinned tick adds 15 and drops her to TIER_2
 	pin_her()
-	sim.command_wait()
+	pass_tick()
 	assert_true(sim.pins.is_held(sim.heroine), "She needs a rescue")
 	assert_eq(body.get_grab_state(), HeroineBody.GrabState.GRAB_EXPOSED_CONTACT, "The grab state follows her tier")
 
@@ -230,7 +230,7 @@ func test_a_first_pin_never_reaches_hard_escalation() -> void:
 	var highest: int = 0
 	while sim.pins.is_held(sim.heroine):
 		highest = maxi(highest, int(body.get_grab_state()))
-		sim.command_wait()
+		pass_tick()
 	assert_true(highest < HeroineBody.GrabState.GRAB_HARD_ESCALATION, "It resolves at the Peak first")
 
 
@@ -246,7 +246,7 @@ func test_a_pin_holds_through_the_collapse_without_a_second_peak() -> void:
 	body.add_instability(100.0)
 	pin_her()
 	for _i in range(gs.balance.peak_recovery_cooldown_ticks - 1):
-		sim.command_wait()
+		pass_tick()
 		assert_true(sim.pins.is_held(sim.heroine), "The pin holds")
 		assert_approx(body.instability_gauge, 100.0, "The pin cannot push her past 100 while she is collapsed")
 	assert_eq(body.peak_count, 1, "No second Peak")
@@ -257,7 +257,7 @@ func test_a_pin_carries_on_under_the_normal_rules_once_she_stands_up() -> void:
 	body.add_instability(100.0)
 	pin_her()
 	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
-		sim.command_wait()
+		pass_tick()
 	assert_false(body.is_heroine_collapsed(), "She stood up")
 	assert_approx(body.mana_total, 90.0, "The Peak reset applied: 100 * 0.75 + 15")
 	assert_approx(body.instability_gauge, gs.balance.peak_instability_reset + gs.balance.pin_instability_per_tick, "The pin adds its tick on the same tick")
@@ -278,7 +278,7 @@ func test_pinned_she_stays_where_she_is_when_he_walks_away() -> void:
 	var held_on: Vector2i = sim.heroine.cell
 	body.add_instability(TIER_2_INSTABILITY)
 	_contact(&"a")
-	sim.command_move(Vector2i.RIGHT)
+	walk(Vector2i.RIGHT)
 	assert_eq(sim.heroine.cell, held_on, "She does not follow")
 	assert_true(sim.pins.is_held(sim.heroine), "Walking away does not end the pin")
 
@@ -297,7 +297,7 @@ func test_her_peak_drops_the_pinner_and_a_second_enemy_pins_her_at_once() -> voi
 	var first: Enemy = _contact(&"a")
 	assert_eq(her_holder(), first, "The first pins her from her blind spot")
 	for _i in range(3):
-		sim.command_wait()
+		pass_tick()
 	assert_false(first.is_active(), "Her Peak drops the enemy holding her")
 	assert_true(second.is_active(), "The other is neither dropped nor pushed back")
 	assert_eq(her_holder(), second, "It pins her during the collapse")
@@ -314,7 +314,7 @@ func test_an_enemy_going_for_her_never_restrains_him() -> void:
 	], {"&": Vector2.LEFT, "a": Vector2.LEFT})
 	var pinner: Enemy = chaser(&"a")
 	body.add_instability(TIER_2_INSTABILITY)
-	sim.command_wait()
+	pass_tick()
 	assert_true(sim.pins.is_held(sim.heroine), "It reaches her and pins her from behind")
 	assert_false(sim.pins.is_held(sim.protagonist), "He was in the way, not the target")
 	tick_until(func() -> bool: return not sim.pins.is_held(sim.heroine), 5)
@@ -328,14 +328,14 @@ func test_an_enemy_going_for_her_never_restrains_him() -> void:
 
 func test_stepping_onto_her_does_not_shove_the_attacker_off() -> void:
 	var pinner: Enemy = _pinned_from_her_blind_spot()
-	sim.command_move(Vector2i.LEFT)
+	walk(Vector2i.LEFT)
 	assert_true(sim.pins.is_held(sim.heroine), "She is still pinned")
 	assert_true(pinner.is_active(), "The attacker is untouched")
 
 
 func test_the_crystal_frees_her_and_its_burst_drops_her_attacker() -> void:
 	var pinner: Enemy = _pinned_from_her_blind_spot()
-	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
+	assert_true(use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
 	assert_false(sim.pins.is_held(sim.heroine), "She is free")
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.CRYSTAL], "By the crystal")
 	assert_false(pinner.is_active(), "crystal_unpin_damage drops an enemy of the standard kind")
@@ -344,7 +344,7 @@ func test_the_crystal_frees_her_and_its_burst_drops_her_attacker() -> void:
 
 func test_a_room_trap_pins_her_once_under_the_normal_rules() -> void:
 	_a_trap_between_them()
-	sim.command_wait() # She walks back to him, onto the trap
+	pass_tick() # She walks back to him, onto the trap
 	assert_true(sim.pins.is_held(sim.heroine), "The trap pins her")
 	assert_eq(sim.pins.holds_on(sim.heroine)[0].trap_id, trap().trap_id, "PinSystem records the trap as the holder")
 	assert_true(her_holder() == null, "No enemy holds her")
@@ -353,8 +353,8 @@ func test_a_room_trap_pins_her_once_under_the_normal_rules() -> void:
 
 func test_freed_from_a_trap_she_has_nobody_to_fight() -> void:
 	_a_trap_between_them()
-	sim.command_wait()
-	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
+	pass_tick()
+	assert_true(use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
 	assert_false(sim.pins.is_held(sim.heroine), "She breaks free of the trap")
 	assert_false(sim.world.is_heroine_fighting(), "A trap leaves no fight behind")
 
@@ -379,7 +379,7 @@ func test_she_frees_him_by_striking_his_attacker_from_beside_him() -> void:
 	assert_lt(hunter.hp, hunter.type.max_hp, "It took her hit")
 	assert_true(sim.protagonist.is_downed, "He stays down")
 	var his: Vector2i = sim.protagonist.cell
-	sim.command_wait()
+	pass_tick()
 	assert_true(sim.fights.has(hunter), "It comes for her over him and fights her")
 	assert_eq(hunter.cell, his, "Standing on his tile")
 	assert_eq(sim.protagonist.cell, his, "Stepped over, not shoved aside")
@@ -390,10 +390,10 @@ func test_downed_he_cannot_move_or_use_items_but_time_passes() -> void:
 	_she_comes_for_him()
 	var cell: Vector2i = sim.protagonist.cell
 	var tick: int = sim.tick_count
-	assert_false(sim.command_move(Vector2i.LEFT), "He cannot move")
+	assert_false(walk(Vector2i.LEFT), "He cannot move")
 	assert_eq(sim.protagonist.cell, cell, "He stays put")
 	assert_eq(sim.tick_count, tick + 1, "The key still advanced one tick")
-	assert_false(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He cannot use items")
+	assert_false(use_item(Items.RESONANCE_CRYSTAL), "He cannot use items")
 
 
 func test_she_wins_the_fight_and_brings_him_back_for_mana() -> void:
@@ -408,7 +408,7 @@ func test_she_wins_the_fight_and_brings_him_back_for_mana() -> void:
 	assert_true(sim.log.last_of_kind(CombatEvents.ProtagonistRevived) != null and not sim.protagonist.is_downed, "She goes to him and brings him back")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), 1, "From next to him")
 	assert_approx(mana_before_revive - body.mana_total, gs.balance.protagonist_revive_mana_cost, "For protagonist_revive_mana_cost", 0.5)
-	assert_true(sim.command_move(Vector2i.UP) or sim.command_move(Vector2i.DOWN), "He can move again")
+	assert_true(walk(Vector2i.UP) or walk(Vector2i.DOWN), "He can move again")
 
 
 func test_his_holder_lets_him_go_for_a_tier_0_heroine() -> void:
@@ -423,7 +423,7 @@ func test_his_holder_lets_him_go_for_a_tier_0_heroine() -> void:
 	alert(holder, sim.protagonist)
 	sim.pins.grab(holder, sim.protagonist)
 	body.trigger_peak() # Collapsed at TIER_0, inside its cone
-	sim.command_wait()
+	pass_tick()
 	assert_false(sim.pins.is_held(sim.protagonist), "It lets him go when it sees her at TIER_0")
 	assert_eq(holder.select_chase_target(sim.world), sim.heroine, "And goes for her")
 	tick_until(func() -> bool: return sim.pins.is_held(sim.heroine), 10)
@@ -502,7 +502,7 @@ func test_a_self_unpin_deals_self_unpin_damage_to_her_holder() -> void:
 	var holder: Enemy = _her_with_a_guard_behind(type_with_hp(60.0))
 	alert(holder, sim.heroine)
 	sim.detection.check_contact(holder)
-	sim.command_wait()
+	pass_tick()
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.SELF_UNPIN], "She broke free")
 	assert_true(holder.hp <= 60.0 - gs.balance.self_unpin_damage, "Its share of self_unpin_damage, at least")
 
@@ -523,9 +523,9 @@ func test_a_trap_lets_go_by_itself_after_its_hold_ticks() -> void:
 	body.add_instability(55.0) # Too weak to matter: she cannot break free of a trap anyway
 	trap_her()
 	for _i in range(TrapTypes.BASIC.hold_ticks - 1):
-		sim.command_wait()
+		pass_tick()
 	assert_true(sim.pins.is_held_by_trap(sim.heroine), "Held until the last tick")
-	sim.command_wait()
+	pass_tick()
 	assert_false(sim.pins.is_held(sim.heroine), "Then it lets go")
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.EXPIRED], "By itself")
 
@@ -533,8 +533,8 @@ func test_a_trap_lets_go_by_itself_after_its_hold_ticks() -> void:
 func test_she_cannot_break_free_of_a_trap_even_at_full_strength() -> void:
 	use_open_room()
 	trap_her()
-	sim.command_wait()
-	sim.command_wait()
+	pass_tick()
+	pass_tick()
 	assert_true(sim.pins.is_held(sim.heroine), "Past the unpin delay at TIER_4, still held")
 
 
@@ -585,7 +585,7 @@ func test_the_crystal_frees_her_from_a_trap() -> void:
 	use_open_room()
 	put(sim.protagonist, sim.heroine.cell + Vector2i.RIGHT)
 	trap_her()
-	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
+	assert_true(use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
 	assert_false(sim.pins.is_held(sim.heroine), "Free, a trap's hold included")
 
 
@@ -595,7 +595,7 @@ func test_freed_by_the_crystal_she_turns_to_face_a_holder_that_survived() -> voi
 	alert(holder, sim.heroine)
 	sim.detection.check_contact(holder)
 	body.add_instability(TIER_2_INSTABILITY)
-	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
+	assert_true(use_item(Items.RESONANCE_CRYSTAL), "He hands her the crystal")
 	assert_false(sim.pins.is_held(sim.heroine), "Free")
 	assert_eq(sim.heroine.side_of_unit(holder), Unit.Side.FRONT, "It is on her front tile, not her back")
 
@@ -606,7 +606,7 @@ func test_a_contaminated_crystal_bursts_for_contaminated_crystal_unpin_damage() 
 	alert(holder, sim.heroine)
 	sim.detection.check_contact(holder)
 	inventory.contaminate_crystal()
-	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "He hands her the contaminated crystal")
+	assert_true(use_item(Items.RESONANCE_CRYSTAL), "He hands her the contaminated crystal")
 	assert_false(sim.pins.is_held(sim.heroine), "It frees her too")
 	var burst := sim.log.of_kind(CombatEvents.Hit)[0] as CombatEvents.Hit
 	assert_eq(burst.target, holder, "The burst hits its holder")
@@ -626,9 +626,9 @@ func test_an_enemy_holding_him_notices_her_all_round_a_step_at_a_time() -> void:
 	alert(holder, sim.protagonist)
 	sim.detection.check_contact(holder)
 	assert_eq(his_holder(), holder, "It holds him")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(holder.awareness_level(sim.heroine), Awareness.Level.SUSPICIOUS, "Behind it, she is seen: `?`")
-	sim.command_wait()
+	pass_tick()
 	assert_true(holder.is_aware_of(sim.heroine), "Then `!`")
 
 
@@ -658,7 +658,7 @@ func _held_with_a_chaser_that_cannot_join(him_at: Vector2i) -> Enemy:
 func test_an_enemy_that_cannot_join_the_hold_waits_next_to_her_facing_her() -> void:
 	var waiting: Enemy = _held_with_a_chaser_that_cannot_join(Vector2i(7, 5)) # Behind it: out of its sight
 	tick_until(func() -> bool: return waiting.is_next_to(sim.heroine), 8)
-	sim.command_wait()
+	pass_tick()
 	assert_true(waiting.is_next_to(sim.heroine), "It stands next to her")
 	assert_false(sim.pins.is_holding(waiting), "Without holding her")
 	assert_eq(waiting.cell + Vector2i(waiting.facing), sim.heroine.cell, "Facing her")
@@ -674,8 +674,8 @@ func test_waiting_by_her_it_looks_where_it_last_saw_him_until_it_sees_he_is_gone
 	var waiting: Enemy = _held_with_a_chaser_that_cannot_join(Vector2i(4, 5)) # Below it: out of its sight both ways it will face
 	put(waiting, sim.heroine.cell + Vector2i.RIGHT, Vector2.LEFT)
 	waiting.remember(sim.protagonist, Vector2i(6, 1)) # He is not there any more
-	sim.command_wait()
+	pass_tick()
 	assert_eq(waiting.facing, Vector2.RIGHT, "It looks toward where it last saw him")
 	assert_false(waiting.knows_of(sim.protagonist), "Sees that tile empty and forgets him")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(waiting.facing, Vector2.LEFT, "Then it faces her again")

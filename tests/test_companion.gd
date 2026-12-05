@@ -48,7 +48,7 @@ func test_stepping_onto_her_swaps_places() -> void:
 	_side_by_side()
 	var his: Vector2i = sim.protagonist.cell
 	var hers: Vector2i = sim.heroine.cell
-	assert_true(sim.command_move(Vector2i.LEFT), "The step succeeds")
+	assert_true(walk(Vector2i.LEFT), "The step succeeds")
 	assert_eq(sim.protagonist.cell, hers, "He is on her cell")
 	assert_eq(sim.heroine.cell, his, "She is on his")
 
@@ -56,9 +56,9 @@ func test_stepping_onto_her_swaps_places() -> void:
 func test_she_steps_into_the_cell_he_leaves() -> void:
 	_side_by_side()
 	var his: Vector2i = sim.protagonist.cell
-	sim.command_move(Vector2i.RIGHT)
+	walk(Vector2i.RIGHT)
 	assert_eq(sim.heroine.cell, his, "One tile behind him")
-	sim.command_move(Vector2i.RIGHT)
+	walk(Vector2i.RIGHT)
 	assert_eq(sim.protagonist.cell, his + 2 * Vector2i.RIGHT, "He is two steps on")
 	assert_eq(sim.heroine.cell, his + Vector2i.RIGHT, "And she is still one tile behind")
 
@@ -104,7 +104,7 @@ func test_separated_she_walks_back_and_settles_next_to_him() -> void:
 	_seven_tiles_apart()
 	for _i in range(12):
 		var before: Vector2i = sim.heroine.cell
-		sim.command_wait()
+		pass_tick()
 		assert_true(map.manhattan_distance(before, sim.heroine.cell) <= 2, "Two steps a tick at most: she never teleports")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), gs.balance.companion_leash_tiles, "She ends up next to him")
 
@@ -117,7 +117,7 @@ func test_running_at_80_energy_a_step_she_catches_up_with_him_walking() -> void:
 		"###############",
 	])
 	for _i in range(8):
-		sim.command_move(Vector2i.RIGHT)
+		walk(Vector2i.RIGHT)
 	assert_eq(map.manhattan_distance(sim.protagonist.cell, sim.heroine.cell), 1, "Three tiles behind, she is next to him after eight steps")
 
 
@@ -145,7 +145,7 @@ func test_she_regroups_around_an_enemy_and_never_drops_it() -> void:
 	for _i in range(30):
 		if map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell) == 1:
 			break
-		sim.command_wait()
+		pass_tick()
 		assert_true(map.manhattan_distance(sim.heroine.cell, blocker.cell) > 1, "She keeps out of its reach")
 		assert_true(blocker.is_active(), "She does not attack on the way")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), 1, "She gets back to him")
@@ -176,7 +176,7 @@ func test_she_waits_at_the_edge_of_a_cone_she_sees() -> void:
 	var hers: Vector2i = sim.heroine.cell
 	set_energy(sim.heroine, 60) # Enough for two steps this tick
 	assert_eq(sim.companion.get_preview_cells(sim.world), [hers, hers + Vector2i.RIGHT] as Array[Vector2i], "Her preview stops after one tile")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.heroine.cell, hers + Vector2i.RIGHT, "And so does she")
 	assert_eq(cone_guard.state, Enemy.State.PATROL, "The guard never saw her")
 
@@ -194,7 +194,7 @@ func test_she_walks_into_a_cone_she_has_never_seen() -> void:
 	], {"a": Vector2.LEFT, "&": Vector2.LEFT}, {"a": short_sighted})
 	assert_null(sim.heroine.known(enemy(&"a")), "She has not seen it")
 	set_energy(sim.heroine, 60)
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.heroine.cell, Vector2i(5, 2), "Two steps, the second into its cone")
 
 
@@ -222,13 +222,13 @@ func _a_remembered_cone_ahead(still: bool) -> void:
 
 func test_she_waits_at_the_remembered_cone_of_a_guard_she_saw_standing_still() -> void:
 	_a_remembered_cone_ahead(true)
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.heroine.cell, Vector2i(3, 2), "A guard on post: she remembers it and waits")
 
 
 func test_she_does_not_stop_for_the_remembered_cone_of_a_moving_enemy() -> void:
 	_a_remembered_cone_ahead(false)
-	sim.command_wait()
+	pass_tick()
 	assert_gt(sim.heroine.cell.x, 3, "With no way round, she walks on")
 
 
@@ -248,7 +248,7 @@ func test_she_judges_a_cone_where_its_enemy_will_be_after_its_move() -> void:
 	walker.patrol_waypoints = [Vector2i(9, 2), Vector2i(5, 2)] as Array[Vector2i]
 	assert_false(walker.sees_cell(sim.world, Vector2i(5, 2)), "Its cone does not reach (5,2) yet")
 	set_energy(sim.heroine, 60)
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.heroine.cell, Vector2i(4, 2), "She stops short of where its cone will be")
 
 
@@ -263,12 +263,12 @@ func test_she_takes_no_step_at_weakened_speed_on_the_tick_she_stands_up() -> voi
 	var fell_on: Vector2i = sim.heroine.cell
 	body.trigger_peak()
 	for _i in range(gs.balance.peak_recovery_cooldown_ticks - 1):
-		sim.command_wait()
+		pass_tick()
 	assert_eq(sim.heroine.cell, fell_on, "Collapsed, she stays where she fell")
-	sim.command_wait() # She stands up: a weakened step costs 160, more than one tick's energy
+	pass_tick() # She stands up: a weakened step costs 160, more than one tick's energy
 	assert_true(body.is_heroine_weakened(), "She stood up weakened")
 	assert_eq(sim.heroine.cell, fell_on, "No step yet")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(map.manhattan_distance(fell_on, sim.heroine.cell), 1, "One step on the next tick")
 
 
@@ -280,7 +280,7 @@ func test_separated_from_him_while_following_she_runs() -> void:
 func test_next_to_him_she_walks_one_tile_a_tick() -> void:
 	_side_by_side()
 	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_walk_energy_cost, "The walk cost")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(_heroine_actions_next_tick(), 1, "Which is exactly one step a tick")
 
 
@@ -311,7 +311,7 @@ func test_she_runs_to_free_him_in_any_stance() -> void:
 
 func test_the_stance_switches_while_she_could_see_him() -> void:
 	_side_by_side()
-	assert_true(sim.command_toggle_heroine_mode(), "Next to him")
+	assert_true(toggle_stance(), "Next to him")
 	assert_eq(sim.heroine.stance, Heroine.Stance.HOLD_COVER, "She holds cover")
 
 
@@ -323,7 +323,7 @@ func test_the_stance_does_not_switch_behind_a_pillar() -> void:
 		"#.....#",
 		"#######",
 	])
-	assert_false(sim.command_toggle_heroine_mode(), "No line of sight")
+	assert_false(toggle_stance(), "No line of sight")
 	assert_eq(sim.heroine.stance, Heroine.Stance.PASSIVE_FOLLOW, "Unchanged")
 
 
@@ -334,7 +334,7 @@ func test_the_stance_does_not_switch_beyond_her_vision_range() -> void:
 		"#............#",
 		"##############",
 	])
-	assert_false(sim.command_toggle_heroine_mode(), "Ten tiles apart, nothing in between")
+	assert_false(toggle_stance(), "Ten tiles apart, nothing in between")
 
 
 func test_the_stance_switches_whichever_way_she_faces() -> void:
@@ -346,7 +346,7 @@ func test_the_stance_switches_whichever_way_she_faces() -> void:
 		"#.&.#",
 		"#####",
 	], {"&": Vector2.DOWN}) # Her back to him
-	assert_true(sim.command_toggle_heroine_mode(), "Her cone could reach him if she turned")
+	assert_true(toggle_stance(), "Her cone could reach him if she turned")
 
 
 func test_hold_close_next_to_cover_hides_her_scent() -> void:
@@ -358,7 +358,7 @@ func test_hold_close_next_to_cover_hides_her_scent() -> void:
 		"#....#",
 		"######",
 	])
-	assert_true(sim.command_hold_close(true), "Next to a pillar")
+	assert_true(hold_close(true), "Next to a pillar")
 	assert_approx(body.aura_scent_radius, 0.0, "Her scent is gone at once")
 
 
@@ -373,7 +373,7 @@ func test_there_is_no_hold_close_on_open_floor() -> void:
 		"#.....#",
 		"#######",
 	])
-	assert_false(sim.command_hold_close(true), "Nothing to hide behind")
+	assert_false(hold_close(true), "Nothing to hide behind")
 
 
 # ==============================================================================
@@ -383,7 +383,7 @@ func test_there_is_no_hold_close_on_open_floor() -> void:
 func test_a_dash_strike_drops_a_lit_unalerted_enemy_from_the_tile_next_to_it() -> void:
 	var target: Enemy = _lit_guard()
 	assert_true(sim.world.is_cell_lit(target.cell), "The wall camera lights it")
-	assert_true(sim.command_dash(), "[F] fires")
+	assert_true(dash_strike(), "[F] fires")
 	assert_false(target.is_active(), "It drops at once")
 	assert_eq(sim.heroine.cell, target.cell + Vector2i.LEFT, "She lands on the tile next to it on her side, not on its own")
 	assert_eq(sim.heroine.facing, Vector2.RIGHT, "Facing it")
@@ -401,7 +401,7 @@ func test_a_dash_strike_lands_on_a_tile_that_shares_an_edge_with_the_enemy() -> 
 		"############",
 	], {"a": Vector2.DOWN})
 	var target: Enemy = enemy(&"a")
-	assert_true(sim.command_dash(), "[F] fires")
+	assert_true(dash_strike(), "[F] fires")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, target.cell), 1, "Next to it, not diagonal to it")
 	assert_eq(sim.heroine.facing, Vector2(target.cell - sim.heroine.cell), "Facing it")
 
@@ -428,7 +428,7 @@ func test_no_dash_strike_without_a_free_tile_next_to_the_enemy() -> void:
 	var hers: Vector2i = sim.heroine.cell
 	assert_eq(sim.companion.dash_strike_landing(sim.world, enemy(&"a")), Grid.NO_CELL, "Nowhere to land")
 	assert_false(sim.companion.can_dash_strike(sim.world, enemy(&"a"), true), "So no Dash-Strike on it")
-	assert_true(sim.command_dash(), "[F] takes the guard she can reach instead")
+	assert_true(dash_strike(), "[F] takes the guard she can reach instead")
 	assert_eq(sim.heroine.cell, enemy(&"b").cell + Vector2i.LEFT, "Next to that one")
 	assert_ne(sim.heroine.cell, hers, "She never stays put and starts a fight from afar")
 
@@ -437,7 +437,7 @@ func test_the_dash_strike_happens_on_the_key_press_and_passes_no_tick() -> void:
 	var target: Enemy = _lit_guard()
 	var hers: Vector2i = sim.heroine.cell
 	var start_tick: int = sim.tick_count
-	assert_true(sim.command_dash(target), "[F] on it")
+	assert_true(dash_strike(target), "[F] on it")
 	assert_eq(sim.tick_count, start_tick, "No time passes")
 	assert_ne(sim.heroine.cell, hers, "She has Dashed")
 	assert_false(target.is_active(), "And struck")
@@ -445,31 +445,31 @@ func test_the_dash_strike_happens_on_the_key_press_and_passes_no_tick() -> void:
 
 func test_the_dash_strike_uses_up_her_next_turn() -> void:
 	_lit_guard()
-	assert_true(sim.command_dash(), "[F]")
+	assert_true(dash_strike(), "[F]")
 	var landed: Vector2i = sim.heroine.cell
-	sim.command_move(Vector2i.LEFT)
+	walk(Vector2i.LEFT)
 	assert_eq(sim.heroine.cell, landed, "She does not follow him on the next tick")
-	sim.command_move(Vector2i.LEFT)
+	walk(Vector2i.LEFT)
 	assert_ne(sim.heroine.cell, landed, "The tick after, she does")
 
 
 func test_his_action_after_the_dash_strike_is_his_own() -> void:
 	_lit_guard()
 	var his: Vector2i = sim.protagonist.cell
-	assert_true(sim.command_dash(), "[F]")
-	assert_true(sim.command_move(Vector2i.LEFT), "He still moves")
+	assert_true(dash_strike(), "[F]")
+	assert_true(walk(Vector2i.LEFT), "He still moves")
 	assert_eq(sim.protagonist.cell, his + Vector2i.LEFT, "One step, as without [F]")
 
 
 func test_a_dash_strike_on_an_enemy_next_to_her_also_uses_up_her_next_turn() -> void:
 	var tough: Enemy = _lit_guard(type_with_hp(gs.balance.assassination_damage * 3.0))
 	put(sim.heroine, tough.cell + Vector2i.LEFT)
-	assert_true(sim.command_dash(tough), "[F] on the enemy next to her")
+	assert_true(dash_strike(tough), "[F] on the enemy next to her")
 	assert_eq(body.heroine_dash_cd, 0, "A strike without a Dash")
 	assert_true(sim.heroine.turn_spent, "Her next turn is used up")
-	assert_false(sim.command_dash(tough), "So a second [F] waits for the tick")
+	assert_false(dash_strike(tough), "So a second [F] waits for the tick")
 	var hp: float = tough.hp
-	sim.command_wait()
+	pass_tick()
 	assert_approx(tough.hp, hp, "Nor does she strike in the fight that tick")
 
 
@@ -479,7 +479,7 @@ func test_there_is_no_dash_strike_while_she_is_held() -> void:
 	alert(z, sim.heroine)
 	sim.pins.grab(z, sim.heroine)
 	assert_null(sim.get_dash_target(), "No [F] mark")
-	assert_false(sim.command_dash(), "And [F] does nothing")
+	assert_false(dash_strike(), "And [F] does nothing")
 
 
 ## Two guards she could Dash-Strike: `a` 4 tiles to her right, `b` farther, up by the camera.
@@ -511,7 +511,7 @@ func test_tab_cycles_through_every_target_and_back() -> void:
 func test_the_dash_strike_goes_to_the_chosen_target() -> void:
 	_two_targets()
 	sim.cycle_dash_target()
-	assert_true(sim.command_dash(), "[F]")
+	assert_true(dash_strike(), "[F]")
 	assert_false(enemy(&"b").is_active(), "The one the player picked")
 	assert_true(enemy(&"a").is_active(), "Not the nearest")
 
@@ -519,7 +519,7 @@ func test_the_dash_strike_goes_to_the_chosen_target() -> void:
 func test_the_chosen_target_is_kept_until_she_cannot_strike_it() -> void:
 	_two_targets()
 	sim.cycle_dash_target()
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.get_dash_target(), enemy(&"b"), "Kept across a tick")
 	sim.damage_enemy(enemy(&"b"), 1000.0)
 	assert_eq(sim.get_dash_target(), enemy(&"a"), "Once it is down, the aim moves to the nearest she can strike")
@@ -534,11 +534,11 @@ func test_a_second_dash_strike_is_refused_during_the_cooldown() -> void:
 		"#..........#",
 		"############",
 	], {"a": Vector2.DOWN, "b": Vector2.UP})
-	assert_true(sim.command_dash(), "The first [F]")
-	sim.command_wait()
+	assert_true(dash_strike(), "The first [F]")
+	pass_tick()
 	var tick_after_first: int = sim.tick_count
 	var hers: Vector2i = sim.heroine.cell
-	assert_false(sim.command_dash(), "The second is refused")
+	assert_false(dash_strike(), "The second is refused")
 	assert_eq(sim.tick_count, tick_after_first, "And passes no time")
 	assert_eq(sim.heroine.cell, hers, "She stays where she landed")
 	assert_ne(enemy(&"a").is_active(), enemy(&"b").is_active(), "One guard dropped, the other is untouched")
@@ -546,7 +546,7 @@ func test_a_second_dash_strike_is_refused_during_the_cooldown() -> void:
 
 func test_a_dash_costs_mana_and_starts_the_cooldown() -> void:
 	_lit_guard()
-	sim.command_dash()
+	dash_strike()
 	assert_approx(body.mana_total, 100.0 - gs.balance.heroine_dash_mana_cost, "heroine_dash_mana_cost")
 	assert_eq(body.heroine_dash_cd, gs.balance.heroine_dash_cooldown_ticks, "The full cooldown, counted from the next tick")
 	assert_false(DashAction.is_ready(sim.world), "No second Dash until it runs out")
@@ -580,7 +580,7 @@ func test_a_dash_strike_on_an_alerted_enemy_is_a_normal_hit() -> void:
 	var lit: Enemy = _lit_guard()
 	alert(lit, sim.heroine)
 	assert_true(sim.companion.can_dash_strike(sim.world, lit, true), "Awareness does not refuse it")
-	assert_true(sim.command_dash(lit), "[F] fires")
+	assert_true(dash_strike(lit), "[F] fires")
 	assert_approx(
 		lit.hp, lit.type.max_hp - gs.balance.heroine_attack_damage * gs.balance.alerted_damage_multiplier, "Her normal hit"
 	)
@@ -604,7 +604,7 @@ func test_a_prop_on_the_straight_run_stops_the_dash() -> void:
 	], {"a": Vector2.DOWN})
 	var hers: Vector2i = sim.heroine.cell
 	assert_false(sim.companion.can_dash_strike(sim.world, enemy(&"a"), true), "A prop in between")
-	assert_false(sim.command_dash(), "[F] does nothing")
+	assert_false(dash_strike(), "[F] does nothing")
 	assert_eq(sim.heroine.cell, hers, "She stays where she is")
 
 
@@ -622,7 +622,7 @@ func test_a_prop_beside_the_straight_run_does_not_stop_the_dash() -> void:
 
 func test_a_strong_enemy_survives_the_strike_and_the_fight_goes_on() -> void:
 	var tough: Enemy = _lit_guard(type_with_hp(gs.balance.assassination_damage * 2.0))
-	assert_true(sim.command_dash(), "[F] fires")
+	assert_true(dash_strike(), "[F] fires")
 	assert_true(tough.is_active(), "More HP than assassination_damage: it stands")
 	assert_approx(tough.hp, tough.type.max_hp - gs.balance.assassination_damage, "One strike that tick: the exchange adds none")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, tough.cell), 1, "She lands next to it")
@@ -645,7 +645,7 @@ func test_after_a_self_unpin_she_dashes_to_where_every_enemy_is_in_front_of_her(
 	sim.detection.check_contact(chaser(&"a")) # In front of her: a fight
 	sim.detection.check_contact(chaser(&"b")) # Behind her: a pin
 	var mana_before: float = body.mana_total
-	sim.command_wait() # She breaks free and dashes on the same tick
+	pass_tick() # She breaks free and dashes on the same tick
 	assert_false(sim.pins.is_held(sim.heroine), "She broke free")
 	assert_ne(sim.heroine.cell, held_on, "She is no longer between them")
 	assert_true(DashAction.reaches(sim.world, held_on, sim.heroine.cell), "Within Dash range and a clear run of where she was")
@@ -678,16 +678,16 @@ func _a_chaser_behind_her() -> Enemy:
 func test_holding_cover_she_turns_to_a_chaser_she_hears_behind_her() -> void:
 	_a_chaser_behind_her()
 	hold_her_still()
-	sim.command_wait() # She hears its steps
-	sim.command_wait() # And turns to it before it reaches her
+	pass_tick() # She hears its steps
+	pass_tick() # And turns to it before it reaches her
 	assert_lt(sim.heroine.facing.x, 0.0, "She faces it")
 	assert_false(sim.pins.is_held(sim.heroine), "So it meets her front, not her back")
 
 
 func test_following_him_she_does_not_turn_to_a_chaser_behind_her() -> void:
 	_a_chaser_behind_her()
-	sim.command_wait()
-	sim.command_wait()
+	pass_tick()
+	pass_tick()
 	assert_eq(sim.heroine.facing, Vector2.RIGHT, "The [F] mark on it is the player's answer")
 
 
@@ -702,7 +702,7 @@ func test_she_stays_in_a_fight_she_wins() -> void:
 	])
 	sim.fights.start(enemy(&"a"))
 	var hers: Vector2i = sim.heroine.cell
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.heroine.cell, hers, "She stays")
 	assert_eq(body.heroine_dash_cd, 0, "And spends no Dash")
 
@@ -722,7 +722,7 @@ func test_she_dashes_out_of_a_fight_that_would_take_her_from_behind() -> void:
 	var hers: Vector2i = sim.heroine.cell
 	var stay := FightForecast.new(sim.world, hers, sim.heroine.facing)
 	assert_eq(stay.result, FightForecast.Result.BACK, "Staying, the second one reaches her back tile")
-	sim.command_wait()
+	pass_tick()
 	assert_ne(sim.heroine.cell, hers, "She Dashes out")
 	assert_eq(body.heroine_dash_cd, gs.balance.heroine_dash_cooldown_ticks, "A normal Dash")
 
@@ -731,7 +731,7 @@ func test_a_dash_strike_that_peaks_her_drops_the_strike() -> void:
 	var target: Enemy = _lit_guard()
 	body.mana_total = gs.balance.heroine_dash_mana_cost
 	body.mana_current = gs.balance.heroine_dash_mana_cost
-	assert_true(sim.command_dash(), "[F] fires")
+	assert_true(dash_strike(), "[F] fires")
 	assert_true(body.is_heroine_collapsed(), "Paying for the Dash Peaks her")
 	assert_eq(target.hp, target.type.max_hp, "And the strike is dropped")
 
@@ -759,13 +759,13 @@ func _a_chaser_after_him(rows_above: int = 2) -> Enemy:
 
 func test_she_dash_strikes_a_chaser_whose_next_move_reaches_him() -> void:
 	var a: Enemy = _a_chaser_after_him()
-	sim.command_wait()
+	pass_tick()
 	assert_false(a.is_active(), "She drops it before it gets to him")
 	assert_false(sim.pins.is_held(sim.protagonist), "He is free")
 
 
 func test_she_does_not_protect_him_earlier_than_that() -> void:
 	var a: Enemy = _a_chaser_after_him(4)
-	sim.command_wait()
+	pass_tick()
 	assert_true(a.is_active(), "Its next move does not reach him yet")
 	assert_eq(body.heroine_dash_cd, 0, "So she spends no Dash")

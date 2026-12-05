@@ -340,47 +340,6 @@ func on_heroine_freed(last_holder: Enemy) -> void:
 
 
 # ==============================================================================
-# Player commands: one call per input, each a thin wrapper around `perform`
-# ==============================================================================
-
-## Moves him one tile. While he is held or down, a direction key passes a tick without moving him.
-func command_move(move_delta: Vector2i) -> bool:
-	if pins.is_held(protagonist) or protagonist.is_downed:
-		perform(WaitAction.new())
-		return false
-	return perform(MoveAction.new(move_delta))
-
-
-func command_wait() -> void:
-	perform(WaitAction.new())
-
-
-## Returns whether the stance changed.
-func command_toggle_heroine_mode() -> bool:
-	return perform(StanceOrder.new())
-
-
-## Returns whether `[Hold Close]` is active afterwards (always false while she is pinned).
-func command_hold_close(enabled: bool) -> bool:
-	return perform(HoldCloseOrder.new(enabled)) and body.is_holding_close
-
-
-## `[F]`: orders her to Dash-Strike `target` on her next turn (the first enemy she could, when none is given).
-## Returns whether the order was given.
-func command_dash(target: Enemy = null) -> bool:
-	return perform(DashStrikeOrder.new(target if target != null else get_dash_target()))
-
-
-## He frees her from the trap holding her, from next to her. Returns whether he did.
-func command_free_from_trap() -> bool:
-	return perform(FreeFromTrapOrder.new())
-
-
-func command_use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
-	return perform(UseItemAction.new(item, target_cell))
-
-
-# ==============================================================================
 # The `[F]` target
 # ==============================================================================
 

@@ -28,7 +28,7 @@ func test_a_self_unpin_turns_the_pin_into_a_fight() -> void:
 	var pinner: Enemy = chaser(&"a") # Above her while she faces down: her back tile
 	sim.detection.check_contact(pinner)
 	assert_true(sim.pins.is_held(sim.heroine), "Pinned from behind")
-	sim.command_wait()
+	pass_tick()
 	assert_false(sim.pins.is_held(sim.heroine), "At TIER_4 she breaks free")
 	assert_true(sim.fights.has(pinner), "Her attacker is now fighting her")
 	assert_true(sim.world.is_heroine_fighting(), "And she it")
@@ -45,14 +45,14 @@ func test_breaking_free_she_turns_to_face_her_attacker() -> void:
 	], {"&": Vector2.DOWN})
 	var pinner: Enemy = chaser(&"a")
 	sim.detection.check_contact(pinner)
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.heroine.side_of(pinner.cell), Unit.Side.FRONT, "It is on her front tile")
 	assert_false(sim.pins.is_held(sim.heroine), "So it does not pin her again at the end of the tick")
 
 
 func test_each_exchange_deals_her_attack_damage_scaled_for_an_alerted_target() -> void:
 	var enemy: Enemy = _fighter()
-	sim.command_wait()
+	pass_tick()
 	var hit: float = gs.balance.heroine_attack_damage * gs.balance.alerted_damage_multiplier
 	assert_approx(enemy.hp, enemy.type.max_hp - hit, "One exchange, one hit")
 	var logged := sim.log.last_of_kind(CombatEvents.Hit) as CombatEvents.Hit
@@ -62,8 +62,8 @@ func test_each_exchange_deals_her_attack_damage_scaled_for_an_alerted_target() -
 func test_she_stays_where_she_is_while_she_fights() -> void:
 	_fighter()
 	var fought_on: Vector2i = sim.heroine.cell
-	sim.command_move(Vector2i.RIGHT)
-	sim.command_move(Vector2i.RIGHT)
+	walk(Vector2i.RIGHT)
+	walk(Vector2i.RIGHT)
 	assert_eq(sim.heroine.cell, fought_on, "She does not follow him")
 
 
@@ -91,7 +91,7 @@ func test_a_long_fight_drains_her_to_a_peak_that_drops_nobody() -> void:
 	assert_true(body.is_heroine_collapsed(), "Its hits drained her to a Peak")
 	assert_true(brute.is_active(), "A Peak from hits has no discharge")
 	assert_false(sim.world.is_heroine_fighting(), "The fight breaks off")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(her_holder(), brute, "On its next turn it makes contact and, as she is collapsed, pins her")
 
 
@@ -116,7 +116,7 @@ func test_an_enemy_that_arrives_hits_once_that_tick_after_her_strike() -> void:
 	var arriving: Enemy = chaser(&"a")
 	var events: Array[CombatEvent] = []
 	sim.tick_completed.connect(func(_tick: int, logged: Array[CombatEvent]) -> void: events.append_array(logged))
-	sim.command_wait()
+	pass_tick()
 	assert_true(sim.fights.has(arriving), "It reached her front tile and fights her")
 	var hits: Array = _hits(events)
 	assert_eq(hits.size(), 2, "One strike each")
@@ -138,7 +138,7 @@ func test_a_hit_from_her_front_tile_costs_her_less_than_one_from_her_side_or_bac
 		sim.detection.check_contact(chaser(id))
 	var events: Array[CombatEvent] = []
 	sim.tick_completed.connect(func(_tick: int, logged: Array[CombatEvent]) -> void: events.append_array(logged))
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.heroine.facing, Vector2.UP, "She faces the one she strikes")
 	var full: float = enemy(&"a").type.attack_mana_cost
 	var cost_by: Dictionary = {}
@@ -160,7 +160,7 @@ func test_a_fighter_she_turns_her_back_on_pins_her() -> void:
 	])
 	for id: StringName in [&"b", &"a", &"c"]:
 		sim.detection.check_contact(chaser(id))
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.heroine.side_of(enemy(&"c").cell), Unit.Side.BACK, "Striking b turned her back to c")
 	assert_eq(her_holder(), enemy(&"c"), "At the end of the tick c pins her")
 

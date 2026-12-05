@@ -50,7 +50,7 @@ func test_a_crystal_is_not_thrown_beyond_its_range() -> void:
 		"###########",
 	])
 	gs.balance.crystal_throw_range_tiles = 4.0
-	assert_false(sim.command_use_item(Items.RESONANCE_CRYSTAL), "Six tiles is too far")
+	assert_false(use_item(Items.RESONANCE_CRYSTAL), "Six tiles is too far")
 	assert_approx(inventory.crystal_charge, 100.0, "The charge is kept")
 
 
@@ -62,7 +62,7 @@ func test_a_crystal_is_not_thrown_without_a_clear_line() -> void:
 		"#.......#",
 		"#########",
 	])
-	assert_false(sim.command_use_item(Items.RESONANCE_CRYSTAL), "No line of sight")
+	assert_false(use_item(Items.RESONANCE_CRYSTAL), "No line of sight")
 
 
 func test_a_thrown_crystal_gives_her_its_whole_charge() -> void:
@@ -73,14 +73,14 @@ func test_a_thrown_crystal_gives_her_its_whole_charge() -> void:
 		"########",
 	])
 	body.spend_mana(60.0)
-	assert_true(sim.command_use_item(Items.RESONANCE_CRYSTAL), "Three tiles, clear line")
+	assert_true(use_item(Items.RESONANCE_CRYSTAL), "Three tiles, clear line")
 	assert_approx(body.mana_total, 100.0, "Her mana is refilled up to mana_max")
 	assert_approx(inventory.crystal_charge, 0.0, "The crystal is empty")
 
 
 func test_an_empty_crystal_does_nothing() -> void:
 	inventory.set_crystal_charge(0.0)
-	assert_false(sim.command_use_item(Items.RESONANCE_CRYSTAL), "Nothing to give")
+	assert_false(use_item(Items.RESONANCE_CRYSTAL), "Nothing to give")
 
 
 # ==============================================================================
@@ -91,24 +91,24 @@ func test_a_molotov_burns_three_by_three_for_its_duration() -> void:
 	_open_floor()
 	var target: Vector2i = sim.protagonist.cell + 2 * Vector2i.RIGHT
 	assert_eq((Items.MOLOTOV as MolotovItem).get_area(sim, target).size(), 9, "One tile around the impact, on open floor")
-	assert_true(sim.command_use_item(Items.MOLOTOV, target), "Thrown")
+	assert_true(use_item(Items.MOLOTOV, target), "Thrown")
 	assert_eq(inventory.count(Items.MOLOTOV), 0, "It is used up")
 	for _i in range(gs.balance.molotov_duration_ticks - 2):
-		sim.command_wait()
+		pass_tick()
 	assert_true(sim.world.is_burning(target), "Still burning on its last tick")
-	sim.command_wait()
+	pass_tick()
 	assert_false(sim.world.is_burning(target), "Out after molotov_duration_ticks, the tick of the throw included")
 
 
 func test_he_never_throws_a_molotov_that_would_burn_him() -> void:
 	_open_floor()
-	assert_false(sim.command_use_item(Items.MOLOTOV, sim.protagonist.cell + Vector2i.RIGHT), "One tile away the fire would cover his own")
+	assert_false(use_item(Items.MOLOTOV, sim.protagonist.cell + Vector2i.RIGHT), "One tile away the fire would cover his own")
 	assert_eq(inventory.count(Items.MOLOTOV), 1, "A refused throw keeps the Molotov")
 
 
 func test_fire_on_the_enemy_holding_her_breaks_the_pin() -> void:
 	var pinner: Enemy = _pinned_with_him_in_reach()
-	assert_true(sim.command_use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim)), "Thrown at whoever holds her")
+	assert_true(use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim)), "Thrown at whoever holds her")
 	assert_false(sim.pins.is_held(sim.heroine), "It lets go")
 	assert_true(sim.world.is_burning(pinner.cell) and sim.world.is_cell_lit(pinner.cell), "Its cell burns and gives light")
 	assert_false(sim.pins.is_held(sim.heroine), "An enemy standing in fire does not grab her again")
@@ -117,6 +117,6 @@ func test_fire_on_the_enemy_holding_her_breaks_the_pin() -> void:
 func test_fire_reaching_her_is_absorbed_by_her_uniform() -> void:
 	_pinned_with_him_in_reach()
 	var total_before: float = body.mana_total
-	sim.command_use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim))
+	use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim))
 	assert_true(body.mana_total <= total_before - gs.balance.molotov_heroine_shield_mana_cost + 0.01, "For molotov_heroine_shield_mana_cost")
 	assert_false(sim.is_game_over, "Clothed: no Game Over")

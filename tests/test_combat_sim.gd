@@ -35,7 +35,7 @@ func test_a_blocked_step_costs_no_time() -> void:
 		"#.....#",
 		"#######",
 	])
-	assert_false(sim.command_move(Vector2i.DOWN), "A chair row is not entered across its axis")
+	assert_false(walk(Vector2i.DOWN), "A chair row is not entered across its axis")
 	assert_eq(sim.tick_count, 0, "No tick passed")
 
 
@@ -47,7 +47,7 @@ func test_he_enters_a_chair_row_along_its_axis() -> void:
 		"#.....#",
 		"#######",
 	])
-	assert_true(sim.command_move(Vector2i.RIGHT), "From the side")
+	assert_true(walk(Vector2i.RIGHT), "From the side")
 	assert_eq(sim.protagonist.cell, Vector2i(3, 2), "He is on the chair row")
 
 
@@ -58,7 +58,7 @@ func test_a_step_takes_one_tick() -> void:
 		"#....#",
 		"######",
 	])
-	sim.command_move(Vector2i.RIGHT)
+	walk(Vector2i.RIGHT)
 	assert_eq(sim.tick_count, 1, "Walking is one tile per tick")
 
 
@@ -69,7 +69,7 @@ func test_stepping_into_contaminated_water_spoils_the_crystal_he_carries() -> vo
 		"#....#",
 		"######",
 	])
-	sim.command_move(Vector2i.RIGHT)
+	walk(Vector2i.RIGHT)
 	assert_true(inventory.crystal_is_contaminated, "The charged crystal is contaminated")
 
 
@@ -127,7 +127,7 @@ func test_an_enemy_noticing_her_is_logged_on_the_tick_it_happens() -> void:
 		"########",
 	], {"a": Vector2.LEFT})
 	hold_her_still()
-	sim.command_wait()
+	pass_tick()
 	var change := sim.log.last_of_kind(CombatEvents.AwarenessChanged) as CombatEvents.AwarenessChanged
 	assert_true(change != null and change.enemy == enemy(&"a"), "Its change is logged")
 	assert_eq([change.from_state, change.to_state], [Enemy.State.SCENT_DRIFT, Enemy.State.SUSPICIOUS], "From the drift her scent started that tick to ?")
@@ -150,7 +150,7 @@ func test_a_state_change_is_logged_once() -> void:
 func test_a_free_order_is_logged_and_reported_without_a_tick() -> void:
 	var reported: Array[CombatEvent] = []
 	sim.changed.connect(func(events: Array[CombatEvent]) -> void: reported.append_array(events))
-	sim.command_toggle_heroine_mode()
+	toggle_stance()
 	assert_eq(sim.tick_count, 0, "No tick passed")
 	assert_eq(reported.size(), 1, "The order reports what it logged")
 	assert_true(reported[0] is CombatEvents.StanceChanged, "Her stance change")
@@ -193,7 +193,7 @@ func test_a_turn_that_comes_with_an_action_is_logged() -> void:
 
 
 func test_a_step_that_changes_the_facing_is_logged_as_a_turn() -> void:
-	sim.command_move(Vector2i.DOWN)
+	walk(Vector2i.DOWN)
 	var turns: Array[CombatEvents.Turned] = _turns_of(sim.protagonist)
 	assert_eq(turns.size(), 1, "Stepping down turns him down")
 	assert_eq(turns[0].to_facing, Vector2.DOWN, "To the way he stepped")

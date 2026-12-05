@@ -92,6 +92,6 @@ func test_a_held_protagonists_direction_key_advances_a_tick_without_moving_him()
 	hold_him()
 	var cell: Vector2i = sim.protagonist.cell
 	var tick: int = sim.tick_count
-	assert_false(sim.command_move(Vector2i.LEFT), "He does not move")
+	assert_false(walk(Vector2i.LEFT), "He does not move")
 	assert_eq(sim.protagonist.cell, cell, "He stays on his cell")
 	assert_eq(sim.tick_count, tick + 1, "One tick passed")

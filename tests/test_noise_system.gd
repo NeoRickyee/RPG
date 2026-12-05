@@ -25,24 +25,24 @@ func _noises() -> Array:
 
 func test_his_walking_step_right_behind_a_guard_makes_it_investigate() -> void:
 	var guard_a: Enemy = _a_guard_with_him_behind()
-	sim.command_move(Vector2i.RIGHT)
-	sim.command_move(Vector2i.RIGHT) # Now on the tile next to it
+	walk(Vector2i.RIGHT)
+	walk(Vector2i.RIGHT) # Now on the tile next to it
 	assert_eq(guard_a.state, Enemy.State.INVESTIGATE, "It heard him")
 	assert_eq(guard_a.investigate_target_cell, sim.protagonist.cell, "And heads for where the step was")
 
 
 func test_a_step_two_tiles_away_is_not_heard() -> void:
 	var guard_a: Enemy = _a_guard_with_him_behind()
-	sim.command_move(Vector2i.RIGHT) # Two tiles from it
+	walk(Vector2i.RIGHT) # Two tiles from it
 	assert_eq(guard_a.state, Enemy.State.PATROL, "walking_step_noise_radius_tiles covers only the 8 tiles around him")
 
 
 func test_the_newest_noise_replaces_the_one_it_investigates() -> void:
 	var guard_a: Enemy = _a_guard_with_him_behind()
 	sim.noise.emit(guard_a.cell + Vector2i(3, 0), 4.0)
-	sim.command_wait()
+	pass_tick()
 	sim.noise.emit(guard_a.cell + Vector2i(0, 1), 4.0)
-	sim.command_wait()
+	pass_tick()
 	assert_eq(guard_a.investigate_target_cell, Vector2i(5, 2), "The newer source")
 	assert_eq(guard_a.state, Enemy.State.INVESTIGATE, "Still investigating")
 
@@ -58,7 +58,7 @@ func test_an_alerted_enemy_ignores_noise() -> void:
 	var guard_a: Enemy = _a_guard_with_him_behind()
 	alert(guard_a, sim.protagonist)
 	sim.noise.emit(guard_a.cell + Vector2i(1, 1), 3.0)
-	sim.command_wait()
+	pass_tick()
 	assert_eq(guard_a.state, Enemy.State.ALERT, "It keeps chasing")
 
 
@@ -72,7 +72,7 @@ func test_an_enemys_hit_on_her_makes_a_noise_where_it_stands() -> void:
 	])
 	var fighter: Enemy = chaser(&"a")
 	sim.detection.check_contact(fighter)
-	sim.command_wait()
+	pass_tick()
 	assert_true(_noises().has([fighter.cell, gs.balance.enemy_attack_noise_radius_tiles]), "enemy_attack_noise_radius_tiles")
 
 
@@ -80,7 +80,7 @@ func test_a_molotov_impact_makes_a_noise_where_it_lands() -> void:
 	_a_guard_with_him_behind()
 	inventory.add(Items.MOLOTOV)
 	var target: Vector2i = sim.protagonist.cell + Vector2i(3, 1) # Far enough that its fire misses him
-	assert_true(sim.command_use_item(Items.MOLOTOV, target), "Thrown")
+	assert_true(use_item(Items.MOLOTOV, target), "Thrown")
 	assert_true(_noises().has([target, gs.balance.molotov_noise_radius_tiles]), "molotov_noise_radius_tiles")
 
 

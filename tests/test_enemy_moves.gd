@@ -23,7 +23,7 @@ func test_the_rear_of_a_line_in_a_corridor_keeps_its_step() -> void:
 	var rear: Enemy = chaser(&"a")
 	var front: Enemy = chaser(&"b")
 	assert_eq(sim.enemies[0], rear, "The rear one comes first in the list")
-	sim.command_wait()
+	pass_tick()
 	assert_gt(front.cell.x, 2, "The front one steps")
 	assert_gt(rear.cell.x, 1, "And the one behind it steps into the tile it left, on the same tick")
 
@@ -65,7 +65,7 @@ func _cells_after_a_chase(reversed: bool, ticks: int) -> Array[Vector2i]:
 	if reversed:
 		sim.enemies.reverse()
 	for _i in range(ticks):
-		sim.command_wait()
+		pass_tick()
 	var cells: Array[Vector2i] = []
 	for id: StringName in [&"a", &"b", &"c"]:
 		cells.append(enemy(id).cell)
@@ -98,7 +98,7 @@ func test_two_patrols_meeting_head_on_in_a_corridor_are_never_stuck_for_good() -
 	var longest_stuck: int = 0
 	for _i in range(20):
 		var before: Array[Vector2i] = [a.cell, b.cell]
-		sim.command_wait()
+		pass_tick()
 		met = met or a.is_next_to(b)
 		stuck = stuck + 1 if [a.cell, b.cell] == before else 0
 		longest_stuck = maxi(longest_stuck, stuck)
@@ -122,5 +122,5 @@ func test_the_chase_preview_is_where_the_tick_takes_it() -> void:
 	assert_eq(a.cell, start, "Asking moves nobody")
 	assert_eq(preview[0], start, "The preview starts where it stands")
 	assert_gt(preview.size(), 1, "And goes somewhere")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(a.cell, preview[preview.size() - 1], "The tick ends where the preview said")

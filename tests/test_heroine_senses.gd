@@ -43,7 +43,7 @@ func test_an_enemy_behind_her_is_not_in_her_record() -> void:
 func test_she_hears_a_chase_step_as_a_tile_with_no_kind() -> void:
 	var a: Enemy = _a_chaser_beyond_a_wall()
 	hold_her_still()
-	sim.command_wait()
+	pass_tick()
 	var known: KnownEnemy = sim.heroine.known(a)
 	assert_not_null(known, "She heard it")
 	assert_true(known.is_heard_only(), "A tile and nothing more")
@@ -54,7 +54,7 @@ func test_no_enemy_hears_a_chase_step() -> void:
 	var a: Enemy = _a_chaser_beyond_a_wall()
 	var b: Enemy = guard(&"b", Vector2i(6, 1), Vector2.UP) # Beyond her scent
 	hold_her_still()
-	sim.command_wait()
+	pass_tick()
 	assert_ne(a.cell, Vector2i(6, 2), "The chaser stepped")
 	assert_eq(b.state, Enemy.State.PATROL, "Its ally next to the step does not investigate it")
 
@@ -62,7 +62,7 @@ func test_no_enemy_hears_a_chase_step() -> void:
 func test_a_heard_enemy_becomes_a_seen_one_in_her_cone() -> void:
 	var a: Enemy = _a_chaser_beyond_a_wall()
 	hold_her_still()
-	sim.command_wait()
+	pass_tick()
 	put(a, Vector2i(2, 1))
 	sim.heroine.look(sim.world)
 	var known: KnownEnemy = sim.heroine.known(a)
@@ -81,7 +81,7 @@ func test_an_enemy_she_strikes_down_leaves_her_record() -> void:
 	], {"a": Vector2.DOWN})
 	var a: Enemy = enemy(&"a")
 	assert_not_null(sim.heroine.known(a), "She sees it")
-	sim.command_dash()
+	dash_strike()
 	assert_false(a.is_active(), "The Dash-Strike drops it")
 	assert_null(sim.heroine.known(a), "She knows it is down")
 
@@ -102,14 +102,14 @@ func _a_guard_she_watches() -> Enemy:
 func test_a_guard_she_sees_on_its_tile_through_the_enemies_turn_is_standing_still() -> void:
 	var a: Enemy = _a_guard_she_watches()
 	assert_false(sim.heroine.known(a).still, "One look is not enough")
-	sim.command_wait()
+	pass_tick()
 	assert_true(sim.heroine.known(a).still, "On the same tile after the enemies' turn, it is")
 
 
 func test_a_patrol_she_sees_walking_is_not_standing_still() -> void:
 	var a: Enemy = _a_guard_she_watches()
 	a.patrol_waypoints = [Vector2i(5, 2), Vector2i(7, 2)] as Array[Vector2i]
-	sim.command_wait()
+	pass_tick()
 	assert_ne(a.cell, Vector2i(5, 2), "It walked")
 	assert_false(sim.heroine.known(a).still, "It moved between her looks")
 

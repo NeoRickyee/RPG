@@ -157,8 +157,8 @@ func test_a_sprung_trap_plays_its_event_once_and_the_clock_resumes() -> void:
 	sim.place_units(Vector2i(3, 7), Vector2.RIGHT, Vector2i(2, 7), Vector2.RIGHT)
 	sim.traps.add(&"plate_01", Vector2i(3, 7))
 	body.add_instability(55.0) # TIER_2: she stays pinned
-	sim.command_move(Vector2i.RIGHT) # She steps into the cell he left: the trap
+	sim.perform(MoveAction.new(Vector2i.RIGHT)) # She steps into the cell he left: the trap
 	assert_eq(keys, ["EVT_ROOM_TRAP_BASIC_L0"] as Array[String], "The trap's event plays, at L0 without a content gate")
 	assert_false(tm.paused, "The clock resumes once the event finishes")
-	sim.command_wait()
+	sim.perform(WaitAction.new())
 	assert_eq(keys.size(), 1, "It does not repeat while she is held")

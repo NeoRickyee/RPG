@@ -61,9 +61,9 @@ func _an_enemy_behind_her_down_the_room() -> Enemy:
 func test_he_cannot_walk_into_fire() -> void:
 	_open_floor()
 	var stood_on: Vector2i = sim.protagonist.cell
-	sim.command_use_item(Items.MOLOTOV, stood_on + 2 * Vector2i.RIGHT)
+	use_item(Items.MOLOTOV, stood_on + 2 * Vector2i.RIGHT)
 	assert_false(_burning(stood_on), "He is outside his own fire")
-	assert_false(sim.command_move(Vector2i.RIGHT), "The step into it is refused")
+	assert_false(walk(Vector2i.RIGHT), "The step into it is refused")
 	assert_eq(sim.protagonist.cell, stood_on, "He stays out")
 
 
@@ -83,8 +83,8 @@ func test_a_fire_goes_out_when_its_ticks_run_out() -> void:
 	sim.fires.ignite([fire, fire + Vector2i.RIGHT] as Array[Vector2i], 2)
 	assert_true(sim.fires.is_burning(fire), "Burning")
 	assert_true(sim.log.last_of_kind(CombatEvents.FireStarted) != null, "The fire is logged")
-	sim.command_wait()
-	sim.command_wait()
+	pass_tick()
+	pass_tick()
 	assert_false(_burning(fire), "Out after two ticks")
 
 
@@ -105,9 +105,9 @@ func test_fire_damages_an_enemy_every_tick_it_stands_in_it() -> void:
 		"#########",
 	])
 	var trapped: Enemy = enemy(&"a")
-	assert_true(sim.command_use_item(Items.MOLOTOV, trapped.cell), "Thrown")
+	assert_true(use_item(Items.MOLOTOV, trapped.cell), "Thrown")
 	assert_approx(trapped.hp, trapped.type.max_hp - gs.balance.molotov_fire_damage_per_tick, "The first tick of fire")
-	sim.command_wait()
+	pass_tick()
 	assert_approx(trapped.hp, trapped.type.max_hp - 2.0 * gs.balance.molotov_fire_damage_per_tick, "And the second")
 
 
@@ -122,7 +122,7 @@ func test_a_burning_enemy_runs_for_the_nearest_safe_tile() -> void:
 		"###########",
 	], {"a": Vector2.LEFT})
 	var burner: Enemy = enemy(&"a")
-	assert_true(sim.command_use_item(Items.MOLOTOV, burner.cell), "Thrown at it")
+	assert_true(use_item(Items.MOLOTOV, burner.cell), "Thrown at it")
 	tick_until(func() -> bool: return not _burning(burner.cell), 3)
 	assert_false(_burning(burner.cell), "It is out within three ticks")
 	assert_true(burner.is_active(), "And alive")
@@ -140,9 +140,9 @@ func test_an_enemy_outside_never_walks_into_fire() -> void:
 		"############",
 	], {"a": Vector2.LEFT})
 	var bystander: Enemy = enemy(&"a")
-	sim.command_use_item(Items.MOLOTOV, bystander.cell + 2 * Vector2i.LEFT)
+	use_item(Items.MOLOTOV, bystander.cell + 2 * Vector2i.LEFT)
 	for _i in range(gs.balance.molotov_duration_ticks):
-		sim.command_wait()
+		pass_tick()
 		assert_false(_burning(bystander.cell), "It stays out")
 
 
@@ -154,9 +154,9 @@ func test_she_pays_mana_for_every_tick_she_stands_in_fire() -> void:
 	_her_apart_from_him()
 	body.add_instability(55.0)
 	pin_her() # Held in place: she cannot leave
-	assert_true(sim.command_use_item(Items.MOLOTOV, sim.heroine.cell), "Thrown on her")
+	assert_true(use_item(Items.MOLOTOV, sim.heroine.cell), "Thrown on her")
 	var after_throw: float = body.mana_total
-	sim.command_wait()
+	pass_tick()
 	assert_approx(after_throw - body.mana_total, gs.balance.molotov_heroine_burn_mana_per_tick, "molotov_heroine_burn_mana_per_tick", 0.05)
 
 
@@ -172,7 +172,7 @@ func test_saved_from_a_pin_she_moves_on_the_same_tick() -> void:
 	var held_on: Vector2i = sim.heroine.cell
 	body.add_instability(55.0)
 	sim.detection.check_contact(grabber)
-	assert_true(sim.command_use_item(Items.MOLOTOV, grabber.cell + Vector2i.UP), "Fire on the pinner, not on her")
+	assert_true(use_item(Items.MOLOTOV, grabber.cell + Vector2i.UP), "Fire on the pinner, not on her")
 	assert_false(_burning(held_on), "Her cell does not burn")
 	assert_false(sim.pins.is_held(sim.heroine), "The pin is broken")
 	assert_ne(sim.heroine.cell, held_on, "She is already moving")
@@ -184,7 +184,7 @@ func test_saved_from_a_pin_while_collapsed_she_stays_down() -> void:
 	body.trigger_peak()
 	sim.detection.check_contact(grabber)
 	assert_true(sim.pins.is_held(sim.heroine), "Pinned during the collapse")
-	assert_true(sim.command_use_item(Items.MOLOTOV, grabber.cell + Vector2i.UP), "Fire on the pinner")
+	assert_true(use_item(Items.MOLOTOV, grabber.cell + Vector2i.UP), "Fire on the pinner")
 	assert_false(sim.pins.is_held(sim.heroine), "The pin is broken")
 	assert_eq(sim.heroine.cell, held_on, "She does not move until the collapse ends")
 	assert_false(sim.is_game_over, "The fire did not touch her")
@@ -199,10 +199,10 @@ func test_fire_on_her_at_tier_0_is_the_only_game_over() -> void:
 		"#######",
 	])
 	body.trigger_peak()
-	assert_true(sim.command_use_item(Items.MOLOTOV, sim.heroine.cell), "Thrown on her")
+	assert_true(use_item(Items.MOLOTOV, sim.heroine.cell), "Thrown on her")
 	assert_true(sim.log.last_of_kind(CombatEvents.GameOver) != null and sim.is_game_over, "The Combat Game Over")
 	var tick: int = sim.tick_count
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.tick_count, tick, "Nothing advances after it")
 
 

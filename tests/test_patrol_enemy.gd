@@ -70,7 +70,7 @@ func test_a_patrol_moves_on_when_it_reaches_its_waypoint() -> void:
 	var guard_a: Enemy = enemy(&"a")
 	guard_a.patrol_waypoints = [guard_a.cell, Vector2i(6, 2)] as Array[Vector2i]
 	hold_her_still()
-	sim.command_wait()
+	pass_tick()
 	assert_eq(guard_a.cell, Vector2i(6, 2), "It walked to its next waypoint")
 	assert_eq((guard_a.brain as EnemyBrain).goal(guard_a, sim.world), Vector2i(5, 2), "And now heads back to the first")
 
@@ -105,10 +105,10 @@ func test_her_scent_reaches_an_enemy_on_the_first_tick_it_is_inside_the_ring() -
 	var guard_a: Enemy = _a_guard_inside_her_aura()
 	put(guard_a, guard_a.cell, Vector2.DOWN) # Looking away from them
 	hold_her_still()
-	sim.command_wait()
+	pass_tick()
 	assert_eq(guard_a.state, Enemy.State.SCENT_DRIFT, "There is no pulse to wait for")
 	assert_eq(sim.log.of_kind(CombatEvents.ScentPicked).size(), 1, "The pickup is logged")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(sim.log.of_kind(CombatEvents.ScentPicked).size(), 1, "Once, not every tick it keeps drifting")
 
 
@@ -160,7 +160,7 @@ func test_her_scent_outside_the_ring_is_not_noticed() -> void:
 func test_a_drifting_enemy_loses_the_trail_when_her_scent_is_gone() -> void:
 	var guard_a: Enemy = _a_guard_inside_her_aura()
 	guard_a.smell(sim.world)
-	assert_true(sim.command_hold_close(true), "Next to a pillar he can hold her close")
+	assert_true(hold_close(true), "Next to a pillar he can hold her close")
 	guard_a.smell(sim.world)
 	assert_eq(guard_a.state, Enemy.State.PATROL, "With no scent it goes back to its patrol")
 
@@ -198,7 +198,7 @@ func test_a_lost_sighting_is_searched_one_step_along_the_move_it_saw() -> void:
 	var guard_a: Enemy = enemy(&"a")
 	guard_a.evaluate_vision(sim.world)
 	assert_eq(guard_a.state, Enemy.State.SUSPICIOUS, "It froze on him on (6, 2)")
-	sim.command_move(Vector2i.DOWN) # Into the gap, out of its sight
+	walk(Vector2i.DOWN) # Into the gap, out of its sight
 	assert_eq(guard_a.state, Enemy.State.INVESTIGATE, "It lost him and goes to look")
 	assert_eq(guard_a.investigate_target_cell, Vector2i(6, 3), "One step past where it last saw him, the way he went")
 
@@ -238,7 +238,7 @@ func test_someone_walking_into_an_investigators_cone_is_chased_on_that_tick() ->
 	put(guard_a, guard_a.cell, Vector2.LEFT)
 	put(sim.protagonist, Vector2i(5, 2))
 	var before: Vector2i = guard_a.cell
-	sim.command_wait()
+	pass_tick()
 	assert_eq(guard_a.state, Enemy.State.ALERT, "Seeing him before its turn, it raises `!`")
 	assert_lt(guard_a.cell.x, before.x, "And chases him on the same tick")
 	assert_eq(enemy(&"b").state, Enemy.State.ALERT, "Its `!` alerts the enemy next to it")
@@ -277,7 +277,7 @@ func test_staying_in_sight_raises_the_alert() -> void:
 func test_a_chaser_heads_for_where_it_last_saw_her() -> void:
 	var stale: Enemy = _a_chaser_after_a_stale_sighting()
 	var started_on: Vector2i = stale.cell
-	sim.command_wait()
+	pass_tick()
 	assert_eq(stale.cell.y, started_on.y, "It stays on the row of the last seen cell")
 	assert_true(stale.cell.x < started_on.x, "And moves toward it")
 
@@ -285,7 +285,7 @@ func test_a_chaser_heads_for_where_it_last_saw_her() -> void:
 func test_a_chaser_gives_up_when_she_is_not_where_it_saw_her() -> void:
 	var stale: Enemy = _a_chaser_after_a_stale_sighting()
 	for _i in range(9):
-		sim.command_wait()
+		pass_tick()
 	assert_false(stale.knows_of(sim.heroine), "Reaching the spot without seeing her clears its memory")
 	assert_ne(stale.state, Enemy.State.ALERT, "With nothing left to chase it stops")
 
@@ -301,8 +301,8 @@ func test_an_alert_does_not_pull_an_enemy_out_of_a_fight() -> void:
 	var fighter: Enemy = chaser(&"a")
 	sim.detection.check_contact(fighter)
 	var caller: Enemy = enemy(&"b") # She is inside its cone
-	sim.command_wait() # `?`
-	sim.command_wait() # `!`: it alerts its allies
+	pass_tick() # `?`
+	pass_tick() # `!`: it alerts its allies
 	assert_eq(caller.state, Enemy.State.ALERT, "The caller raised the alert")
 	assert_true(sim.fights.has(fighter), "The fighter stays in the fight")
 
@@ -324,7 +324,7 @@ func test_enemies_never_step_onto_each_other_or_onto_her() -> void:
 	assert_false(sim.world.blockers_for(behind).has(behind.cell), "A unit is never in its own way")
 	assert_false(sim.move_unit(behind, front.cell), "A step onto another unit is refused")
 	for _i in range(4):
-		sim.command_wait()
+		pass_tick()
 		if front.is_active() and behind.is_active():
 			assert_ne(behind.cell, front.cell, "The second chaser goes around the first")
 			assert_ne(behind.cell, sim.heroine.cell, "And never onto her")
@@ -365,7 +365,7 @@ func test_with_both_sides_blocked_he_and_the_enemy_swap_places() -> void:
 		if sim.protagonist.cell != stood_on:
 			break
 		came_from = charger.cell
-		sim.command_wait()
+		pass_tick()
 	assert_eq(sim.protagonist.cell, came_from, "He ends up in the cell the enemy came from")
 	assert_eq(charger.cell, stood_on, "And the enemy in his")
 
@@ -396,7 +396,7 @@ func test_a_chaser_that_loses_him_heads_one_tile_past_where_it_last_saw_his_move
 	var watcher: Enemy = enemy(&"a")
 	alert(watcher, sim.protagonist)
 	dash(sim.protagonist, Vector2i(9, 1))
-	sim.command_wait()
+	pass_tick()
 	assert_eq(watcher.last_seen_cell(sim.protagonist), Vector2i(7, 1), "The last tile of the run it saw, then one more")
 
 
@@ -411,10 +411,10 @@ func test_a_chaser_after_him_that_sees_her_stops_and_freezes_on_her() -> void:
 	var watcher: Enemy = enemy(&"a")
 	alert(watcher, sim.protagonist)
 	var stood_on: Vector2i = watcher.cell
-	sim.command_wait()
+	pass_tick()
 	assert_eq(watcher.cell, stood_on, "It drops its move")
 	assert_eq(watcher.state, Enemy.State.SUSPICIOUS, "And freezes on `?`")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(watcher.state, Enemy.State.ALERT, "Still in sight a tick later: `!`")
 	assert_eq(watcher.select_chase_target(sim.world), sim.heroine, "After her, who takes priority")
 
@@ -430,7 +430,7 @@ func test_a_chaser_that_has_lost_her_and_sees_him_freezes_on_him() -> void:
 	var watcher: Enemy = enemy(&"a")
 	alert(watcher, sim.heroine, Vector2i(3, 1))
 	var stood_on: Vector2i = watcher.cell
-	sim.command_wait()
+	pass_tick()
 	assert_eq(watcher.cell, stood_on, "It drops its move")
 	assert_eq(watcher.state, Enemy.State.SUSPICIOUS, "And freezes on `?` for him")
 	assert_false(watcher.knows_of(sim.heroine), "Giving up on her")
@@ -447,7 +447,7 @@ func test_a_fast_chaser_is_not_stopped_by_a_first_step_that_looks_away_from_her(
 	], {"a": Vector2.UP}, {"a": type_with_chase_speed(EnemyType.ChaseSpeed.TWO_TILES)})
 	hold_her_still()
 	var fast: Enemy = chaser(&"a")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(fast.cell, Vector2i(2, 2), "Both steps taken")
 	assert_eq(fast.state, Enemy.State.ALERT, "Still after her")
 
@@ -465,8 +465,8 @@ func test_an_alert_tells_allies_about_the_callers_target_only() -> void:
 	var caller: Enemy = enemy(&"a")
 	var ally: Enemy = enemy(&"b")
 	remember(caller, sim.heroine) # It knows of her too, but raises the alarm about him
-	sim.command_wait() # `?` on him
-	sim.command_wait() # `!` on him: it alerts its allies
+	pass_tick() # `?` on him
+	pass_tick() # `!` on him: it alerts its allies
 	assert_true(ally.is_aware_of(sim.protagonist), "The ally is after him")
 	assert_false(ally.knows_of(sim.heroine), "And learns nothing about her")
 
@@ -532,6 +532,6 @@ func test_he_walks_in_front_of_a_fighter_unseen() -> void:
 	var fighter: Enemy = _an_enemy_fighting_her()
 	put(sim.protagonist, Vector2i(4, 3))
 	assert_true(Sight.sees(sim.map, Viewer.new(fighter.cell, fighter.facing, fighter.type.vision_tiles, 90.0), sim.protagonist.cell, gs.balance.vision_tile_min_coverage), "He stands where its cone would be")
-	sim.command_wait()
+	pass_tick()
 	assert_true(sim.fights.has(fighter), "Still fighting her")
 	assert_false(fighter.knows_of(sim.protagonist), "It did not see him")

@@ -10,25 +10,13 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| G. Scene, input and views | 29–33 | Before a second room, the HUD and hold-to-move |
+| G. Scene, input and views | 30–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
 
 G and H can be taken in any order.
 
 ## G. Scene, input and views
-
-### 29. Input in one place
-
-**Why.** Input is an `if` chain in `CombatScene`, and `CombatSim` has seven `command_*` wrappers, six of which are `perform(XAction.new())`. The seventh, `command_move`, hides a rule (a direction key while he is held passes a tick) that is input policy.
-
-**Gain.** One table says which key does what. The sim's public surface is `perform`.
-
-**Do.**
-- [ ] `CombatInput` node: a table from input action to `Action` or `Order`, the held-passes-a-tick rule, "moving stops auto-play", and `Alt` + a direction as `TurnAction` (read as a modifier in `CombatScene._handle_action_input` today).
-- [ ] The crystal menu (ui.md) feeds the same table: each entry is an `Order` (the call) or an `Action` (hand-off, throw), and the replay entry opens outside combat only.
-- [ ] Delete the `command_*` wrappers; tests call `sim.perform(...)`.
-- [ ] The scene keeps the debug toggles.
 
 ### 30. Hold to move
 
@@ -173,6 +161,7 @@ A feature, not a refactor: holding a direction key keeps him walking. It is a co
 
 Not steps: each lands with the feature that needs it.
 
+- **The crystal menu.** ui.md's menu feeds `CombatInput`'s table: each entry is an `Order` (the call) or an `Action` (hand-off, throw), and the replay entry opens outside combat only.
 - **Targeting.** Hotkeys aim an item with `Item.default_target`. items.md now has him aim the Molotov at any tile in range that is not a wall, a pillar or a full-height prop, with a preview of the 3x3 footprint. That is an aim mode in `CombatInput` (after step 29) that asks the item `can_target(sim, cell)` and `get_area(sim, cell)`, and a footprint in the readout (step 31); `default_target` goes. The readout also says what the fire would do to her tile (shielded or injured), which is a question the item answers without throwing.
 - **Several pinners at once.** Deferred with the enemy types that do it. `PinSystem`'s list of holds and `can_join` are what they need; the per-tick rate is open question 3.
 - **Shouting enemies.** Open question 7. If it lands as suggested, a shout is `DetectionSystem.broadcast_alert` over a noise radius to enemies of the caller's kind, and needs no follower state.

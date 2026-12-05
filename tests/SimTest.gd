@@ -112,6 +112,47 @@ func put(unit: Unit, cell: Vector2i, facing := Vector2.ZERO) -> void:
 	unit.place(cell, facing if facing != Vector2.ZERO else unit.facing)
 
 
+# ==============================================================================
+# His keys, through `CombatSim.perform` (the table is `CombatInput`)
+# ==============================================================================
+
+## `Space`: one tick passes.
+func pass_tick() -> void:
+	sim.perform(WaitAction.new())
+
+
+## A direction key: he steps, or while he is held or down a tick passes (`CombatInput.direction_action`). Returns
+## whether he moved.
+func walk(direction: Vector2i) -> bool:
+	var action: Action = CombatInput.direction_action(sim, direction, false)
+	return sim.perform(action) and action is MoveAction
+
+
+## `[Q]`. Returns whether the stance changed.
+func toggle_stance() -> bool:
+	return sim.perform(StanceOrder.new())
+
+
+## `[E]`. Returns whether `[Hold Close]` is on afterwards.
+func hold_close(enabled: bool) -> bool:
+	return sim.perform(HoldCloseOrder.new(enabled)) and body.is_holding_close
+
+
+## `[F]` on `target`, or on the enemy it is aimed at. Returns whether she struck.
+func dash_strike(target: Enemy = null) -> bool:
+	return sim.perform(DashStrikeOrder.new(target if target != null else sim.get_dash_target()))
+
+
+## `[R]`. Returns whether he freed her.
+func free_from_trap() -> bool:
+	return sim.perform(FreeFromTrapOrder.new())
+
+
+## An item hotkey, aimed at `target_cell`.
+func use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
+	return sim.perform(UseItemAction.new(item, target_cell))
+
+
 ## A wall camera of `wall_camera_radius_tiles` hung on `cell` and lighting the combat.
 func add_camera(cell: Vector2i) -> WallCamera:
 	var camera := WallCamera.mount(map, cell, Vector2i.ZERO, gs.balance.wall_camera_radius_tiles, 360.0)
@@ -188,7 +229,7 @@ func tick_until(is_done: Callable, max_ticks: int = 40) -> void:
 	for _i in range(max_ticks):
 		if is_done.call():
 			return
-		sim.command_wait()
+		pass_tick()
 
 
 ## How every pin on her ended so far, from the log.

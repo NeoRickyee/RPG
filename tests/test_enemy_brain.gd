@@ -48,7 +48,7 @@ func test_a_kind_without_senses_notices_nothing() -> void:
 		"########",
 	], {"a": Vector2.LEFT}, {"a": blind})
 	var a: Enemy = enemy(&"a")
-	sim.command_wait()
+	pass_tick()
 	assert_eq(a.state, Enemy.State.PATROL, "It neither sees nor smells her, its brain unchanged")
 
 
@@ -98,8 +98,8 @@ func test_a_new_tree_from_the_same_tasks_makes_a_new_kind_without_code() -> void
 	var guard_a: Enemy = enemy(&"a")
 	guard_a.patrol_waypoints = [Vector2i(1, 1), Vector2i(10, 1)] as Array[Vector2i]
 	for _i in range(3):
-		sim.command_wait()
+		pass_tick()
 	assert_eq(guard_a.cell, Vector2i(1, 1), "It has a route, but holds its post")
 	alert(guard_a, sim.protagonist, Vector2i(6, 1))
-	sim.command_wait()
+	pass_tick()
 	assert_ne(guard_a.cell, Vector2i(1, 1), "Alerted, the same tasks send it after him")
