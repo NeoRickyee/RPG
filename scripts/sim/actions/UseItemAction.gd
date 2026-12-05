@@ -1,7 +1,7 @@
 class_name UseItemAction
 extends Action
 ## He uses an item he carries, on `target_cell` when the item needs one. The item says whether it can be used
-## and what it does (`Item.can_use`, `Item.use`). Works while he is held, not while he is down.
+## and what it does (`Item.can_use`, `Item.use`). Not while he is held or down.
 
 var item: Item
 var target_cell: Vector2i
@@ -14,7 +14,7 @@ func _init(p_item: Item, p_target_cell: Vector2i = Grid.NO_CELL) -> void:
 
 func can_apply(sim: CombatSim, actor: Unit) -> bool:
 	var user := actor as Protagonist
-	if user == null or item == null or user.is_downed or user.inventory.count(item) <= 0:
+	if user == null or item == null or user.is_downed or sim.pins.is_held(user) or user.inventory.count(item) <= 0:
 		return false
 	return item.can_use(sim, user, target_cell)
 

@@ -4,7 +4,7 @@ extends CombatScene
 
 ## Charge of the Resonance Crystal he carries in (`[1]` hands or throws it to the heroine).
 @export var start_crystal_charge: float = 100.0
-## Molotovs he carries in (`[2]` throws one on whoever holds one of them).
+## Molotovs he carries in (`[2]` aims one).
 @export var start_molotovs: int = 1
 
 

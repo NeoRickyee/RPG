@@ -52,20 +52,30 @@ var dash_others: Array[Enemy] = []
 var dash_key: DashKey = DashKey.DARK
 ## Share of the Dash cooldown still to run (0..1).
 var dash_cooldown_left: float = 0.0
+## The item he is aiming at a tile (`CombatInput`'s aim mode), if any: the tile, what it would cover, whether it can
+## land there, and what it would do to her tile. The mark is `NONE` while she is not shown, so the aim never gives
+## her away.
+var aim_cell: Vector2i = Grid.NO_CELL
+var aim_area: Array[Vector2i] = []
+var aim_valid: bool = false
+var aim_heroine_mark: Item.HeroineMark = Item.HeroineMark.NONE
 ## Test mode for tuning her AI: she is shown through the fog and her own sight is filled in.
 var heroine_debug: bool = false
 var heroine_sight_shape := PackedVector2Array()
 var heroine_seen_cells: Array[Vector2i] = []
 
 
-## What the player knows of `sim` now. `heroine_debug` shows her through the fog with her sight (`F2`).
-static func build(sim: CombatSim, p_heroine_debug: bool = false) -> TacticalReadout:
+## What the player knows of `sim` now, with `aim_item` aimed at `p_aim_cell` if he is aiming one. `heroine_debug`
+## shows her through the fog with her sight (`F2`).
+static func build(sim: CombatSim, p_heroine_debug: bool = false, aim_item: Item = null, p_aim_cell: Vector2i = Grid.NO_CELL) -> TacticalReadout:
 	var r := TacticalReadout.new()
 	r.heroine_debug = p_heroine_debug
 	r._read_units(sim)
 	r._read_enemies(sim)
 	r._read_heroine(sim)
 	r._read_dash(sim)
+	if aim_item != null:
+		r._read_aim(sim, aim_item, p_aim_cell)
 	for side: Vector2i in Grid.CARDINALS:
 		if sim.map.is_low_cover(sim.protagonist.cell + side):
 			r.covered_sides.append(side)
@@ -138,6 +148,14 @@ func _read_heroine(sim: CombatSim) -> void:
 	if sim.body.aura_scent_radius > 0.05:
 		scent_radius = sim.body.aura_scent_radius
 		scent_cells = sim.map.compute_radius_cells(heroine.cell, scent_radius)
+
+
+func _read_aim(sim: CombatSim, item: Item, cell: Vector2i) -> void:
+	aim_cell = cell
+	aim_area = item.get_area(sim, cell)
+	aim_valid = item.can_target(sim, cell)
+	if shown.has(sim.heroine):
+		aim_heroine_mark = item.heroine_mark(sim, cell)
 
 
 func _read_dash(sim: CombatSim) -> void:

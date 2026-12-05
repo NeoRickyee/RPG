@@ -116,6 +116,35 @@ func _draw_marks() -> void:
 		_marks.draw_rect(Grid.cell_rect_px(cell).grow(-9.0), Color(0.85, 0.75, 0.30, 0.22), false, 1.0)
 	_draw_intent_paths(_marks, font)
 	_draw_dash_reticle(_marks, font)
+	_draw_aim(_marks, font)
+
+
+## The aim of an item: the tiles it would cover, the tile itself, and on her tile what it would do to her. Fire
+## colours while it can land there, grey while it cannot.
+func _draw_aim(c: CanvasItem, font: Font) -> void:
+	if readout.aim_cell == Grid.NO_CELL:
+		return
+	var colour: Color = Palette.FIRE if readout.aim_valid else Color("#C9CED8")
+	var fill: Color = Color(Palette.FIRE, 0.22) if readout.aim_valid else Color("#10121A", 0.45)
+	for cell in readout.aim_area:
+		var rect: Rect2 = Grid.cell_rect_px(cell).grow(-2.0)
+		c.draw_rect(rect, fill, true)
+		c.draw_rect(rect, Color(colour, 0.7), false, 1.0)
+	var target: Rect2 = Grid.cell_rect_px(readout.aim_cell).grow(-1.0)
+	_draw_corner_brackets(c, target, 8.0, colour, 2.0)
+	if not readout.aim_valid:
+		c.draw_line(target.position + Vector2(6, 6), target.end - Vector2(6, 6), colour, 2.0)
+		c.draw_line(Vector2(target.end.x - 6, target.position.y + 6), Vector2(target.position.x + 6, target.end.y - 6), colour, 2.0)
+	if readout.aim_heroine_mark == Item.HeroineMark.NONE or font == null:
+		return
+	var injured: bool = readout.aim_heroine_mark == Item.HeroineMark.INJURED
+	var text: String = tr("UI_AIM_INJURED" if injured else "UI_AIM_SHIELDED")
+	var mark_colour: Color = Palette.THREAT if injured else Palette.ALLY
+	var at: Vector2 = Grid.cell_rect_px(readout.heroine_cell).position + Vector2(-8.0, -22.0) # Above her head
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 6.0
+	c.draw_rect(Rect2(at + Vector2(0.0, -10.0), Vector2(width, 13.0)), Color("#10121A"), true)
+	c.draw_rect(Rect2(at + Vector2(0.0, -10.0), Vector2(width, 13.0)), mark_colour, false, 1.0)
+	c.draw_string(font, at + Vector2(3.0, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, mark_colour)
 
 
 func _draw_vision_fans() -> void:

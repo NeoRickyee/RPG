@@ -61,7 +61,9 @@ func _start_combat(gs: GameStateBus) -> void:
 
 	clock = TickManager.new(sim)
 	add_child(clock)
-	add_child(CombatInput.new(sim, clock))
+	var input := CombatInput.new(sim, clock)
+	add_child(input)
+	input.aim_changed.connect(room.show_aim)
 	var director := _autoload("EventDirector") as EventDirectorBus
 	if director != null:
 		director.bind_sim(sim, clock, _autoload("ContentGate") as ContentGateBus, gs)

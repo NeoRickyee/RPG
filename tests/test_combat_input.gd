@@ -73,6 +73,77 @@ func test_space_passes_a_tick_and_plays_on_while_held() -> void:
 
 
 # ==============================================================================
+# Aiming an item at a tile
+# ==============================================================================
+
+## A Molotov on the second hotkey, aimed from where he stands in the sandbox room.
+func _aim_molotov() -> void:
+	inventory.add(Items.MOLOTOV)
+	input._unhandled_input(_press(&"item_slot_2"))
+
+
+func test_the_molotov_key_opens_the_aim_and_passes_no_time() -> void:
+	var start_tick: int = sim.tick_count
+	_aim_molotov()
+	assert_eq(input.aim_item, Items.MOLOTOV, "Aiming the Molotov")
+	assert_true(Items.MOLOTOV.can_target(sim, input.aim_cell), "On a tile it can land on")
+	assert_eq(sim.tick_count, start_tick, "No tick")
+
+
+func test_direction_keys_move_the_aim_and_not_him() -> void:
+	_aim_molotov()
+	var start_tick: int = sim.tick_count
+	var his_cell: Vector2i = sim.protagonist.cell
+	var aim: Vector2i = input.aim_cell
+	input._unhandled_input(_press(&"move_down"))
+	input._unhandled_input(_release(&"move_down"))
+	assert_eq(input.aim_cell, aim + Vector2i.DOWN, "The aim moves")
+	assert_eq(sim.protagonist.cell, his_cell, "He does not")
+	assert_eq(sim.tick_count, start_tick, "No tick")
+
+
+func test_the_same_key_throws_where_he_aims() -> void:
+	_aim_molotov()
+	var aim: Vector2i = input.aim_cell
+	input._unhandled_input(_press(&"item_slot_2"))
+	assert_true(sim.world.is_burning(aim), "It burns where he aimed")
+	assert_eq(inventory.count(Items.MOLOTOV), 0, "Used up")
+	assert_false(input.is_aiming(), "The aim closes")
+
+
+func test_enter_throws_and_escape_puts_it_away() -> void:
+	_aim_molotov()
+	input._unhandled_input(_press(&"aim_cancel"))
+	assert_false(input.is_aiming(), "Esc closes the aim")
+	assert_eq(inventory.count(Items.MOLOTOV), 1, "Nothing thrown")
+	_aim_molotov()
+	input._unhandled_input(_press(&"aim_confirm"))
+	assert_eq(inventory.count(Items.MOLOTOV), 0, "Enter throws")
+
+
+func test_a_throw_on_a_tile_it_cannot_reach_keeps_the_aim_open() -> void:
+	_aim_molotov()
+	input.aim_cell = sim.protagonist.cell
+	input._unhandled_input(_press(&"aim_confirm"))
+	assert_true(input.is_aiming(), "Still aiming")
+	assert_eq(inventory.count(Items.MOLOTOV), 1, "Nothing thrown")
+
+
+func test_the_molotov_key_does_nothing_while_he_is_held() -> void:
+	hold_him()
+	var start_tick: int = sim.tick_count
+	_aim_molotov()
+	assert_false(input.is_aiming(), "No aim")
+	assert_eq(sim.tick_count, start_tick, "No tick")
+
+
+func test_aiming_stops_auto_play() -> void:
+	tm.toggle_play()
+	_aim_molotov()
+	assert_eq(tm.auto_play, TickManager.AutoPlay.OFF, "Time stands still while he aims")
+
+
+# ==============================================================================
 # Hold to move
 # ==============================================================================
 

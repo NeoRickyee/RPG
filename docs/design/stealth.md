@@ -12,7 +12,7 @@
 
 Every key press of his is exactly one tick. Each tick adds energy to the accumulator of every other unit, and a unit acts once it has enough energy for it. Ticks advance in three ways:
 
-1. **Acting.** Moving or using an item advances one tick. Orders to her (stance, `[Hold Close]`) are free. `Alt` + a direction turns him in place to look that way, and takes one tick.
+1. **Acting.** Moving or using an item advances one tick. Orders to her (stance, `[Hold Close]`) are free. An item thrown at a tile (the Molotov) is aimed first, and aiming is free: its key opens the aim, the direction keys move it, the key again or `Enter` throws, and `Esc` puts it away. Auto-play stops while he aims. `Alt` + a direction turns him in place to look that way, and takes one tick.
 2. **Waiting.** Pressing `Space` advances one tick with no action.
 3. **Auto-play.** Holding `Space` advances 1 tick per second. Two on-screen buttons do the same hands-free: **Play** runs at 1 tick per second and **Fast** at 3 ticks per second. Pressing the active button again, or moving or using an item, stops auto-play.
 

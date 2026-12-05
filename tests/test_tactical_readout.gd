@@ -161,3 +161,20 @@ func test_the_dash_key_goes_dark_while_she_is_held() -> void:
 	_read()
 	assert_eq(readout.dash_key, TacticalReadout.DashKey.DARK, "[F] does nothing")
 	assert_null(readout.dash_target, "And marks no one")
+
+
+func test_the_aim_shows_its_footprint_and_whether_it_can_land() -> void:
+	_he_looks_left("#&@...#")
+	readout = TacticalReadout.build(sim, false, Items.MOLOTOV, Vector2i(3, 1))
+	assert_eq(readout.aim_cell, Vector2i(3, 1), "Its tile")
+	assert_eq(readout.aim_area, Items.MOLOTOV.get_area(sim, Vector2i(3, 1)), "What it would cover")
+	assert_false(readout.aim_valid, "Its fire would reach him")
+
+
+func test_the_aim_marks_her_tile_only_while_she_is_shown() -> void:
+	_he_looks_left("#&@...#")
+	readout = TacticalReadout.build(sim, false, Items.MOLOTOV, Vector2i(1, 2))
+	assert_eq(readout.aim_heroine_mark, Item.HeroineMark.SHIELDED, "She is in front of him")
+	_he_looks_left("#.@.&.#")
+	readout = TacticalReadout.build(sim, false, Items.MOLOTOV, Vector2i(4, 2))
+	assert_eq(readout.aim_heroine_mark, Item.HeroineMark.NONE, "In the fog: the aim does not give her away")

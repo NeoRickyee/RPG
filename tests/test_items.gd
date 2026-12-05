@@ -106,9 +106,71 @@ func test_he_never_throws_a_molotov_that_would_burn_him() -> void:
 	assert_eq(inventory.count(Items.MOLOTOV), 1, "A refused throw keeps the Molotov")
 
 
+## An unlit hall: him looking right with her behind him, a pillar two tiles down and to his right, and low cover
+## below it.
+func _hall() -> void:
+	scene([
+		"################",
+		"#..............#",
+		"#&@............#",
+		"#..............#",
+		"#...P..........#",
+		"#.....-........#",
+		"################",
+	])
+
+
+func test_a_molotov_lands_on_open_floor_in_range() -> void:
+	_hall()
+	assert_true(molotov().can_target(sim, Vector2i(5, 3)), "A few tiles off, on the floor")
+
+
+func test_a_molotov_never_lands_on_a_wall_or_a_pillar() -> void:
+	_hall()
+	assert_false(molotov().can_target(sim, Vector2i(4, 4)), "A pillar")
+	assert_false(molotov().can_target(sim, Vector2i(5, 0)), "A wall")
+
+
+func test_a_molotov_never_lands_out_of_range() -> void:
+	_hall()
+	var reach: int = floori(molotov().throw_range_tiles)
+	assert_true(molotov().can_target(sim, Vector2i(2 + reach, 2)), "At throw_range_tiles")
+	assert_false(molotov().can_target(sim, Vector2i(2 + reach + 2, 2)), "Beyond it")
+
+
+func test_a_pillar_in_the_way_stops_a_molotov() -> void:
+	_hall()
+	assert_false(molotov().can_target(sim, Vector2i(5, 5)), "Behind the pillar")
+
+
+func test_a_molotov_flies_over_low_cover_in_the_dark() -> void:
+	_hall()
+	assert_true(molotov().can_target(sim, Vector2i(7, 5)), "Past the low cover beside it, in the unlit hall")
+
+
+func test_the_aim_marks_her_tile_shielded_while_she_is_clothed() -> void:
+	_open_floor()
+	assert_eq(molotov().heroine_mark(sim, Vector2i(1, 2)), Item.HeroineMark.SHIELDED, "The fire would reach her")
+	assert_eq(molotov().heroine_mark(sim, Vector2i(6, 3)), Item.HeroineMark.NONE, "Not there")
+
+
+func test_the_aim_marks_her_tile_injured_at_tier_0() -> void:
+	_open_floor()
+	body.trigger_peak()
+	assert_eq(body.outfit_integrity_tier, HeroineBody.OutfitIntegrityTier.TIER_0_DEPLETED, "Uniform gone")
+	assert_eq(molotov().heroine_mark(sim, Vector2i(1, 2)), Item.HeroineMark.INJURED, "Nothing to shield her")
+
+
+func test_he_uses_no_item_while_he_is_held() -> void:
+	_open_floor()
+	hold_him()
+	assert_false(use_item(Items.MOLOTOV, Vector2i(6, 3)), "Held")
+	assert_eq(inventory.count(Items.MOLOTOV), 1, "It stays in his hands")
+
+
 func test_fire_on_the_enemy_holding_her_breaks_the_pin() -> void:
 	var pinner: Enemy = _pinned_with_him_in_reach()
-	assert_true(use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim)), "Thrown at whoever holds her")
+	assert_true(use_item(Items.MOLOTOV, Items.MOLOTOV.aim_start(sim)), "Thrown at whoever holds her")
 	assert_false(sim.pins.is_held(sim.heroine), "It lets go")
 	assert_true(sim.world.is_burning(pinner.cell) and sim.world.is_cell_lit(pinner.cell), "Its cell burns and gives light")
 	assert_false(sim.pins.is_held(sim.heroine), "An enemy standing in fire does not grab her again")
@@ -117,6 +179,6 @@ func test_fire_on_the_enemy_holding_her_breaks_the_pin() -> void:
 func test_fire_reaching_her_is_absorbed_by_her_uniform() -> void:
 	_pinned_with_him_in_reach()
 	var total_before: float = body.mana_total
-	use_item(Items.MOLOTOV, Items.MOLOTOV.default_target(sim))
+	use_item(Items.MOLOTOV, Items.MOLOTOV.aim_start(sim))
 	assert_true(body.mana_total <= total_before - molotov().heroine_shield_mana_cost + 0.01, "For heroine_shield_mana_cost")
 	assert_false(sim.is_game_over, "Clothed: no Game Over")

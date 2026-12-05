@@ -29,6 +29,9 @@ var show_heroine_debug: bool = false:
 	set(value):
 		show_heroine_debug = value
 		refresh()
+## What he is aiming and where (`CombatInput.aim_changed`, through `show_aim`).
+var _aim_item: Item = null
+var _aim_cell: Vector2i = Grid.NO_CELL
 var overlay := RoomOverlay.new()
 var vision_mask := VisionMask.new()
 var cutaway: Cutaway = null
@@ -112,6 +115,13 @@ func bind_sim(p_sim: CombatSim) -> void:
 	refresh()
 
 
+## He opened, moved or closed the aim of an item (`item` null once closed).
+func show_aim(item: Item, cell: Vector2i) -> void:
+	_aim_item = item
+	_aim_cell = cell
+	refresh()
+
+
 ## Brings the whole view up to date with the sim at once. The view does this by itself after every change the sim
 ## announces; call it only after changing the sim behind its back (a test placing units) or how it is shown.
 func refresh() -> void:
@@ -126,7 +136,7 @@ func _on_tick_completed(_tick_index: int, events: Array[CombatEvent]) -> void:
 func _on_changed(events: Array[CombatEvent]) -> void:
 	if sim == null or map == null:
 		return
-	readout = TacticalReadout.build(sim, show_heroine_debug)
+	readout = TacticalReadout.build(sim, show_heroine_debug, _aim_item, _aim_cell)
 	_ensure_pawns()
 	for event in events:
 		var player: Callable = _event_players.get(event.get_script(), Callable())

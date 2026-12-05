@@ -34,11 +34,9 @@ In priority order. Answer each before the matching code is written.
 - Awareness (combat.md, heroine.md): the target pip on `?` and `!`.
 - The `[F]` mark (heroine.md): the surprise-damage look and the pink-purple Peak warning (`HeroineBody.would_peak`); chase ripples count as detected once they are built.
 - Crystal (mana.md): hand-off on the 8 tiles around him (the crystal's `hand_off_range_tiles` to 1.5); a charge ends a collapse without the reset and clears the weakened ticks; a contaminated crystal transfers its charge too before its instability (`HeroineBody.absorb_crystal`).
-- He cannot use items while held or down (`UseItemAction.can_apply` does not check `is_protagonist_restrained`).
 - Grab tiers (combat.md): a grab tier on each enemy `Hold`, stepping every `grab_tier_step_ticks` and floored by her tier; grab tier 0 when she is collapsed, kept until her Peak, with no self-unpin; `grab_tier_instability_per_tick` replaces `pin_instability_per_tick`; the reset at the end of the collapse while she stays down (mana.md); `GrabState` and `HeroinePresenter.grab_escalation_level` read the grab tier.
-- Full-screen event art in combat (events.md): a cutaway UI for `EventDirector.event_started` (it auto-finishes today) that freezes the map; the sight condition, the effects and the recording land with CODE_STRUCTURE_CHECKLIST.md step 35.
+- Full-screen event art in combat (events.md): a cutaway UI for `EventDirector.event_started` (it auto-finishes today) that freezes the map; the sight condition, the effects and the recording land with CODE_STRUCTURE_CHECKLIST.md step 40.
 - On-screen Play and Fast buttons (keys `P` and `O` for now).
-- Molotov (items.md): free aiming within range with a footprint preview that marks her tile as shielded or injured (key `2` throws on whoever holds one of them today).
 - Crystal widget (ui.md): remove the distance dimming.
 
 **Still to build:** the scripted tutorial beat where she holds a losing fight and he uses the crystal (heroine.md); chase ripples, the snarl pause; stones and the Motion Doorbell; shouting enemies (open question 7); sprint and stamina; self-suppression (mana.md, open question 2); `AUTONOMOUS_PURGE`; the crystal's sensory call and `STATUS_AGITATED` (mana.md); pocket items; the evening clock; the Phase 3 HUD, with the portrait in and out of his sight and the crystal menu (ui.md); moving enemy spawns out of `StealthSandboxController._setup_sandbox()` into the editor.

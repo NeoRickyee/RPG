@@ -10,25 +10,9 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| H. Items | 35 | Before Phase 4 adds the items items.md specifies |
 | I. Her body, saves and balance | 36–38 | In this order: each moves fields the next one groups or saves |
 | J. Content and story | 39–40 | After the saves, which they write to; before Phase 5 |
 | K. Folders | 41 | Last, when files have stopped moving |
-
-## H. Items
-
-### 35. Aiming the Molotov
-
-A feature on top of `CombatInput` and the readout: items.md has him aim the Molotov at any tile in range, with the footprint shown. Today key `2` throws it at whoever holds one of them.
-
-**Gain.** The throw rule in items.md, and the aim mode every later tile-aimed item (stones, traps) uses.
-
-**Do.**
-- [ ] An item says where it can go and what it covers: `can_target(sim, cell)` (within its `throw_range_tiles`, not a wall, a pillar or a full-height prop, not covering his own tile) and `get_area(sim, cell)`. It can also say what the fire would do to her tile (shielded or injured) without throwing.
-- [ ] An aim mode in `CombatInput`: the item's key enters it on the nearest valid tile, direction keys move the aim without passing time, the key or `Enter` throws (one `UseItemAction`), `Esc` leaves. Nothing ticks while aiming, and auto-play stops.
-- [ ] The readout carries the aim: the tile, the footprint, whether it is valid, and the mark on her tile. The overlay draws it.
-- [ ] Items aimed at her (the crystal) keep their automatic target; `default_target` is only for them.
-- [ ] Tests: `can_target` at the edges of the rule, the aim passing no time, the throw landing where aimed, the mark on her tile.
 
 ## I. Her body, saves and balance
 
@@ -117,4 +101,4 @@ Not steps: each lands with the feature that needs it.
 - **Pawns as scenes.** The three pawns draw graybox figures in code. With art each becomes a `.tscn` with sprites and animations; `PawnView` stays.
 - **`AUTONOMOUS_PURGE`.** heroine.md's third stance has no input or code yet. When it lands it is a branch of her brain's `decide`: what a chaser behind her changes, her own Dashes (by `StandScore`), and clearing rooms.
 - **Her ambush from `HOLD_COVER`.** Enemies unaware of her within 2 cells: a step and an `AttackAction` on one tick.
-- **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 39); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.
+- **The tutorial beat.** heroine.md wants one scripted fight she holds and loses until he uses the crystal. It is a story event over an ordinary combat (step 40); what it may script (a room, an encounter, or her brain's choice) is decided when the tutorial is built.
