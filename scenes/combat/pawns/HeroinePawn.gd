@@ -6,14 +6,6 @@ extends PawnView
 ## Room px she is pulled off her tile while pinned.
 const PINNED_OFFSET := Vector2(-4.0, 1.0)
 
-## The overlay knows her next-tick path and whether she is shown through the fog (debug).
-var overlay: RoomOverlay
-
-
-func _is_shown() -> bool:
-	return overlay.is_heroine_shown()
-
-
 func _pose_offset() -> Vector2:
 	return PINNED_OFFSET if sim.pins.is_held(sim.heroine) else Vector2.ZERO
 
@@ -39,7 +31,7 @@ func _draw_figure(font: Font) -> void:
 		return
 	draw_string(font, Vector2(torso.position.x + 3, torso.position.y + 15), "T%d" % int(body.outfit_integrity_tier), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#0E1017"))
 
-	var steps_queued: int = overlay.heroine_intent_cells.size() - 1
+	var steps_queued: int = readout.heroine_steps.size() - 1
 	if is_pinned:
 		var text := "%s [G%d | %dT]" % [tr("UI_TAG_PINNED"), int(body.get_grab_state()), body.get_pin_ticks_to_peak()]
 		_draw_tag(text, head + Vector2(-42, -22), Vector2(96, 17), font, 11, Color(0.28, 0.02, 0.12, 0.92), Color("#FF8FA3"))

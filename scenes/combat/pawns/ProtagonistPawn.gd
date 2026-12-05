@@ -41,8 +41,7 @@ func _draw_figure(_font: Font) -> void:
 	draw_line(head, head + protagonist.facing * 17.0, Color.WHITE, 2.2)
 
 	# A bar on each side of his tile that low cover hides him from.
-	for side: Vector2i in Grid.CARDINALS:
-		if sim.map.is_low_cover(protagonist.cell + side):
-			var mid: Vector2 = Vector2(side) * COVERED_SIDE_OFFSET_PX
-			var half: Vector2 = Vector2(side.y, side.x) * COVERED_SIDE_HALF_LENGTH_PX
-			draw_line(mid - half, mid + half, Palette.ALLY, 3.0)
+	for side in readout.covered_sides:
+		var mid: Vector2 = Vector2(side) * COVERED_SIDE_OFFSET_PX
+		var half: Vector2 = Vector2(side.y, side.x) * COVERED_SIDE_HALF_LENGTH_PX
+		draw_line(mid - half, mid + half, Palette.ALLY, 3.0)

@@ -10,23 +10,13 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| G. Scene, input and views | 31–33 | Before a second room and the HUD |
+| G. Scene, input and views | 32–33 | Before a second room and the HUD |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
 
 G and H can be taken in any order.
 
 ## G. Scene, input and views
-
-### 31. One snapshot of what the player knows
-
-**Why.** `RoomOverlay.refresh` works out which enemies are visible, their cones, intent paths, her next steps and the dash target. `HeroinePawn` then reads `overlay.heroine_intent_cells`, the wall cutaway reads `overlay.get_intent_waypoints()`, and `RoomView.get_known_cells` works out the visible enemies again. The new rules add more of the same: striped cone tiles and side shields for low cover, a target pip beside `?` and `!`, the `[F]` badge on the current Dash target and brackets on the others, each in one of three looks, and the circle of an enemy holding him.
-
-**Gain.** Views stop depending on each other, the snapshot is testable without a scene, and the Phase 3 HUD reads the same data as the room.
-
-**Do.**
-- [ ] `TacticalReadout`, built once per refresh from `PlayerSight`: visible enemies with their cones (or circles) and who each is after, watched tiles, the tiles in each cone that low cover hides (striped), his covered sides (shields), intent paths, the chase preview and chase ripples, her next steps, the enemies she could Dash-Strike, which one is the current target, and the look of each mark (a normal hit, surprise damage, or a Dash that would Peak her), known cells, and for the portrait whether she is in his sight and the grab tier and enemy kind of each hold on her.
-- [ ] The overlay, pawns, cutaway and HUD take it as their only input.
 
 ### 32. `RoomView` in three parts, refreshed on change
 

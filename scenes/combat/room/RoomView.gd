@@ -7,7 +7,8 @@ extends Node2D
 ##
 ## `build` reads the painted nodes into `map` (through `RoomLoader`) and sets the room up once. `bind_sim` gives
 ## it a combat to show; after that it follows the sim's ticks and `refresh` brings it up to date after anything
-## else. It reads the sim and decides nothing.
+## else. Each refresh works out what the player knows once (`TacticalReadout`) and shows it everywhere: the
+## overlay, the pawns, the fades and whoever listens to `readout_changed` (the HUD). It decides nothing.
 ##
 ## Children it expects: any number of `TileMapLayer`s and a `Props` node holding `RoomProp` scenes.
 
@@ -21,6 +22,9 @@ const WALL_TINT := Color(0.72, 0.76, 0.88)
 const PROP_TINT := Color(0.75, 0.80, 0.92)
 ## The lit shader takes this many cutaway lobes.
 const MAX_FADE_LOBES: int = 24
+
+## A refresh worked out what the player knows.
+signal readout_changed(readout: TacticalReadout)
 
 
 ## A hole the cutaway opens in the walls in front of someone or something worth seeing.
@@ -41,6 +45,10 @@ var map: SimGridMap
 ## The cameras of its `WallCameraMarker`s, hung on `map` by `build`. A combat in this room lights them (`add_lights_to`).
 var cameras: Array[WallCamera] = []
 var sim: CombatSim = null
+## What the player knows, as of the last refresh.
+var readout: TacticalReadout = null
+## Test mode for tuning her AI: draw her sight and show her through the fog (`F2`).
+var show_heroine_debug: bool = false
 var overlay := RoomOverlay.new()
 var vision_mask := VisionMask.new()
 ## The props of the room and the cell each one's anchor stands on.
@@ -106,7 +114,6 @@ func build(balance: BalanceConfig) -> bool:
 	floor_marks.material = _floor_material
 	add_child(floor_marks)
 	overlay.name = "Overlay"
-	overlay.bind(map, sim)
 	add_child(overlay)
 	_sorted.name = "Sorted"
 	_sorted.y_sort_enabled = true
@@ -224,7 +231,6 @@ func bind_sim(p_sim: CombatSim) -> void:
 		pawn.queue_free()
 	pawns.clear()
 	sim = p_sim
-	overlay.bind(map, sim)
 	if sim != null:
 		sim.tick_completed.connect(_on_tick_completed)
 		sim.changed.connect(_on_changed)
@@ -235,12 +241,18 @@ func bind_sim(p_sim: CombatSim) -> void:
 func refresh() -> void:
 	if sim == null or map == null:
 		return
-	overlay.refresh()
+	readout = TacticalReadout.build(sim, show_heroine_debug)
+	_show_readout()
+
+
+func _show_readout() -> void:
+	overlay.show_readout(readout)
 	_ensure_pawns()
 	for pawn: PawnView in pawns.values():
-		pawn.sync()
+		pawn.sync(readout)
 	_refresh_fades()
 	vision_mask.update_from(map, sim)
+	readout_changed.emit(readout)
 
 
 ## Debug (`F1`): outline every prop's footprint.
@@ -256,10 +268,11 @@ func _on_tick_completed(_tick_index: int, events: Array[CombatEvent]) -> void:
 
 ## Something changed, on a tick or by a free order: the view plays what happened, then everything else catches up.
 func _on_changed(events: Array[CombatEvent]) -> void:
+	readout = TacticalReadout.build(sim, show_heroine_debug)
 	_ensure_pawns()
 	for event in events:
 		_play_event(event)
-	refresh()
+	_show_readout()
 
 
 ## How each kind of event looks. An event with no branch here changes only what `refresh` shows.
@@ -279,7 +292,7 @@ func _play_event(event: CombatEvent) -> void:
 	elif event is CombatEvents.ScentPicked:
 		overlay.show_scent_pickup()
 	elif event is CombatEvents.Peak:
-		if overlay.is_heroine_shown():
+		if readout.is_shown(sim.heroine):
 			overlay.show_bloom(sim.heroine.cell, (event as CombatEvents.Peak).bloom_radius_tiles)
 
 
@@ -310,36 +323,13 @@ func _new_pawn(unit: Unit) -> PawnView:
 	if unit is Enemy:
 		return EnemyPawn.new(unit, sim)
 	if unit is Heroine:
-		var hers := HeroinePawn.new(unit, sim)
-		hers.overlay = overlay
-		return hers
+		return HeroinePawn.new(unit, sim)
 	return ProtagonistPawn.new(unit, sim)
 
 
 # ==============================================================================
 # Fades: tall props and walls open up in front of whoever the player knows about
 # ==============================================================================
-
-## The tiles of everyone the player sees: his own, and every tile of each unit `PlayerSight.sees` (her while she is
-## shown, an enemy while it is also active). A fade never opens over someone hidden, so it gives nobody away.
-func get_known_cells() -> Array[Vector2i]:
-	var cells: Array[Vector2i] = [sim.protagonist.cell]
-	for unit in sim.units:
-		if unit == sim.protagonist or not _is_shown(unit):
-			continue
-		for cell in unit.get_cells():
-			if not cells.has(cell):
-				cells.append(cell)
-	return cells
-
-
-func _is_shown(unit: Unit) -> bool:
-	if unit == sim.heroine:
-		return overlay.is_heroine_shown()
-	if unit is Enemy and not (unit as Enemy).is_active():
-		return false
-	return sim.player_sight.sees(unit)
-
 
 ## A tall prop fades while someone known stands behind it (`RoomProp.get_fade_offsets`).
 func is_prop_occluding(prop: RoomProp, known_cells: Array[Vector2i]) -> bool:
@@ -358,7 +348,7 @@ func build_fade_lobes(known_cells: Array[Vector2i]) -> Array[Lobe]:
 		var is_friendly: bool = cell == sim.protagonist.cell or cell == sim.heroine.cell
 		lobes.append(Lobe.new(cell, _cell_center(cell) + Vector2(0.0, -10.0), 26.0 if is_friendly else 24.0, 58.0 if is_friendly else 54.0))
 	var seen: Array[Vector2i] = known_cells.duplicate()
-	for cell in overlay.get_intent_waypoints():
+	for cell in readout.intent_waypoints():
 		if not seen.has(cell):
 			seen.append(cell)
 			lobes.append(Lobe.new(cell, _cell_center(cell) + Vector2(0.0, -6.0), 16.0, 38.0))
@@ -368,7 +358,7 @@ func build_fade_lobes(known_cells: Array[Vector2i]) -> Array[Lobe]:
 
 
 func _refresh_fades() -> void:
-	var known_cells: Array[Vector2i] = get_known_cells()
+	var known_cells: Array[Vector2i] = readout.known_cells
 	for prop: RoomProp in prop_anchors:
 		prop.set_faded(is_prop_occluding(prop, known_cells))
 

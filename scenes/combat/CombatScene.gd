@@ -61,10 +61,11 @@ func _start_combat(gs: GameStateBus) -> void:
 	var director := _autoload("EventDirector") as EventDirectorBus
 	if director != null:
 		director.bind_sim(sim, clock, _autoload("ContentGate") as ContentGateBus, gs)
-	room.overlay.show_heroine_debug = heroine_debug_view
+	room.show_heroine_debug = heroine_debug_view
+	hud.sim = sim
+	room.readout_changed.connect(func(readout: TacticalReadout) -> void: hud.readout = readout)
 	room.bind_sim(sim)
 	camera.room = room
-	hud.sim = sim
 
 
 ## The event director outlives this scene: it lets go of this combat and its clock.
@@ -92,7 +93,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		room.set_footprints_shown(show_debug_telemetry)
 	elif event.is_action_pressed("debug_heroine_vision"):
 		heroine_debug_view = not heroine_debug_view
-		room.overlay.show_heroine_debug = heroine_debug_view
+		room.show_heroine_debug = heroine_debug_view
 	else:
 		return
 	room.refresh()

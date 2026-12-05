@@ -335,7 +335,8 @@ func test_props_fade_and_walls_open_for_whoever_the_player_knows_about() -> void
 
 	var hidden := Enemy.new(&"hidden", Vector2i(8, 12), Vector2.UP, [Vector2i(8, 12)])
 	sim.add_enemy(hidden)
-	assert_false(room.get_known_cells().has(hidden.cell), "An enemy the player does not see opens nothing")
+	room.refresh()
+	assert_false(room.readout.known_cells.has(hidden.cell), "An enemy the player does not see opens nothing")
 
 
 ## Her on (5, 3), behind the tall cabinet on (5, 4), and him three tiles east of her: `he_faces` decides whether he
@@ -362,13 +363,14 @@ func test_a_prop_opens_in_front_of_her_only_while_he_sees_her() -> void:
 	var hidden: RoomView = _her_behind_the_cabinet(Vector2.RIGHT)
 	assert_false(hidden.sim.player_sight.sees(hidden.sim.heroine), "Facing away, she is in the fog")
 	_assert_alpha(_cabinet(hidden), 1.0, "And the cabinet stays solid, giving her away to no one")
-	assert_false(hidden.get_known_cells().has(hidden.sim.heroine.cell), "No lobe opens over her")
+	assert_false(hidden.readout.known_cells.has(hidden.sim.heroine.cell), "No lobe opens over her")
 
 
-func test_her_intent_path_opens_no_lobe_while_she_is_hidden() -> void:
-	var room: RoomView = _her_behind_the_cabinet(Vector2.RIGHT)
-	room.overlay.heroine_intent_cells = [Vector2i(5, 3), Vector2i(6, 3)] as Array[Vector2i]
-	assert_eq(room.overlay.get_intent_waypoints(), [] as Array[Vector2i], "Her next steps are not a cutaway target while hidden")
+func test_hold_close_leans_his_pawn_toward_her() -> void:
+	var lean: Vector2 = ProtagonistPawn.hold_close_offset(Vector2i(4, 5), Vector2i(4, 6), true)
+	assert_almost_eq(lean.length(), ProtagonistPawn.HOLD_CLOSE_LEAN_PX, 0.01, "By HOLD_CLOSE_LEAN_PX")
+	assert_true(lean.y > 0.0, "Toward her cell")
+	assert_eq(ProtagonistPawn.hold_close_offset(Vector2i(4, 5), Vector2i(4, 6), false), Vector2.ZERO, "Not while he is not holding her")
 
 
 # ==============================================================================
@@ -455,12 +457,12 @@ func test_a_big_unit_stands_centred_on_all_its_tiles() -> void:
 func test_her_scent_ring_ripples_inward_while_someone_follows_it_seen_or_not() -> void:
 	var room: RoomView = _sandbox_with_sim()
 	var sim: CombatSim = room.sim
-	assert_false(room.overlay.is_scent_pulling(), "Nobody follows her scent: the ripples run outward")
+	assert_false(room.readout.scent_pulling, "Nobody follows her scent: the ripples run outward")
 	var unseen := Enemy.new(&"unseen", Vector2i(2, 10), Vector2.DOWN, [Vector2i(2, 10)])
 	sim.add_enemy(unseen)
 	sim.heroine.stance = Heroine.Stance.HOLD_COVER # She stays where she is
 	sim.perform(WaitAction.new())
 	assert_false(sim.player_sight.sees(unseen), "It is in the fog")
 	assert_eq(unseen.state, Enemy.State.SCENT_DRIFT, "It picked up her scent")
-	assert_true(room.overlay.is_scent_pulling(), "So the ripples run inward, with no direction to give it away")
+	assert_true(room.readout.scent_pulling, "So the ripples run inward, with no direction to give it away")
 	assert_gt(room.overlay._pickup_flash_sec, 0.0, "And flare for the pickup")

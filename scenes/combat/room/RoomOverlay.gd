@@ -1,7 +1,7 @@
 class_name RoomOverlay
 extends Node2D
 ## What is drawn on the floor on top of the room art: enemy vision fans and watched tiles, her scent ring, fire,
-## traps, intent paths and the dash reticle. It reads the sim (`refresh`) and decides nothing.
+## traps, intent paths and the dash reticle. It draws the `TacticalReadout` it is shown and decides nothing.
 ## Drawn in room pixels, unlit, under the walls, props and pawns.
 
 ## Seconds a scent ripple takes to cross the ring, and how many are on it at once.
@@ -10,14 +10,6 @@ const SCENT_RIPPLES: int = 3
 ## How long the inward ripple stays strong after an enemy picks up her scent.
 const SCENT_PICKUP_FLASH_SEC: float = 1.2
 const TILE: float = Grid.TILE_PX
-## Patrol intent arrow length shown for lit enemies (`docs/design/stealth.md`).
-const ENEMY_INTENT_PREVIEW_STEPS: int = 3
-
-
-## An enemy vision fan to draw.
-class ConeOverlay:
-	var poly: PackedVector2Array
-	var color: Color
 
 
 ## The ring of a Peak, spreading from her to its bloom radius.
@@ -29,25 +21,8 @@ class Bloom:
 
 const BLOOM_SEC: float = 0.6
 
-var map: SimGridMap
-var sim: CombatSim = null
-
-# Rebuilt by `refresh()`, read by `_draw()`.
-var watched_enemy_cells: Dictionary[Vector2i, bool] = {} ## Cells inside a visible enemy's cone (red borders)
-var aura_affected_cells: Array[Vector2i] = [] ## Walkable cells inside `aura_scent_radius`
-var active_enemy_cones: Array[ConeOverlay] = []
-## Patrol paths of the enemies standing in light, each starting on the enemy's cell.
-var intent_arrows: Array[Array] = []
-## Her next-tick path, starting on her cell.
-var heroine_intent_cells: Array[Vector2i] = []
-var heroine_vision_poly := PackedVector2Array()
-var heroine_seen_cells: Array[Vector2i] = []
-var dash_target_cell: Vector2i = Grid.NO_CELL
-## The other enemies `[F]` could be aimed at (`[Tab]`).
-var dash_other_cells: Array[Vector2i] = []
-## Test mode for tuning her AI: draw her vision cone and show her through the fog. Off in the real game,
-## where her cone is never drawn and she hides in the fog like an enemy.
-var show_heroine_debug: bool = false
+## What the player knows, as of the last `show_readout`.
+var readout: TacticalReadout = null
 
 var _anim_time: float = 0.0
 var _blooms: Array[Bloom] = []
@@ -65,59 +40,8 @@ func _process(delta: float) -> void:
 	queue_redraw() # The scent ripples and fire are animated
 
 
-func bind(p_map: SimGridMap, p_sim: CombatSim) -> void:
-	map = p_map
-	sim = p_sim
-
-
-## Rebuilds everything this node draws from the sim's current state.
-func refresh() -> void:
-	if sim == null:
-		return
-	var heroine: Heroine = sim.heroine
-
-	aura_affected_cells.clear()
-	if sim.body.aura_scent_radius > 0.05:
-		aura_affected_cells = map.compute_radius_cells(heroine.cell, sim.body.aura_scent_radius)
-
-	heroine_vision_poly = PackedVector2Array()
-	heroine_seen_cells.clear()
-	if show_heroine_debug:
-		var her_eyes: Viewer = heroine.get_viewer(sim.world)
-		heroine_vision_poly = _to_px(Sight.shape(map, her_eyes))
-		heroine_seen_cells = Sight.cells(map, her_eyes, sim.balance.vision_tile_min_coverage)
-
-	watched_enemy_cells.clear()
-	intent_arrows.clear()
-	active_enemy_cones.clear()
-	for enemy in sim.enemies:
-		if not enemy.is_active():
-			continue
-		var in_light: bool = sim.world.is_cell_lit(enemy.cell)
-		if sim.player_sight.sees(enemy) and enemy.is_watching(sim.world):
-			var eyes: Viewer = enemy.get_viewer(sim.world)
-			for cell in Sight.cells(map, eyes, sim.balance.vision_tile_min_coverage):
-				watched_enemy_cells[cell] = true
-			var cone := ConeOverlay.new()
-			cone.poly = _to_px(Sight.shape(map, eyes))
-			cone.color = Palette.THREAT
-			if enemy.state in [Enemy.State.SUSPICIOUS, Enemy.State.INVESTIGATE]:
-				cone.color = Palette.SUSPICION
-			elif enemy.state == Enemy.State.SCENT_DRIFT:
-				cone.color = Palette.SCENT
-			active_enemy_cones.append(cone)
-		if in_light:
-			var preview: Array[Vector2i] = enemy.get_intent_preview_cells(sim.world, ENEMY_INTENT_PREVIEW_STEPS)
-			if preview.size() >= 2:
-				intent_arrows.append(preview)
-
-	var dash_enemy: Enemy = sim.get_dash_target()
-	dash_target_cell = dash_enemy.cell if dash_enemy != null else Grid.NO_CELL
-	dash_other_cells.clear()
-	for other in sim.dash_targets():
-		if other != dash_enemy:
-			dash_other_cells.append(other.cell)
-	heroine_intent_cells = sim.companion.get_preview_cells(sim.world)
+func show_readout(p_readout: TacticalReadout) -> void:
+	readout = p_readout
 	queue_redraw()
 
 
@@ -129,36 +53,10 @@ func show_bloom(cell: Vector2i, radius_tiles: float) -> void:
 	_blooms.append(bloom)
 
 
-## She hides in the fog by the same rule as an enemy (`show_heroine_debug` always shows her).
-func is_heroine_shown() -> bool:
-	return sim != null and (show_heroine_debug or sim.player_sight.sees(sim.heroine))
-
-
-## Her scent ring shows only while she does, so it never gives away where she hides.
-func is_scent_ring_shown() -> bool:
-	return sim != null and sim.body.aura_scent_radius > 0.05 and is_heroine_shown()
-
-
 ## Someone picked up her scent, seen or not: the ring's inward ripple flares for a moment. It has no direction, so it
 ## says that someone is coming, never where from.
 func show_scent_pickup() -> void:
 	_pickup_flash_sec = SCENT_PICKUP_FLASH_SEC
-
-
-## Some enemy, seen or not, is drifting toward her on her scent: the ring ripples inward instead of outward.
-func is_scent_pulling() -> bool:
-	for enemy in sim.enemies:
-		if enemy.is_active() and enemy.state == Enemy.State.SCENT_DRIFT:
-			return true
-	return false
-
-
-## Every cell an intent path that is drawn passes (hers while she is shown, the lit enemies'), for the wall cutaway.
-func get_intent_waypoints() -> Array[Vector2i]:
-	var cells: Array[Vector2i] = heroine_intent_cells.duplicate() if is_heroine_shown() else ([] as Array[Vector2i])
-	for path: Array[Vector2i] in intent_arrows:
-		cells.append_array(path)
-	return cells
 
 
 # ==============================================================================
@@ -166,7 +64,7 @@ func get_intent_waypoints() -> Array[Vector2i]:
 # ==============================================================================
 
 func _draw() -> void:
-	if map == null:
+	if readout == null:
 		return
 	var font: Font = ThemeDB.fallback_font
 	_draw_vision_fans()
@@ -181,20 +79,33 @@ func _draw() -> void:
 
 
 func _draw_vision_fans() -> void:
-	if show_heroine_debug and heroine_vision_poly.size() >= 3:
-		draw_colored_polygon(heroine_vision_poly, Color(0.95, 0.55, 0.85, 0.12))
-		draw_polyline(heroine_vision_poly, Color(0.98, 0.62, 0.88, 0.70), 1.5)
-		for cell in heroine_seen_cells:
+	if readout.heroine_sight_shape.size() >= 3:
+		var hers: PackedVector2Array = _to_px(readout.heroine_sight_shape)
+		draw_colored_polygon(hers, Color(0.95, 0.55, 0.85, 0.12))
+		draw_polyline(hers, Color(0.98, 0.62, 0.88, 0.70), 1.5)
+		for cell in readout.heroine_seen_cells:
 			draw_rect(_cell_rect(cell).grow(-4.0), Color(0.98, 0.62, 0.88, 0.45), false, 1.0)
-	for cone in active_enemy_cones:
-		if cone.poly.size() >= 3:
-			draw_colored_polygon(cone.poly, Color(cone.color.r, cone.color.g, cone.color.b, 0.14))
-			draw_polyline(cone.poly, Color(cone.color.r, cone.color.g, cone.color.b, 0.50), 1.2)
+	for sight in readout.enemy_sights:
+		if sight.shape.size() >= 3:
+			var color: Color = sight_color(sight.state)
+			var poly: PackedVector2Array = _to_px(sight.shape)
+			draw_colored_polygon(poly, Color(color, 0.14))
+			draw_polyline(poly, Color(color, 0.50), 1.2)
+
+
+## The colour of an enemy's sight: what it knows.
+static func sight_color(state: Enemy.State) -> Color:
+	match state:
+		Enemy.State.SUSPICIOUS, Enemy.State.INVESTIGATE:
+			return Palette.SUSPICION
+		Enemy.State.SCENT_DRIFT:
+			return Palette.SCENT
+	return Palette.THREAT
 
 
 ## Red tile borders and hatching on cells a visible enemy watches.
 func _draw_watched_cells() -> void:
-	for cell: Vector2i in watched_enemy_cells:
+	for cell: Vector2i in readout.watched_cells:
 		var inner := _cell_rect(cell).grow(-2.0)
 		draw_rect(inner, Color(1.0, 0.12, 0.20, 0.20), true)
 		_draw_hazard_hatching(inner, Color(1.0, 0.22, 0.30, 0.34))
@@ -204,20 +115,20 @@ func _draw_watched_cells() -> void:
 
 ## Pink circle at `aura_scent_radius`, a highlight on every affected walkable tile, and ripples: outward from her
 ## like rings on a pond while nothing follows the scent, inward toward her while something does
-## (`is_scent_pulling`), stronger for a moment after a pickup (`show_scent_pickup`).
+## (`TacticalReadout.scent_pulling`), stronger for a moment after a pickup (`show_scent_pickup`).
 func _draw_scent_ring() -> void:
-	if not is_scent_ring_shown():
+	if readout.scent_radius <= 0.0:
 		return
-	for cell in aura_affected_cells:
-		if watched_enemy_cells.has(cell):
+	for cell in readout.scent_cells:
+		if readout.watched_cells.has(cell):
 			continue
 		var rect := _cell_rect(cell).grow(-1.5)
 		draw_rect(rect, Color(0.96, 0.44, 0.72, 0.10), true)
 		draw_rect(rect, Color(0.98, 0.50, 0.78, 0.32), false, 1.0)
-	var center: Vector2 = _cell_center(sim.heroine.cell)
-	var radius_px: float = sim.body.aura_scent_radius * TILE
+	var center: Vector2 = _cell_center(readout.heroine_cell)
+	var radius_px: float = readout.scent_radius * TILE
 	draw_arc(center, radius_px, 0.0, TAU, 64, Color(1.0, 0.52, 0.80, 0.72), 1.6)
-	var inward: bool = is_scent_pulling()
+	var inward: bool = readout.scent_pulling
 	var flash: float = _pickup_flash_sec / SCENT_PICKUP_FLASH_SEC
 	for i in range(SCENT_RIPPLES):
 		var phase: float = fposmod(_anim_time / SCENT_RIPPLE_SEC + float(i) / SCENT_RIPPLES, 1.0)
@@ -230,36 +141,34 @@ func _draw_scent_ring() -> void:
 
 ## Burning cells (orange) and armed room traps (dim marker; how traps are revealed is still open).
 func _draw_fire_and_traps() -> void:
-	if sim == null:
-		return
-	for cell: Vector2i in sim.world.get_burning_cells():
+	for cell in readout.burning_cells:
 		var rect := _cell_rect(cell).grow(-1.0)
 		var flicker: float = 0.30 + 0.10 * sin(_anim_time * 9.0 + float(cell.x * 3 + cell.y))
 		draw_rect(rect, Color(1.0, 0.45, 0.05, flicker), true)
 		draw_rect(rect, Palette.FIRE, false, 1.2)
-	for trap in sim.traps.room_traps:
-		if trap.armed:
-			draw_rect(_cell_rect(trap.cell).grow(-9.0), Color(0.85, 0.75, 0.30, 0.22), false, 1.0)
+	for cell in readout.armed_trap_cells:
+		draw_rect(_cell_rect(cell).grow(-9.0), Color(0.85, 0.75, 0.30, 0.22), false, 1.0)
 
 
 ## Her next-tick path (1 or 2 tiles) and the patrol arrows of lit enemies.
 func _draw_intent_paths(font: Font) -> void:
-	if heroine_intent_cells.size() >= 2 and is_heroine_shown():
-		var step_count: int = heroine_intent_cells.size() - 1
+	var steps: Array[Vector2i] = readout.heroine_steps
+	if steps.size() >= 2:
+		var step_count: int = steps.size() - 1
 		var color := Palette.ALLY if step_count == 1 else Palette.ALLY_FAST
-		for i in range(1, heroine_intent_cells.size()):
-			var step_rect := _cell_rect(heroine_intent_cells[i]).grow(-3.0)
+		for i in range(1, steps.size()):
+			var step_rect := _cell_rect(steps[i]).grow(-3.0)
 			draw_rect(step_rect, Color(color.r, color.g, color.b, 0.14), true)
-			if i == heroine_intent_cells.size() - 1:
+			if i == steps.size() - 1:
 				_draw_corner_brackets(step_rect, 5.0, color, 1.5)
 				if font != null:
 					draw_string(font, step_rect.position + Vector2(2, 9), "1T" if step_count == 1 else "2T>>", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, color)
-		for i in range(heroine_intent_cells.size() - 1):
-			var to: Vector2 = _cell_center(heroine_intent_cells[i + 1])
-			draw_dashed_line(_cell_center(heroine_intent_cells[i]), to, color, 2.0, 3.5)
+		for i in range(steps.size() - 1):
+			var to: Vector2 = _cell_center(steps[i + 1])
+			draw_dashed_line(_cell_center(steps[i]), to, color, 2.0, 3.5)
 			draw_circle(to, 2.8, color)
 
-	for path: Array[Vector2i] in intent_arrows:
+	for path: Array[Vector2i] in readout.enemy_paths:
 		for i in range(path.size() - 1):
 			var p0: Vector2 = _cell_center(path[i])
 			var p1: Vector2 = _cell_center(path[i + 1])
@@ -274,10 +183,10 @@ func _draw_intent_paths(font: Font) -> void:
 ## The `[F]` target: brackets and an `F` badge beside its tile's top-right corner. Each other enemy it could be
 ## aimed at (`[Tab]`): faint brackets.
 func _draw_dash_reticle(font: Font) -> void:
-	for cell in dash_other_cells:
-		_draw_corner_brackets(_cell_rect(cell).grow(-1.0), 5.0, Color(Palette.ALLY, 0.4), 1.0)
-	if map.is_in_bounds(dash_target_cell):
-		var rect := _cell_rect(dash_target_cell).grow(-1.0)
+	for other in readout.dash_others:
+		_draw_corner_brackets(_cell_rect(other.cell).grow(-1.0), 5.0, Color(Palette.ALLY, 0.4), 1.0)
+	if readout.dash_target != null:
+		var rect := _cell_rect(readout.dash_target.cell).grow(-1.0)
 		_draw_corner_brackets(rect, 7.0, Palette.ALLY, 2.0)
 		var badge := Rect2(Vector2(rect.end.x - 2.0, rect.position.y - 10.0), Vector2(12.0, 12.0))
 		draw_rect(badge, Color("#10121A"), true)

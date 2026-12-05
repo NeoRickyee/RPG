@@ -11,10 +11,6 @@ var enemy: Enemy:
 		return unit as Enemy
 
 
-func _is_shown() -> bool:
-	return sim.player_sight.sees(enemy)
-
-
 func _pose_offset() -> Vector2:
 	var holding: Array[Hold] = sim.pins.held_by(enemy)
 	if holding.is_empty():
@@ -29,11 +25,7 @@ func _pose_offset() -> Vector2:
 func _draw_figure(font: Font) -> void:
 	_draw_ellipse(Vector2(0, 10), Vector2(20, 8), Color(0, 0, 0, 0.55))
 
-	var color := Palette.THREAT if enemy.is_active() else Color(0.42, 0.44, 0.50, 0.55)
-	if enemy.state == Enemy.State.SCENT_DRIFT:
-		color = Palette.SCENT
-	elif enemy.state in [Enemy.State.SUSPICIOUS, Enemy.State.INVESTIGATE]:
-		color = Palette.SUSPICION
+	var color: Color = RoomOverlay.sight_color(enemy.state) if enemy.is_active() else Color(0.42, 0.44, 0.50, 0.55)
 
 	var height_px: float = 52.0 if enemy.is_active() else 22.0
 	var body_rect := Rect2(-15.0, 10.0 - height_px, 30.0, height_px - 12.0)

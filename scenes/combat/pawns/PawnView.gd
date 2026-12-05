@@ -1,7 +1,8 @@
 class_name PawnView
 extends Node2D
 ## One unit on the room floor. It follows its `Unit`: a step is a short slide (`show_move`), anything else snaps
-## (`sync`). The graybox figures are drawn in code by the subclasses; final art replaces `_draw_figure` with
+## (`sync`). Whether it is drawn, and what around it the player knows, come from the `TacticalReadout` it is
+## synced with; how it looks comes from its unit. The graybox figures are drawn in code by the subclasses; final art replaces `_draw_figure` with
 ## sprites inside this node and nothing else changes.
 ##
 ## The node's origin is its sort line, `SORT_BIAS_PX` south of the feet for a standing unit, so a pawn standing
@@ -16,6 +17,8 @@ const DRAW_SCALE: float = 0.5
 
 var unit: Unit
 var sim: CombatSim
+## What the player knows, as of the last `sync`.
+var readout: TacticalReadout = null
 
 var _shown_cell: Vector2i = Grid.NO_CELL
 var _shown_bias: float = SORT_BIAS_PX
@@ -36,8 +39,9 @@ func _notification(what: int) -> void:
 
 ## Brings the pawn up to date with its unit: where it stands (snapping if it is somewhere else), how it leans,
 ## whether the player sees it, and what it looks like.
-func sync() -> void:
-	visible = _is_shown()
+func sync(p_readout: TacticalReadout) -> void:
+	readout = p_readout
+	visible = readout.is_shown(unit)
 	var offset: Vector2 = _pose_offset()
 	if unit.cell != _shown_cell:
 		_place(unit.cell, offset, false)
@@ -69,11 +73,6 @@ func _can_animate() -> bool:
 	return is_inside_tree() and visible
 
 
-## Whether the player sees this pawn (fog of war).
-func _is_shown() -> bool:
-	return true
-
-
 ## The middle of all its tiles (`Unit.get_cells`), in tiles from its anchor cell's corner: (0.5, 0.5) for one tile.
 func _footprint_centre() -> Vector2:
 	var sum := Vector2.ZERO
@@ -100,6 +99,8 @@ func _draw_figure(_font: Font) -> void:
 
 
 func _draw() -> void:
+	if readout == null:
+		return
 	draw_set_transform(Vector2(0.0, -_shown_bias), 0.0, Vector2(DRAW_SCALE, DRAW_SCALE))
 	_draw_figure(ThemeDB.fallback_font)
 
