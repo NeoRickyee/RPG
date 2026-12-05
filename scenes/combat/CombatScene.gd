@@ -4,6 +4,8 @@ extends Node2D
 ## encounters) and the encounter in it to play (`encounter_name`). It creates the `CombatSim`, fills it from the
 ## encounter, and owns everything that follows that combat: the room view, its `TickManager`, the `Camera` and the
 ## `Hud`, and its `CombatInput`. All rules live in the sim (`scripts/sim/`). A new room is a new room scene and nothing else.
+## The screen layout follows the window: the tactical view (`View`, a `SubViewport` holding the room and its camera)
+## takes the left 70% and the dock the right 30% (ui.md), styled by `combat_theme.tres`.
 
 ## The room to fight in.
 @export var room_scene: PackedScene
@@ -19,8 +21,10 @@ var encounter: Encounter = null
 var clock: TickManager = null
 var show_debug_telemetry: bool = false
 
-@onready var camera: RoomCamera = $Camera
-@onready var hud: SandboxHud = $Hud/Dock
+## The tactical view: the room and its camera render here, in the left part of the screen layout.
+@onready var view: SubViewport = $Screen/Layout/Tactical/View
+@onready var camera: RoomCamera = $Screen/Layout/Tactical/View/Camera
+@onready var hud: SandboxHud = $Screen/Layout/Dock
 
 
 func _autoload(node_name: String) -> Node:
@@ -37,8 +41,8 @@ func _ready() -> void:
 		return
 	room = room_scene.instantiate() as RoomView
 	room.name = "Room"
-	add_child(room)
-	move_child(room, 0)
+	view.add_child(room)
+	view.move_child(room, 0)
 	if not room.build(gs.balance):
 		push_error("The room %s has nothing painted." % room_scene.resource_path)
 		return

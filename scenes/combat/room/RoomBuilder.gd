@@ -4,7 +4,6 @@ extends RefCounted
 ## `RoomLoader`), gives the floor and everything upright the lit material, puts a wall piece scene on every wall
 ## cell and every prop and wall camera under the room's Y-sorted node, and adds the floor marks and the overlay.
 
-const TILE: float = Grid.TILE_PX
 const PROPS_NODE: String = "Props"
 ## Base tints; the lighting shader greys out whatever the light does not reach.
 const FLOOR_TINT := Color(0.76, 0.84, 0.96)
@@ -51,10 +50,10 @@ func _build(balance: BalanceConfig) -> bool:
 	for material: ShaderMaterial in [_room.floor_material, _room.upright_material]:
 		material.set_shader_parameter("light_mask", _room.vision_mask.get_texture())
 		material.set_shader_parameter("grid_origin", Vector2.ZERO)
-		material.set_shader_parameter("grid_size", Vector2(map.width, map.height) * TILE)
+		material.set_shader_parameter("grid_size", Vector2(map.width, map.height) * Grid.TILE_PX)
 
 	# The painted room moves so that map cell (0, 0) is at the origin.
-	var shift: Vector2 = -Vector2(loaded.origin_cell) * TILE
+	var shift: Vector2 = -Vector2(loaded.origin_cell) * Grid.TILE_PX
 	for child in _room.get_children():
 		if child is Node2D and child != props_node:
 			(child as Node2D).position += shift # Layers, and whatever else is placed in the room (an `Encounter`)
@@ -92,7 +91,7 @@ func _build(balance: BalanceConfig) -> bool:
 	for camera in _room.cameras:
 		var mount := WallCameraView.new(camera)
 		_room.sorted.add_child(mount)
-		_light(mount, mount.position.y, TILE)
+		_light(mount, mount.position.y, Grid.TILE_PX)
 	return true
 
 
@@ -109,31 +108,31 @@ func _add_prop(prop: RoomProp, anchor: Vector2i) -> void:
 	var rows: int = 1
 	for offset in prop.get_footprint_offsets():
 		rows = maxi(rows, 1 - offset.y)
-	var sort_y: float = float(anchor.y + 1) * TILE
+	var sort_y: float = float(anchor.y + 1) * Grid.TILE_PX
 	_add_sorted(prop, anchor, PROP_TINT)
-	_light(prop, sort_y, float(rows) * TILE)
+	_light(prop, sort_y, float(rows) * Grid.TILE_PX)
 
 
 func _add_wall_piece(piece: WallPiece, cell: Vector2i) -> void:
 	var shape: WallAutotile.Shape = WallAutotile.classify(_room.map, cell)
-	var sort_y: float = float(cell.y + 1) * TILE
+	var sort_y: float = float(cell.y + 1) * Grid.TILE_PX
 	_add_sorted(piece, cell, WALL_TINT)
 	if shape.has_cutaway:
-		_light(piece, sort_y, TILE, float(shape.anchor_row + 1) * TILE, sort_y - piece.baseboard_height_px)
+		_light(piece, sort_y, Grid.TILE_PX, float(shape.anchor_row + 1) * Grid.TILE_PX, sort_y - piece.baseboard_height_px)
 	else:
-		_light(piece, sort_y, TILE)
+		_light(piece, sort_y, Grid.TILE_PX)
 
 
 ## Puts a prop or wall piece under the Y-sorted node. Its own origin is the top of its anchor cell, but it sorts
 ## by the south edge of that cell, so it goes inside a holder that sits on that line.
 func _add_sorted(piece: RoomProp, anchor: Vector2i, tint: Color) -> void:
 	var holder := Node2D.new()
-	holder.position = Vector2(float(anchor.x), float(anchor.y + 1)) * TILE
+	holder.position = Vector2(float(anchor.x), float(anchor.y + 1)) * Grid.TILE_PX
 	_room.sorted.add_child(holder)
 	if piece.get_parent() != null:
 		piece.get_parent().remove_child(piece)
 	holder.add_child(piece)
-	piece.position = Vector2(0.0, -TILE)
+	piece.position = Vector2(0.0, -Grid.TILE_PX)
 	piece.modulate = Color(tint.r, tint.g, tint.b, piece.modulate.a)
 
 

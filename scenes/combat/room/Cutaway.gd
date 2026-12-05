@@ -70,16 +70,12 @@ func build_lobes(readout: TacticalReadout) -> Array[Lobe]:
 	var his: Vector2i = readout.known_cells[0] if not readout.known_cells.is_empty() else Grid.NO_CELL
 	for cell in readout.known_cells:
 		var is_friendly: bool = cell == his or cell == readout.heroine_cell
-		result.append(Lobe.new(cell, _cell_center(cell) + Vector2(0.0, -10.0), 26.0 if is_friendly else 24.0, 58.0 if is_friendly else 54.0))
+		result.append(Lobe.new(cell, Grid.cell_center_px(cell) + Vector2(0.0, -10.0), 26.0 if is_friendly else 24.0, 58.0 if is_friendly else 54.0))
 	var seen: Array[Vector2i] = readout.known_cells.duplicate()
 	for cell in readout.intent_waypoints():
 		if not seen.has(cell):
 			seen.append(cell)
-			result.append(Lobe.new(cell, _cell_center(cell) + Vector2(0.0, -6.0), 16.0, 38.0))
+			result.append(Lobe.new(cell, Grid.cell_center_px(cell) + Vector2(0.0, -6.0), 16.0, 38.0))
 	for camera in _cameras:
 		result.append(Lobe.new(camera.playable_cell, camera.light_origin * Grid.TILE_PX + Vector2(0.0, -8.0), 32.0, 70.0))
 	return result
-
-
-static func _cell_center(cell: Vector2i) -> Vector2:
-	return (Vector2(cell) + Vector2(0.5, 0.5)) * Grid.TILE_PX

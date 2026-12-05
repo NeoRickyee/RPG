@@ -5,8 +5,6 @@ extends SubViewport
 ## combat's lights (`LightSystem.get_shapes`). His shapes and the cameras' are drawn `into_blockers`, so the near side
 ## of walls and furniture is lit too. Rules never read this; they use the same shapes without `into_blockers`.
 
-const PX_PER_TILE: float = Grid.TILE_PX
-
 var _drawer := Node2D.new()
 var _shapes: Array[LightSource.Shape] = []
 var _squares: Array[Vector2i] = []
@@ -24,7 +22,7 @@ func _init() -> void:
 
 ## Rebuilds the mask from the sim's current state.
 func update_from(map: SimGridMap, sim: CombatSim) -> void:
-	size = Vector2i(int(map.width * PX_PER_TILE), int(map.height * PX_PER_TILE))
+	size = Vector2i(int(map.width * Grid.TILE_PX), int(map.height * Grid.TILE_PX))
 	_shapes.clear()
 	_squares.clear()
 	if sim != null:
@@ -47,12 +45,12 @@ func _on_drawer_draw() -> void:
 	var no_uvs := PackedVector2Array()
 	for shape in _shapes:
 		var pts: PackedVector2Array = shape.points
-		var o: Vector2 = shape.origin * PX_PER_TILE
+		var o: Vector2 = shape.origin * Grid.TILE_PX
 		var first: int = 0 if shape.closed else 1
 		var last: int = pts.size() if shape.closed else pts.size() - 1
 		for i in range(first, last):
-			var a: Vector2 = pts[i] * PX_PER_TILE
-			var b: Vector2 = pts[(i + 1) % pts.size()] * PX_PER_TILE
+			var a: Vector2 = pts[i] * Grid.TILE_PX
+			var b: Vector2 = pts[(i + 1) % pts.size()] * Grid.TILE_PX
 			_drawer.draw_primitive(PackedVector2Array([o, a, b]), white, no_uvs)
 	for cell in _squares:
-		_drawer.draw_rect(Rect2(Vector2(cell) * PX_PER_TILE, Vector2.ONE * PX_PER_TILE), Color.WHITE, true)
+		_drawer.draw_rect(Rect2(Vector2(cell) * Grid.TILE_PX, Vector2.ONE * Grid.TILE_PX), Color.WHITE, true)

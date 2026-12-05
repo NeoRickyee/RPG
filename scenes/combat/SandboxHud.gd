@@ -1,11 +1,13 @@
 class_name SandboxHud
-extends Control
-## The right-hand dock of the sandbox and, with `F1`, the telemetry panel. Screen space. It shows the
+extends PanelContainer
+## The right-hand dock of the sandbox and, with `F1`, the telemetry panel. Its size comes from the screen layout
+## (`CombatScene`) and its panel from the combat theme; it draws inside its own rect. It shows the
 ## `TacticalReadout` the room view hands it; only the debug telemetry reads the sim.
 
-const DOCK_RECT := Rect2(1344.0, 0.0, 576.0, 1080.0)
-## The `[F]` key in the bottom strip (ui.md).
-const DASH_KEY_RECT := Rect2(1368.0, 1000.0, 56.0, 56.0)
+## Space between the dock's edge and what it draws.
+const MARGIN_PX: float = 24.0
+## The `[F]` key, in the bottom-left corner (ui.md).
+const DASH_KEY_SIZE_PX: float = 56.0
 ## How long the grey fill of the `[F]` key takes to sink by one tick of the cooldown.
 const DASH_FILL_SECONDS_PER_TICK: float = 0.2
 
@@ -30,9 +32,7 @@ var _fill_tween: Tween = null
 
 
 func _draw() -> void:
-	draw_rect(DOCK_RECT, Color("#181824"), true)
-	draw_rect(DOCK_RECT.grow(-2.0), Color("#4A4E69"), false, 2.0)
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = get_theme_default_font()
 	if readout == null or font == null:
 		return
 	_draw_dash_key(font)
@@ -40,7 +40,7 @@ func _draw() -> void:
 		return
 	var y_off: float = 40.0
 	for line in _telemetry_lines():
-		draw_string(font, Vector2(DOCK_RECT.position.x + 24.0, y_off), line, HORIZONTAL_ALIGNMENT_LEFT, 530, 14, Color("#F2E9E4"))
+		draw_string(font, Vector2(MARGIN_PX, y_off), line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 2.0 * MARGIN_PX, 14, Color("#F2E9E4"))
 		y_off += 28.0
 
 
@@ -48,7 +48,7 @@ func _draw() -> void:
 ## sinking as it runs out. Bright while `[F]` would act (the Dash is ready, or a target stands next to her during
 ## the cooldown), dim otherwise, dark while she is held or down.
 func _draw_dash_key(font: Font) -> void:
-	var rect: Rect2 = DASH_KEY_RECT
+	var rect := Rect2(MARGIN_PX, size.y - MARGIN_PX - DASH_KEY_SIZE_PX, DASH_KEY_SIZE_PX, DASH_KEY_SIZE_PX)
 	var colour: Color = Palette.ALLY
 	match readout.dash_key:
 		TacticalReadout.DashKey.DARK:

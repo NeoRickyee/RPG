@@ -9,7 +9,6 @@ extends Node2D
 enum Facing { AUTO, DOWN, UP, LEFT, RIGHT }
 
 const FACING_VECTORS: Array[Vector2i] = [Vector2i.ZERO, Vector2i.DOWN, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT]
-const TILE: float = Grid.TILE_PX
 const GUIDE_COLOR := Color(0.0, 0.9, 1.0)
 
 ## Which way it looks into the room. `AUTO` faces the free floor next to its wall.
@@ -36,7 +35,7 @@ func _ready() -> void:
 
 ## The cell it stands on, in the cells of the painted room.
 func get_cell() -> Vector2i:
-	return Vector2i((position / TILE).floor())
+	return Vector2i((position / Grid.TILE_PX).floor())
 
 
 func get_facing() -> Vector2i:
@@ -51,12 +50,12 @@ func get_radius_tiles(default_radius_tiles: float) -> float:
 func _draw() -> void:
 	if not Engine.is_editor_hint():
 		return
-	var rect := Rect2(-position.posmod(TILE), Vector2(TILE, TILE)).grow(-3.0)
+	var rect := Rect2(-position.posmod(Grid.TILE_PX), Vector2(Grid.TILE_PX, Grid.TILE_PX)).grow(-3.0)
 	draw_rect(rect, Color(GUIDE_COLOR, 0.3), true)
 	draw_rect(rect, GUIDE_COLOR, false, 1.5)
 	var centre: Vector2 = rect.get_center()
 	var balance := load(GameStateBus.DEFAULT_BALANCE_PATH) as BalanceConfig
-	var reach: float = get_radius_tiles(balance.wall_camera_radius_tiles if balance != null else 0.0) * TILE
+	var reach: float = get_radius_tiles(balance.wall_camera_radius_tiles if balance != null else 0.0) * Grid.TILE_PX
 	var look := Vector2(get_facing())
 	if cone_angle_deg >= 359.9 or look == Vector2.ZERO:
 		draw_arc(centre, reach, 0.0, TAU, 64, Color(GUIDE_COLOR, 0.6), 1.0)

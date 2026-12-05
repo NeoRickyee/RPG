@@ -10,23 +10,8 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| G. Scene, input and views | 33 | Before a second room and the HUD |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
-
-G and H can be taken in any order.
-
-## G. Scene, input and views
-
-### 33. Pixel helpers and the screen layout
-
-**Why.** `const TILE: float = Grid.TILE_PX` is redeclared in five files and `_cell_center` and `_cell_rect` are written out in three. The size of the tactical view is written twice (`RoomCamera.VIEW_SIZE_PX`, `SandboxHud.DOCK_RECT`).
-
-**Gain.** One place for cell-to-pixel maths, and a layout that follows the window.
-
-**Do.**
-- [ ] `Grid.cell_center_px(cell)` and `Grid.cell_rect_px(cell)`.
-- [ ] With the Phase 3 HUD: the room in a `SubViewportContainer` beside a `Control` dock with a `Theme`, so neither constant exists.
 
 ## H. Data and campaign
 

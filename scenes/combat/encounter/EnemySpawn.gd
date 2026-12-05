@@ -32,7 +32,7 @@ func _process(_delta: float) -> void:
 
 func _draw_editor_guides() -> void:
 	_draw_cell_guide(Palette.THREAT, facing)
-	var to_center: Vector2 = Vector2(TILE, TILE) * 0.5 - position.posmod(TILE)
+	var to_center: Vector2 = Vector2(Grid.TILE_PX, Grid.TILE_PX) * 0.5 - position.posmod(Grid.TILE_PX)
 	var route := PackedVector2Array([to_center])
 	for child in get_children():
 		if child is Marker2D:

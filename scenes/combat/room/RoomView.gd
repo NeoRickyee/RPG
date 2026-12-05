@@ -13,7 +13,6 @@ extends Node2D
 ## Children it expects: any number of `TileMapLayer`s and a `Props` node holding `RoomProp` scenes.
 
 const SHADER: Shader = preload("res://shaders/scene_lit.gdshader")
-const TILE: float = Grid.TILE_PX
 const BACKDROP_COLOR := Color("#0E1017")
 
 ## A refresh worked out what the player knows.
@@ -66,7 +65,7 @@ func build(balance: BalanceConfig) -> bool:
 
 func _draw() -> void:
 	if map != null:
-		draw_rect(Rect2(Vector2.ZERO, Vector2(map.width, map.height) * TILE), BACKDROP_COLOR, true)
+		draw_rect(Rect2(Vector2.ZERO, Vector2(map.width, map.height) * Grid.TILE_PX), BACKDROP_COLOR, true)
 
 
 ## Tells the lit shader where an upright thing stands (`scene_lit.gdshader`): its ground line and how deep its

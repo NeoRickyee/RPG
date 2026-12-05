@@ -11,7 +11,6 @@ const SCENT_RIPPLES: int = 3
 ## How long the inward ripple stays strong after an enemy picks up her scent.
 const SCENT_PICKUP_FLASH_SEC: float = 1.2
 const BLOOM_SEC: float = 0.6
-const TILE: float = Grid.TILE_PX
 const RIPPLES_SHADER: Shader = preload("res://shaders/scent_ripples.gdshader")
 const FIRE_SHADER: Shader = preload("res://shaders/fire_flicker.gdshader")
 
@@ -54,7 +53,7 @@ func _init() -> void:
 	_ripples.draw.connect(_draw_ripples)
 	var fire_material := ShaderMaterial.new()
 	fire_material.shader = FIRE_SHADER
-	fire_material.set_shader_parameter("tile_px", TILE)
+	fire_material.set_shader_parameter("tile_px", float(Grid.TILE_PX))
 	_fire.material = fire_material
 	_fire.draw.connect(_draw_fire)
 	_marks.draw.connect(_draw_marks)
@@ -64,8 +63,8 @@ func _init() -> void:
 
 func show_readout(p_readout: TacticalReadout) -> void:
 	readout = p_readout
-	_ripples_material.set_shader_parameter("center_px", _cell_center(readout.heroine_cell))
-	_ripples_material.set_shader_parameter("radius_px", readout.scent_radius * TILE)
+	_ripples_material.set_shader_parameter("center_px", Grid.cell_center_px(readout.heroine_cell))
+	_ripples_material.set_shader_parameter("radius_px", readout.scent_radius * Grid.TILE_PX)
 	_ripples_material.set_shader_parameter("inward", readout.scent_pulling)
 	queue_redraw()
 	for layer: Node2D in [_ripples, _fire, _marks]:
@@ -75,8 +74,8 @@ func show_readout(p_readout: TacticalReadout) -> void:
 ## She Peaked on `cell`: a ring spreads out to `radius_tiles`.
 func show_bloom(cell: Vector2i, radius_tiles: float) -> void:
 	var bloom := BloomRing.new()
-	bloom.position = _cell_center(cell)
-	bloom.radius_px = radius_tiles * TILE
+	bloom.position = Grid.cell_center_px(cell)
+	bloom.radius_px = radius_tiles * Grid.TILE_PX
 	add_child(bloom)
 	var tween: Tween = bloom.create_tween()
 	tween.tween_property(bloom, "t", 1.0, BLOOM_SEC)
@@ -111,10 +110,10 @@ func _draw_marks() -> void:
 		return
 	var font: Font = ThemeDB.fallback_font
 	for cell in readout.burning_cells:
-		_marks.draw_rect(_cell_rect(cell).grow(-1.0), Palette.FIRE, false, 1.2)
+		_marks.draw_rect(Grid.cell_rect_px(cell).grow(-1.0), Palette.FIRE, false, 1.2)
 	# How traps are revealed is still open: a dim marker on every armed one.
 	for cell in readout.armed_trap_cells:
-		_marks.draw_rect(_cell_rect(cell).grow(-9.0), Color(0.85, 0.75, 0.30, 0.22), false, 1.0)
+		_marks.draw_rect(Grid.cell_rect_px(cell).grow(-9.0), Color(0.85, 0.75, 0.30, 0.22), false, 1.0)
 	_draw_intent_paths(_marks, font)
 	_draw_dash_reticle(_marks, font)
 
@@ -125,7 +124,7 @@ func _draw_vision_fans() -> void:
 		draw_colored_polygon(hers, Color(0.95, 0.55, 0.85, 0.12))
 		draw_polyline(hers, Color(0.98, 0.62, 0.88, 0.70), 1.5)
 		for cell in readout.heroine_seen_cells:
-			draw_rect(_cell_rect(cell).grow(-4.0), Color(0.98, 0.62, 0.88, 0.45), false, 1.0)
+			draw_rect(Grid.cell_rect_px(cell).grow(-4.0), Color(0.98, 0.62, 0.88, 0.45), false, 1.0)
 	for sight in readout.enemy_sights:
 		if sight.shape.size() >= 3:
 			var color: Color = sight_color(sight.state)
@@ -147,7 +146,7 @@ static func sight_color(state: Enemy.State) -> Color:
 ## Red tile borders and hatching on cells a visible enemy watches.
 func _draw_watched_cells() -> void:
 	for cell: Vector2i in readout.watched_cells:
-		var inner := _cell_rect(cell).grow(-2.0)
+		var inner := Grid.cell_rect_px(cell).grow(-2.0)
 		draw_rect(inner, Color(1.0, 0.12, 0.20, 0.20), true)
 		_draw_hazard_hatching(inner, Color(1.0, 0.22, 0.30, 0.34))
 		draw_rect(inner, Palette.THREAT, false, 1.5)
@@ -163,26 +162,26 @@ func _draw_scent_ring() -> void:
 	for cell in readout.scent_cells:
 		if readout.watched_cells.has(cell):
 			continue
-		var rect := _cell_rect(cell).grow(-1.5)
+		var rect := Grid.cell_rect_px(cell).grow(-1.5)
 		draw_rect(rect, Color(0.96, 0.44, 0.72, 0.10), true)
 		draw_rect(rect, Color(0.98, 0.50, 0.78, 0.32), false, 1.0)
-	var center: Vector2 = _cell_center(readout.heroine_cell)
-	var radius_px: float = readout.scent_radius * TILE
+	var center: Vector2 = Grid.cell_center_px(readout.heroine_cell)
+	var radius_px: float = readout.scent_radius * Grid.TILE_PX
 	draw_arc(center, radius_px, 0.0, TAU, 64, Color(1.0, 0.52, 0.80, 0.72), 1.6)
 
 
 ## The square the scent ripples are drawn in (`scent_ripples.gdshader`).
 func _draw_ripples() -> void:
 	if readout != null and readout.scent_radius > 0.0:
-		var reach: float = readout.scent_radius * TILE + 4.0
-		_ripples.draw_rect(Rect2(_cell_center(readout.heroine_cell) - Vector2(reach, reach), Vector2(reach, reach) * 2.0), Color.WHITE, true)
+		var reach: float = readout.scent_radius * Grid.TILE_PX + 4.0
+		_ripples.draw_rect(Rect2(Grid.cell_center_px(readout.heroine_cell) - Vector2(reach, reach), Vector2(reach, reach) * 2.0), Color.WHITE, true)
 
 
 ## Burning tiles, filled; they flicker in `fire_flicker.gdshader`.
 func _draw_fire() -> void:
 	if readout != null:
 		for cell in readout.burning_cells:
-			_fire.draw_rect(_cell_rect(cell).grow(-1.0), Color(1.0, 0.45, 0.05, 1.0), true)
+			_fire.draw_rect(Grid.cell_rect_px(cell).grow(-1.0), Color(1.0, 0.45, 0.05, 1.0), true)
 
 
 ## Her next-tick path (1 or 2 tiles) and the patrol arrows of lit enemies.
@@ -192,21 +191,21 @@ func _draw_intent_paths(c: CanvasItem, font: Font) -> void:
 		var step_count: int = steps.size() - 1
 		var color := Palette.ALLY if step_count == 1 else Palette.ALLY_FAST
 		for i in range(1, steps.size()):
-			var step_rect := _cell_rect(steps[i]).grow(-3.0)
+			var step_rect := Grid.cell_rect_px(steps[i]).grow(-3.0)
 			c.draw_rect(step_rect, Color(color.r, color.g, color.b, 0.14), true)
 			if i == steps.size() - 1:
 				_draw_corner_brackets(c, step_rect, 5.0, color, 1.5)
 				if font != null:
 					c.draw_string(font, step_rect.position + Vector2(2, 9), "1T" if step_count == 1 else "2T>>", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, color)
 		for i in range(steps.size() - 1):
-			var to: Vector2 = _cell_center(steps[i + 1])
-			c.draw_dashed_line(_cell_center(steps[i]), to, color, 2.0, 3.5)
+			var to: Vector2 = Grid.cell_center_px(steps[i + 1])
+			c.draw_dashed_line(Grid.cell_center_px(steps[i]), to, color, 2.0, 3.5)
 			c.draw_circle(to, 2.8, color)
 
 	for path: Array[Vector2i] in readout.enemy_paths:
 		for i in range(path.size() - 1):
-			var p0: Vector2 = _cell_center(path[i])
-			var p1: Vector2 = _cell_center(path[i + 1])
+			var p0: Vector2 = Grid.cell_center_px(path[i])
+			var p1: Vector2 = Grid.cell_center_px(path[i + 1])
 			c.draw_dashed_line(p0, p1, Palette.INTENT, 2.0, 4.0)
 			c.draw_circle(p1, 3.0, Palette.INTENT)
 			if i == path.size() - 2:
@@ -219,9 +218,9 @@ func _draw_intent_paths(c: CanvasItem, font: Font) -> void:
 ## aimed at (`[Tab]`): faint brackets.
 func _draw_dash_reticle(c: CanvasItem, font: Font) -> void:
 	for other in readout.dash_others:
-		_draw_corner_brackets(c, _cell_rect(other.cell).grow(-1.0), 5.0, Color(Palette.ALLY, 0.4), 1.0)
+		_draw_corner_brackets(c, Grid.cell_rect_px(other.cell).grow(-1.0), 5.0, Color(Palette.ALLY, 0.4), 1.0)
 	if readout.dash_target != null:
-		var rect := _cell_rect(readout.dash_target.cell).grow(-1.0)
+		var rect := Grid.cell_rect_px(readout.dash_target.cell).grow(-1.0)
 		_draw_corner_brackets(c, rect, 7.0, Palette.ALLY, 2.0)
 		var badge := Rect2(Vector2(rect.end.x - 2.0, rect.position.y - 10.0), Vector2(12.0, 12.0))
 		c.draw_rect(badge, Color("#10121A"), true)
@@ -249,12 +248,6 @@ func _draw_corner_brackets(c: CanvasItem, rect: Rect2, len_px: float, color: Col
 		c.draw_line(at, at + Vector2(0, len_px * inward.y), color, width)
 
 
-func _cell_rect(cell: Vector2i) -> Rect2:
-	return Rect2(Vector2(cell) * TILE, Vector2(TILE, TILE))
-
-
-func _cell_center(cell: Vector2i) -> Vector2:
-	return (Vector2(cell) + Vector2(0.5, 0.5)) * TILE
 
 
 ## Tile units (as `SimGridMap` uses) to room pixels.
@@ -262,5 +255,5 @@ static func _to_px(tile_points: PackedVector2Array) -> PackedVector2Array:
 	var px := PackedVector2Array()
 	px.resize(tile_points.size())
 	for i in range(tile_points.size()):
-		px[i] = tile_points[i] * TILE
+		px[i] = tile_points[i] * Grid.TILE_PX
 	return px
