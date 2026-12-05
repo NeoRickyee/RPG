@@ -22,23 +22,23 @@ func test_without_auto_play_time_only_moves_on_actions() -> void:
 func test_play_runs_one_tick_per_interval() -> void:
 	var before: int = sim.tick_count
 	tm.toggle_play()
-	tm._process(gs.balance.auto_tick_interval_sec + 0.01)
+	tm._process(balance.auto_tick_interval_sec + 0.01)
 	assert_eq(sim.tick_count, before + 1, "One tick per auto_tick_interval_sec")
 
 
 func test_holding_space_plays_until_it_is_released() -> void:
 	var before: int = sim.tick_count
 	tm.set_space_held(true)
-	tm._process(gs.balance.auto_tick_interval_sec + 0.01)
+	tm._process(balance.auto_tick_interval_sec + 0.01)
 	tm.set_space_held(false)
-	tm._process(gs.balance.auto_tick_interval_sec + 0.01)
+	tm._process(balance.auto_tick_interval_sec + 0.01)
 	assert_eq(sim.tick_count, before + 1, "One tick while held, none after")
 
 
 func test_fast_runs_one_tick_per_fast_interval() -> void:
 	var before: int = sim.tick_count
 	tm.toggle_fast()
-	tm._process(gs.balance.auto_tick_fast_interval_sec * 3.0 + 0.01)
+	tm._process(balance.auto_tick_fast_interval_sec * 3.0 + 0.01)
 	assert_eq(sim.tick_count, before + 3, "Three fast intervals, three ticks")
 
 

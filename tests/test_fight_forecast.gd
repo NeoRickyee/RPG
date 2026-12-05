@@ -58,7 +58,7 @@ func test_a_strong_enemy_drains_her_below_her_reserve() -> void:
 	], {"a": type_with_hp(500.0)})
 	var forecast := FightForecast.new(sim.world, sim.heroine.cell, sim.heroine.facing)
 	assert_eq(forecast.result, FightForecast.Result.RESERVE, "She cannot get through its HP")
-	assert_lt(forecast.mana_left, gs.balance.fight_mana_reserve, "Her mana falls below the reserve")
+	assert_lt(forecast.mana_left, balance.fight_mana_reserve, "Her mana falls below the reserve")
 
 
 func test_a_far_enemy_joins_on_the_tick_it_can_arrive() -> void:

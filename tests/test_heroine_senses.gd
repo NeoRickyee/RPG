@@ -119,7 +119,7 @@ func test_she_forgets_a_moving_enemys_cone_after_cone_memory_ticks() -> void:
 	var known: KnownEnemy = sim.heroine.known(a)
 	known.in_sight = false
 	known.still = false
-	var memory: int = gs.balance.cone_memory_ticks
+	var memory: int = balance.cone_memory_ticks
 	assert_not_null(known.cone_on(known.seen_tick + memory, memory), "She still goes by it")
 	assert_null(known.cone_on(known.seen_tick + memory + 1, memory), "Then it is gone")
 
@@ -129,4 +129,4 @@ func test_she_keeps_a_still_guards_cone_however_long_ago() -> void:
 	var known: KnownEnemy = sim.heroine.known(a)
 	known.in_sight = false
 	known.still = true
-	assert_not_null(known.cone_on(known.seen_tick + 100, gs.balance.cone_memory_ticks), "Until she sees its tile empty")
+	assert_not_null(known.cone_on(known.seen_tick + 100, balance.cone_memory_ticks), "Until she sees its tile empty")

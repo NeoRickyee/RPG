@@ -154,7 +154,7 @@ func _hold(action: StringName, seconds: float) -> void:
 
 func test_a_held_direction_key_keeps_him_walking() -> void:
 	var start: Vector2i = sim.protagonist.cell
-	_hold(&"move_up", gs.balance.move_repeat_delay_sec + 0.01)
+	_hold(&"move_up", balance.move_repeat_delay_sec + 0.01)
 	assert_eq(sim.protagonist.cell, start + Vector2i.UP * 2, "The press, then a repeat")
 	input._unhandled_input(_release(&"move_up"))
 	input._process(5.0)

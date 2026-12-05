@@ -197,7 +197,7 @@ func test_a_second_enemy_behind_her_pins_her_mid_fight() -> void:
 func test_each_pinned_tick_adds_instability_until_the_peak_ends_the_pin() -> void:
 	_pin_her_at_tier_2()
 	pass_tick()
-	assert_approx(body.instability_gauge, TIER_2_INSTABILITY + gs.balance.pin_instability_per_tick, "One tick of pin_instability_per_tick")
+	assert_approx(body.instability_gauge, TIER_2_INSTABILITY + balance.pin_instability_per_tick, "One tick of pin_instability_per_tick")
 	assert_true(sim.pins.is_held(sim.heroine), "Still pinned below 100")
 	pass_tick() # 85
 	pass_tick() # 100: Peak
@@ -213,7 +213,7 @@ func test_a_healthy_heroine_breaks_free_after_the_unpin_delay() -> void:
 	pass_tick()
 	assert_false(sim.pins.is_held(sim.heroine), "At TIER_4 she breaks free after one pinned tick")
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.SELF_UNPIN], "It ended by a self-unpin")
-	assert_approx(body.mana_total, total_before - gs.balance.self_unpin_mana_cost, "Which costs self_unpin_mana_cost")
+	assert_approx(body.mana_total, total_before - balance.self_unpin_mana_cost, "Which costs self_unpin_mana_cost")
 
 
 func test_below_tier_3_she_cannot_break_free() -> void:
@@ -245,7 +245,7 @@ func test_a_pin_holds_through_the_collapse_without_a_second_peak() -> void:
 	use_open_room()
 	body.add_instability(100.0)
 	pin_her()
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks - 1):
+	for _i in range(balance.peak_recovery_cooldown_ticks - 1):
 		pass_tick()
 		assert_true(sim.pins.is_held(sim.heroine), "The pin holds")
 		assert_approx(body.instability_gauge, 100.0, "The pin cannot push her past 100 while she is collapsed")
@@ -256,11 +256,11 @@ func test_a_pin_carries_on_under_the_normal_rules_once_she_stands_up() -> void:
 	use_open_room()
 	body.add_instability(100.0)
 	pin_her()
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+	for _i in range(balance.peak_recovery_cooldown_ticks):
 		pass_tick()
 	assert_false(sim.condition.is_down, "She stood up")
 	assert_approx(body.mana_total, 90.0, "The Peak reset applied: 100 * 0.75 + 15")
-	assert_approx(body.instability_gauge, gs.balance.peak_instability_reset + gs.balance.pin_instability_per_tick, "The pin adds its tick on the same tick")
+	assert_approx(body.instability_gauge, balance.peak_instability_reset + balance.pin_instability_per_tick, "The pin adds its tick on the same tick")
 	assert_true(sim.pins.is_held(sim.heroine), "Below TIER_3 she cannot break free")
 	tick_until(func() -> bool: return not sim.pins.is_held(sim.heroine))
 	assert_eq(sim.log.of_kind(CombatEvents.Peak).size(), 2, "The pin climbs to the next Peak")
@@ -301,7 +301,7 @@ func _held_down() -> Enemy:
 func test_an_enemy_that_grabs_her_while_she_is_down_holds_her_down() -> void:
 	_held_down()
 	assert_true(sim.pins.holds_down(sim.heroine), "Grab tier 0")
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+	for _i in range(balance.peak_recovery_cooldown_ticks):
 		pass_tick()
 	assert_eq(sim.log.of_kind(CombatEvents.CollapseEnded).size(), 1, "Her collapse ends and the reset applies")
 	assert_true(sim.condition.is_down, "But she stays down")
@@ -318,7 +318,7 @@ func test_held_down_she_climbs_to_her_next_peak() -> void:
 
 func test_she_stands_up_at_once_when_what_held_her_down_lets_go() -> void:
 	var holder: Enemy = _held_down()
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
+	for _i in range(balance.peak_recovery_cooldown_ticks):
 		pass_tick()
 	sim.pins.release(sim.pins.holds_on(sim.heroine)[0], PinSystem.Resolution.FIRE)
 	assert_false(sim.condition.is_down, "Up on the same tick")
@@ -467,7 +467,7 @@ func test_she_wins_the_fight_and_brings_him_back_for_mana() -> void:
 	tick_until(func() -> bool: return not sim.protagonist.is_downed, 20)
 	assert_true(sim.log.last_of_kind(CombatEvents.ProtagonistRevived) != null and not sim.protagonist.is_downed, "She goes to him and brings him back")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), 1, "From next to him")
-	assert_approx(mana_before_revive - body.mana_total, gs.balance.protagonist_revive_mana_cost, "For protagonist_revive_mana_cost", 0.5)
+	assert_approx(mana_before_revive - body.mana_total, balance.protagonist_revive_mana_cost, "For protagonist_revive_mana_cost", 0.5)
 	assert_true(walk(Vector2i.UP) or walk(Vector2i.DOWN), "He can move again")
 
 
@@ -564,7 +564,7 @@ func test_a_self_unpin_deals_self_unpin_damage_to_her_holder() -> void:
 	sim.detection.check_contact(holder)
 	pass_tick()
 	assert_eq(pin_resolutions(), [PinSystem.Resolution.SELF_UNPIN], "She broke free")
-	assert_true(holder.hp <= 60.0 - gs.balance.self_unpin_damage, "Its share of self_unpin_damage, at least")
+	assert_true(holder.hp <= 60.0 - balance.self_unpin_damage, "Its share of self_unpin_damage, at least")
 
 
 func test_a_boss_takes_peak_discharge_damage_and_keeps_holding_her_if_it_survives() -> void:
@@ -574,7 +574,7 @@ func test_a_boss_takes_peak_discharge_damage_and_keeps_holding_her_if_it_survive
 	alert(boss, sim.heroine)
 	sim.detection.check_contact(boss)
 	body.trigger_peak()
-	assert_approx(boss.hp, 200.0 - gs.balance.peak_discharge_damage, "peak_discharge_damage")
+	assert_approx(boss.hp, 200.0 - balance.peak_discharge_damage, "peak_discharge_damage")
 	assert_eq(her_holder(), boss, "Still holding her")
 
 
@@ -605,7 +605,7 @@ func test_the_basic_trap_adds_no_instability_and_an_enemy_with_it_adds_its_own()
 	alert(holder, sim.heroine)
 	sim.detection.check_contact(holder)
 	assert_eq(sim.pins.holders_of(sim.heroine), [holder] as Array[Enemy], "It holds her together with the trap")
-	assert_eq(sim.pins.instability_per_tick(sim.heroine), gs.balance.pin_instability_per_tick, "With an enemy: its rate, once")
+	assert_eq(sim.pins.instability_per_tick(sim.heroine), balance.pin_instability_per_tick, "With an enemy: its rate, once")
 
 
 func test_held_by_a_trap_she_is_grabbed_from_any_side() -> void:

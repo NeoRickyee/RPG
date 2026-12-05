@@ -45,7 +45,7 @@ Some events key off her outfit tier. At `TIER_2` the morning escort option unloc
 
 The game never overwrites a single autosave in the middle of a run. It keeps `autosave_pre_combat.sav` (written on entering an evening map), `autosave_day_start.sav` (07:00) and `history_day_01..15.sav` (one per morning). That way a player can always rewind out of a money or gear dead end.
 
-A save carries the version of its layout. When the layout changes, the game upgrades an older save one version at a time on load (`GameState.upgrade_save`), so a player's history survives an update. A save from a newer build is refused.
+A save carries the version of its layout. When the layout changes, the game upgrades an older save one version at a time on load (`SaveStore.upgrade`), so a player's history survives an update. A save from a newer build is refused.
 
 ## The Bureau Inspector arc
 

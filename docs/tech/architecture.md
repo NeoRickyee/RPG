@@ -15,7 +15,7 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 
 ## Autoloads
 
-- **`GameState`** (`GameStateBus`): campaign state only: the SLG calendar (`DailyPhase`), named story flags, the once-only events that have played, the protagonist's loadout and the rolling saves (JSON with a `version` field, written to a temp file and renamed; an older version is upgraded step by step on load). It keeps the heroine's `HeroineBody` across days in `GameState.heroine` and saves it, but never runs combat rules.
+- **`GameState`** (`GameStateBus`): campaign state only: the balance in use, named story flags, the once-only events that have played, the protagonist's loadout and the heroine's `HeroineBody` (`GameState.heroine`), kept across days. It owns two plain classes (`scripts/campaign/`): the `Calendar` (the day, the half hour and its `DailyPhase`, with signals for a tick, a new day and the curfew, to which it answers with the daytime decay and the night's sleep) and the `SaveStore` (JSON files with a `version` field, written to a temp file and renamed; it saves anything with `to_save_dictionary`, and an older save is upgraded on load by a list of steps, one per version). It never runs combat rules. Tests build a balance and a body without it.
 - **`ContentGate`** (`ContentGateBus`): presentation ceilings per build. See [content-gating.md](content-gating.md).
 - **`EventDirector`** (`EventDirectorBus`): picks and plays `GameEvent` resources (`data/events/*.tres`) when something is logged in combat. An event's conditions and effects are lists of small resources (`EventCondition`, `EventEffect`, in `scripts/events/`). See [events.md](../design/events.md).
 
@@ -110,7 +110,7 @@ These are the canonical names; use them in code, scenes and docs.
 | `player_stamina` | int, 0..4 | Spent on sprinting; regenerates while walking or waiting unalerted. |
 | `dash_cooldown` | ticks, 0..8 | Dash-Strike cooldown (on `CombatCondition`). |
 | `intimacy_level` | float, 0..100 | Gates home interactions (deferred). |
-| `chapter_day_index` | int | Day within the chapter, open-ended. |
+| `day_index` | int | Day within the chapter, open-ended (on `Calendar`). |
 | `enemy_adaptation_tier` | int, 0..3 | Rises when she repeatedly sweeps the same area (to be designed). |
 | `rival_interference_level` | int, 0..5 | Inspector escalation, set by events. |
 | `event_flags` | set of names | Story flags that are set (`set_flag`, `has_flag`). |

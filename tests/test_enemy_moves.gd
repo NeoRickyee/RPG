@@ -103,7 +103,7 @@ func test_two_patrols_meeting_head_on_in_a_corridor_are_never_stuck_for_good() -
 		stuck = stuck + 1 if [a.cell, b.cell] == before else 0
 		longest_stuck = maxi(longest_stuck, stuck)
 	assert_true(met, "They meet in the corridor")
-	assert_lte(longest_stuck, gs.balance.patrol_blocked_ticks, "Blocked that long, one turns back and both walk on")
+	assert_lte(longest_stuck, balance.patrol_blocked_ticks, "Blocked that long, one turns back and both walk on")
 
 
 func test_the_chase_preview_is_where_the_tick_takes_it() -> void:

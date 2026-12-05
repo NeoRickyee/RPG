@@ -7,4 +7,4 @@ extends EventCondition
 
 
 func passes(ctx: GameEvent.Context) -> bool:
-	return ctx.campaign == null or ctx.campaign.chapter_day_index >= min_day
+	return ctx.campaign == null or ctx.campaign.calendar.day_index >= min_day

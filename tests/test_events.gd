@@ -76,7 +76,7 @@ func test_every_condition_must_pass() -> void:
 	assert_eq(played, [] as Array[StringName], "Day 1: the day condition fails")
 	for _i in range(gs.balance.peak_recovery_cooldown_ticks):
 		sim.advance_tick()
-	gs.chapter_day_index = 3
+	gs.calendar.day_index = 3
 	body.trigger_peak()
 	assert_eq(played, [&"day_three_collapse"] as Array[StringName], "Day 3, collapsed at TIER_0: all three pass")
 
@@ -131,21 +131,14 @@ func test_an_older_save_is_upgraded_step_by_step() -> void:
 	v2["current_daily_phase"] = 2
 	v2["chapter_day_index"] = 5
 	v2.erase("fired_events")
-	var upgraded: Dictionary = gs.upgrade_save(v2)
+	var upgraded: Dictionary = gs.saves.upgrade(v2)
 	assert_eq(int(upgraded["version"]), GameStateBus.SAVE_VERSION, "Brought up to the current version")
 	assert_false(upgraded.has("current_daily_phase"), "The stored phase is dropped")
 	gs.from_save_dictionary(upgraded)
-	assert_eq(gs.chapter_day_index, 5, "The rest of the save is kept")
+	assert_eq(gs.calendar.day_index, 5, "The rest of the save is kept")
 	assert_true(gs.event_flags.is_empty(), "A flag bitmask had no names to carry over")
-	assert_eq(gs.upgrade_save({"version": 1}), {}, "Too old: refused")
-	assert_eq(gs.upgrade_save({"version": GameStateBus.SAVE_VERSION + 1}), {}, "From a newer build: refused")
-
-
-func test_the_daily_phase_follows_the_tick() -> void:
-	gs.current_slg_tick_in_day = gs.balance.morning_commute_ticks + gs.balance.daytime_ticks
-	assert_eq(gs.current_daily_phase, GameStateBus.DailyPhase.PHASE_EVENING_OPERATIONS, "17:00 is evening operations")
-	gs.current_slg_tick_in_day = 0
-	assert_eq(gs.current_daily_phase, GameStateBus.DailyPhase.PHASE_MORNING_COMMUTE, "07:00 is the commute")
+	assert_eq(gs.saves.upgrade({"version": 1}), {}, "Too old: refused")
+	assert_eq(gs.saves.upgrade({"version": GameStateBus.SAVE_VERSION + 1}), {}, "From a newer build: refused")
 
 
 func test_a_sprung_trap_plays_its_event_once_and_the_clock_resumes() -> void:

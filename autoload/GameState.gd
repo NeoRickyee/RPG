@@ -1,48 +1,32 @@
 class_name GameStateBus
 extends Node
-## Campaign state (`GameState` autoload): the SLG calendar, progression, what the protagonist carries and the
-## rolling saves. It keeps the heroine's `HeroineBody` and his `Inventory` across days; combat rules drive that body through
-## `CombatSim`, never through this node.
-
-enum DailyPhase {
-	PHASE_MORNING_COMMUTE = 0,
-	PHASE_DAYTIME = 1,
-	PHASE_EVENING_OPERATIONS = 2,
-	PHASE_NIGHT_HOME = 3,
-}
-
-signal slg_tick_advanced(day_index: int, phase: DailyPhase, tick_in_day: int)
-signal combat_curfew_reached()
+## Campaign state (`GameState` autoload): the campaign's variables and story flags, what lasts of the heroine
+## (`HeroineBody`) and what he carries (`Inventory`), the balance in use, and the two parts it owns: the SLG
+## `Calendar` and the rolling saves (`SaveStore`). Combat rules drive her body through `CombatSim`, never through
+## this node.
 
 const DEFAULT_BALANCE_PATH: String = "res://data/default_balance.tres"
 const SAVE_DIR: String = "user://saves/"
 const SAVE_PRE_COMBAT: String = "autosave_pre_combat.sav"
 const SAVE_DAY_START: String = "autosave_day_start.sav"
-## The save layout written today. When it changes, add 1 and write `_upgrade_save_from_v<old>`, which turns a
-## save of the old layout into the next one; a load runs every step from the file's version up to this one.
-const SAVE_VERSION: int = 3
-## Saves older than this are refused (no upgrade step was ever written for them).
-const OLDEST_LOADABLE_SAVE_VERSION: int = 2
+## The save layout written today. When it changes, add 1 and add a step at the end of the list `saves` is made with
+## (in `_init`), which turns a save of the old layout into the next one.
+const SAVE_VERSION: int = 4
 
 var balance: BalanceConfig = preload(DEFAULT_BALANCE_PATH)
 ## The heroine's mana, Peak and aura. Handed to `CombatSim` for each encounter.
 var heroine: HeroineBody = HeroineBody.new(balance)
 ## What the protagonist carries, and the crystal's charge. Handed to `CombatSim` too.
 var inventory: Inventory = Inventory.new(balance.heavy_slots_max)
+## The day and the half hour (`Calendar`). A daytime tick calms her; a new day is a night's sleep and a save.
+var calendar: Calendar = Calendar.new(balance)
+## The save files and how an older one is upgraded.
+var saves: SaveStore
 
 ## Gates home interactions (deferred).
 var intimacy_level: float = 0.0
 ## Spent on sprinting; regenerates while walking or waiting unalerted.
 var player_stamina: int = 4
-
-## Day within the chapter, open-ended.
-var chapter_day_index: int = 1
-## Current 30-minute SLG tick within the day.
-var current_slg_tick_in_day: int = 0
-## The part of the day `current_slg_tick_in_day` falls in.
-var current_daily_phase: DailyPhase:
-	get:
-		return _resolve_phase_for_tick(current_slg_tick_in_day)
 
 ## Rises when she repeatedly sweeps the same area (to be designed).
 var enemy_adaptation_tier: int = 0
@@ -54,12 +38,18 @@ var event_flags: Dictionary[StringName, bool] = {}
 var fired_events: Dictionary[StringName, bool] = {}
 
 
+func _init() -> void:
+	saves = SaveStore.new(SAVE_DIR, SAVE_VERSION, [_upgrade_save_from_v2, _upgrade_save_from_v3] as Array[Callable])
+	calendar.tick_advanced.connect(_on_calendar_tick)
+	calendar.day_started.connect(_on_day_started)
+
+
 func _ready() -> void:
 	apply_balance_config(balance)
 	reset_to_new_game()
 
 
-## Applies a `BalanceConfig` here and to the heroine (can be hot-swapped in tests or the Inspector).
+## Applies a `BalanceConfig` here, to the heroine and to the calendar (can be hot-swapped in tests or the Inspector).
 func apply_balance_config(cfg: BalanceConfig) -> void:
 	if cfg == null:
 		return
@@ -67,6 +57,7 @@ func apply_balance_config(cfg: BalanceConfig) -> void:
 	inventory.heavy_slots_max = balance.heavy_slots_max
 	player_stamina = mini(player_stamina, balance.player_stamina_max)
 	heroine.balance = cfg
+	calendar.balance = cfg
 
 
 ## Clean Day 1.
@@ -77,8 +68,7 @@ func reset_to_new_game() -> void:
 	inventory.heavy_slots_max = balance.heavy_slots_max
 	intimacy_level = 0.0
 	player_stamina = balance.player_stamina_max
-	chapter_day_index = 1
-	current_slg_tick_in_day = 0
+	calendar.reset()
 	enemy_adaptation_tier = 0
 	rival_interference_level = 0
 	event_flags.clear()
@@ -94,61 +84,20 @@ func has_flag(flag: StringName) -> bool:
 
 
 # ==============================================================================
-# SLG calendar (30-minute ticks)
+# What the calendar does to the campaign
 # ==============================================================================
 
-func get_total_slg_ticks_per_day() -> int:
-	return (
-		balance.morning_commute_ticks
-		+ balance.daytime_ticks
-		+ balance.evening_operations_ticks
-		+ balance.night_home_ticks
-	)
-
-
-func advance_slg_ticks(ticks: int = 1) -> void:
-	for _i in range(ticks):
-		_advance_single_slg_tick()
-
-
-func _advance_single_slg_tick() -> void:
-	var prev_phase: DailyPhase = current_daily_phase
-	current_slg_tick_in_day += 1
-
-	if current_slg_tick_in_day >= get_total_slg_ticks_per_day():
-		_process_overnight_sleep()
-		chapter_day_index += 1
-		current_slg_tick_in_day = 0
-		save_day_start_and_history()
-		slg_tick_advanced.emit(chapter_day_index, current_daily_phase, current_slg_tick_in_day)
-		return
-
-	if current_daily_phase == DailyPhase.PHASE_DAYTIME:
+## A daytime tick: her instability decays.
+func _on_calendar_tick(_day_index: int, phase: Calendar.DailyPhase, _tick_in_day: int) -> void:
+	if phase == Calendar.DailyPhase.PHASE_DAYTIME:
 		heroine.decay_instability(balance.daytime_instability_decay_per_tick)
 
-	# Curfew at the end of Evening Operations.
-	if prev_phase == DailyPhase.PHASE_EVENING_OPERATIONS and current_daily_phase == DailyPhase.PHASE_NIGHT_HOME:
-		combat_curfew_reached.emit()
 
-	slg_tick_advanced.emit(chapter_day_index, current_daily_phase, current_slg_tick_in_day)
-
-
-func _resolve_phase_for_tick(tick_index: int) -> DailyPhase:
-	var t_morning: int = balance.morning_commute_ticks
-	var t_daytime: int = t_morning + balance.daytime_ticks
-	var t_evening: int = t_daytime + balance.evening_operations_ticks
-	if tick_index < t_morning:
-		return DailyPhase.PHASE_MORNING_COMMUTE
-	elif tick_index < t_daytime:
-		return DailyPhase.PHASE_DAYTIME
-	elif tick_index < t_evening:
-		return DailyPhase.PHASE_EVENING_OPERATIONS
-	return DailyPhase.PHASE_NIGHT_HOME
-
-
-func _process_overnight_sleep() -> void:
+## The night's sleep, then the morning saves.
+func _on_day_started(_day_index: int) -> void:
 	heroine.rest_overnight()
 	player_stamina = balance.player_stamina_max
+	save_day_start_and_history()
 
 
 # ==============================================================================
@@ -157,13 +106,11 @@ func _process_overnight_sleep() -> void:
 
 func to_save_dictionary() -> Dictionary:
 	return {
-		"version": SAVE_VERSION,
 		"heroine": heroine.to_save_dictionary(),
 		"inventory": inventory.to_save_dictionary(),
+		"calendar": calendar.to_save_dictionary(),
 		"intimacy_level": intimacy_level,
 		"player_stamina": player_stamina,
-		"chapter_day_index": chapter_day_index,
-		"current_slg_tick_in_day": current_slg_tick_in_day,
 		"enemy_adaptation_tier": enemy_adaptation_tier,
 		"rival_interference_level": rival_interference_level,
 		"event_flags": _names_to_save(event_flags),
@@ -175,9 +122,8 @@ func from_save_dictionary(data: Dictionary) -> void:
 	heroine.from_save_dictionary(data.get("heroine", {}) as Dictionary)
 	intimacy_level = float(data.get("intimacy_level", 0.0))
 	inventory.from_save_dictionary(data.get("inventory", {}) as Dictionary, balance.heavy_slots_max)
+	calendar.from_save_dictionary(data.get("calendar", {}) as Dictionary)
 	player_stamina = int(data.get("player_stamina", balance.player_stamina_max))
-	chapter_day_index = int(data.get("chapter_day_index", 1))
-	current_slg_tick_in_day = int(data.get("current_slg_tick_in_day", 0))
 	enemy_adaptation_tier = int(data.get("enemy_adaptation_tier", 0))
 	rival_interference_level = int(data.get("rival_interference_level", 0))
 	event_flags = _names_from_save(data.get("event_flags", []))
@@ -199,19 +145,6 @@ static func _names_from_save(saved: Variant) -> Dictionary[StringName, bool]:
 	return result
 
 
-## Brings a save of any loadable version up to `SAVE_VERSION`, one step per version. Returns `{}` when the
-## save is too old, or newer than this build.
-func upgrade_save(data: Dictionary) -> Dictionary:
-	var version: int = int(data.get("version", 0))
-	if version < OLDEST_LOADABLE_SAVE_VERSION or version > SAVE_VERSION:
-		return {}
-	while version < SAVE_VERSION:
-		data = call("_upgrade_save_from_v%d" % version, data) as Dictionary
-		version += 1
-		data["version"] = version
-	return data
-
-
 ## Version 2 kept story flags as a bitmask (no flag had a name yet, so none carries over), did not record
 ## which once-only events had played, and stored the daily phase next to the tick it is derived from.
 func _upgrade_save_from_v2(data: Dictionary) -> Dictionary:
@@ -221,42 +154,30 @@ func _upgrade_save_from_v2(data: Dictionary) -> Dictionary:
 	return data
 
 
+## Version 3 kept the day and the half hour at the top level, and her collapse and Dash cooldown in her body.
+func _upgrade_save_from_v3(data: Dictionary) -> Dictionary:
+	data["calendar"] = {
+		"day_index": data.get("chapter_day_index", 1),
+		"tick_in_day": data.get("current_slg_tick_in_day", 0),
+	}
+	data.erase("chapter_day_index")
+	data.erase("current_slg_tick_in_day")
+	var heroine_data: Dictionary = data.get("heroine", {})
+	for key in ["recovery_cooldown", "weakened_ticks", "heroine_dash_cd"]:
+		heroine_data.erase(key)
+	return data
+
+
 func save_pre_combat() -> Error:
-	return _write_save_file(SAVE_PRE_COMBAT)
+	return saves.save(SAVE_PRE_COMBAT, self)
 
 
 func save_day_start_and_history() -> Error:
-	var err_start: Error = _write_save_file(SAVE_DAY_START)
-	var history_slot: int = ((chapter_day_index - 1) % 15) + 1
-	var history_filename: String = "history_day_%02d.sav" % history_slot
-	var err_hist: Error = _write_save_file(history_filename)
+	var err_start: Error = saves.save(SAVE_DAY_START, self)
+	var history_slot: int = ((calendar.day_index - 1) % 15) + 1
+	var err_hist: Error = saves.save("history_day_%02d.sav" % history_slot, self)
 	return err_start if err_start != OK else err_hist
 
 
 func load_save_slot(filename: String) -> Error:
-	var full_path: String = SAVE_DIR + filename
-	if not FileAccess.file_exists(full_path):
-		return ERR_FILE_NOT_FOUND
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(full_path))
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return ERR_PARSE_ERROR
-	var data: Dictionary = upgrade_save(parsed as Dictionary)
-	if data.is_empty():
-		return ERR_FILE_UNRECOGNIZED
-	from_save_dictionary(data)
-	return OK
-
-
-## Writes to a temp file first and then renames it, so a crash mid-write never leaves a broken save.
-func _write_save_file(filename: String) -> Error:
-	var dir_err: Error = DirAccess.make_dir_recursive_absolute(SAVE_DIR)
-	if dir_err != OK and dir_err != ERR_ALREADY_EXISTS:
-		return dir_err
-	var full_path: String = SAVE_DIR + filename
-	var temp_path: String = full_path + ".tmp"
-	var file: FileAccess = FileAccess.open(temp_path, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify(to_save_dictionary(), "\t"))
-	file.close()
-	return DirAccess.rename_absolute(temp_path, full_path)
+	return saves.load_into(filename, self)

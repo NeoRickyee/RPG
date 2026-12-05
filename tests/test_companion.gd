@@ -4,7 +4,7 @@ extends "res://tests/SimTest.gd"
 
 
 func _heroine_actions_next_tick() -> int:
-	return sim.heroine.energy.actions_after_grant(gs.balance.base_tick_energy_threshold, sim.heroine.get_action_energy_cost(sim.world))
+	return sim.heroine.energy.actions_after_grant(balance.base_tick_energy_threshold, sim.heroine.get_action_energy_cost(sim.world))
 
 
 ## He stands right of her, with open floor ahead of him.
@@ -106,7 +106,7 @@ func test_separated_she_walks_back_and_settles_next_to_him() -> void:
 		var before: Vector2i = sim.heroine.cell
 		pass_tick()
 		assert_true(map.manhattan_distance(before, sim.heroine.cell) <= 2, "Two steps a tick at most: she never teleports")
-	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), gs.balance.companion_leash_tiles, "She ends up next to him")
+	assert_eq(map.manhattan_distance(sim.heroine.cell, sim.protagonist.cell), balance.companion_leash_tiles, "She ends up next to him")
 
 
 func test_running_at_80_energy_a_step_she_catches_up_with_him_walking() -> void:
@@ -138,8 +138,8 @@ func test_she_regroups_around_an_enemy_and_never_drops_it() -> void:
 		"#............#",
 		"##############",
 	], {"a": Vector2.DOWN})
-	gs.balance.aura_scent_radius_min = 0.0 # No scent: the enemy stays where it is
-	gs.balance.aura_scent_radius_max = 0.0
+	balance.aura_scent_radius_min = 0.0 # No scent: the enemy stays where it is
+	balance.aura_scent_radius_max = 0.0
 	sim.body.decay_instability(0.0)
 	var blocker: Enemy = enemy(&"a")
 	for _i in range(30):
@@ -217,7 +217,7 @@ func _a_remembered_cone_ahead(still: bool) -> void:
 	known.seen_tick = sim.tick_count
 	known.still = still
 	sim.heroine.awareness[a] = known
-	assert_true(Sight.sees(map, known.cone, Vector2i(4, 2), gs.balance.vision_tile_min_coverage), "Its cone covers the tile ahead of her")
+	assert_true(Sight.sees(map, known.cone, Vector2i(4, 2), balance.vision_tile_min_coverage), "Its cone covers the tile ahead of her")
 
 
 func test_she_waits_at_the_remembered_cone_of_a_guard_she_saw_standing_still() -> void:
@@ -262,7 +262,7 @@ func test_she_takes_no_step_at_weakened_speed_on_the_tick_she_stands_up() -> voi
 	])
 	var fell_on: Vector2i = sim.heroine.cell
 	body.trigger_peak()
-	for _i in range(gs.balance.peak_recovery_cooldown_ticks - 1):
+	for _i in range(balance.peak_recovery_cooldown_ticks - 1):
 		pass_tick()
 	assert_eq(sim.heroine.cell, fell_on, "Collapsed, she stays where she fell")
 	pass_tick() # She stands up: a weakened step costs 160, more than one tick's energy
@@ -274,12 +274,12 @@ func test_she_takes_no_step_at_weakened_speed_on_the_tick_she_stands_up() -> voi
 
 func test_separated_from_him_while_following_she_runs() -> void:
 	_seven_tiles_apart()
-	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_run_energy_cost, "Catching up: the run cost")
+	assert_eq(sim.heroine.get_action_energy_cost(sim.world), balance.heroine_run_energy_cost, "Catching up: the run cost")
 
 
 func test_next_to_him_she_walks_one_tile_a_tick() -> void:
 	_side_by_side()
-	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_walk_energy_cost, "The walk cost")
+	assert_eq(sim.heroine.get_action_energy_cost(sim.world), balance.heroine_walk_energy_cost, "The walk cost")
 	pass_tick()
 	assert_eq(_heroine_actions_next_tick(), 1, "Which is exactly one step a tick")
 
@@ -287,7 +287,7 @@ func test_next_to_him_she_walks_one_tile_a_tick() -> void:
 func test_holding_cover_she_walks_even_far_from_him() -> void:
 	_seven_tiles_apart()
 	sim.heroine.stance = Heroine.Stance.HOLD_COVER
-	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_walk_energy_cost, "Not catching up: the walk cost")
+	assert_eq(sim.heroine.get_action_energy_cost(sim.world), balance.heroine_walk_energy_cost, "Not catching up: the walk cost")
 
 
 func test_she_runs_to_free_him_in_any_stance() -> void:
@@ -302,7 +302,7 @@ func test_she_runs_to_free_him_in_any_stance() -> void:
 	alert(holder, sim.protagonist)
 	sim.detection.check_contact(holder)
 	assert_true(sim.pins.is_held(sim.protagonist), "He is held")
-	assert_eq(sim.heroine.get_action_energy_cost(sim.world), gs.balance.heroine_run_energy_cost, "Coming to free him: the run cost")
+	assert_eq(sim.heroine.get_action_energy_cost(sim.world), balance.heroine_run_energy_cost, "Coming to free him: the run cost")
 
 
 # ==============================================================================
@@ -409,9 +409,9 @@ func test_a_dash_strike_lands_on_a_tile_that_shares_an_edge_with_the_enemy() -> 
 func test_the_dash_range_limits_the_landing_not_the_enemy() -> void:
 	var target: Enemy = _lit_guard()
 	var landing: Vector2i = target.cell + Vector2i.LEFT
-	gs.balance.heroine_dash_range_tiles = float(map.manhattan_distance(sim.heroine.cell, landing))
+	balance.heroine_dash_range_tiles = float(map.manhattan_distance(sim.heroine.cell, landing))
 	assert_true(sim.companion.can_dash_strike(sim.world, target, true), "The enemy is one tile past her range, the landing is in it")
-	gs.balance.heroine_dash_range_tiles -= 1.0
+	balance.heroine_dash_range_tiles -= 1.0
 	assert_false(sim.companion.can_dash_strike(sim.world, target, true), "One tile less and no landing is in reach")
 
 
@@ -462,7 +462,7 @@ func test_his_action_after_the_dash_strike_is_his_own() -> void:
 
 
 func test_a_dash_strike_on_an_enemy_next_to_her_also_uses_up_her_next_turn() -> void:
-	var tough: Enemy = _lit_guard(type_with_hp(gs.balance.assassination_damage * 3.0))
+	var tough: Enemy = _lit_guard(type_with_hp(balance.assassination_damage * 3.0))
 	put(sim.heroine, tough.cell + Vector2i.LEFT)
 	assert_true(dash_strike(tough), "[F] on the enemy next to her")
 	assert_eq(sim.condition.dash_cooldown, 0, "A strike without a Dash")
@@ -569,8 +569,8 @@ func test_a_second_dash_strike_is_refused_during_the_cooldown() -> void:
 func test_a_dash_costs_mana_and_starts_the_cooldown() -> void:
 	_lit_guard()
 	dash_strike()
-	assert_approx(body.mana_total, 100.0 - gs.balance.heroine_dash_mana_cost, "heroine_dash_mana_cost")
-	assert_eq(sim.condition.dash_cooldown, gs.balance.heroine_dash_cooldown_ticks, "The full cooldown, counted from the next tick")
+	assert_approx(body.mana_total, 100.0 - balance.heroine_dash_mana_cost, "heroine_dash_mana_cost")
+	assert_eq(sim.condition.dash_cooldown, balance.heroine_dash_cooldown_ticks, "The full cooldown, counted from the next tick")
 	assert_false(DashAction.is_ready(sim.world), "No second Dash until it runs out")
 
 
@@ -604,14 +604,14 @@ func test_a_dash_strike_on_an_alerted_enemy_is_a_normal_hit() -> void:
 	assert_true(sim.companion.can_dash_strike(sim.world, lit, true), "Awareness does not refuse it")
 	assert_true(dash_strike(lit), "[F] fires")
 	assert_approx(
-		lit.hp, lit.type.max_hp - gs.balance.heroine_attack_damage * gs.balance.alerted_damage_multiplier, "Her normal hit"
+		lit.hp, lit.type.max_hp - balance.heroine_attack_damage * balance.alerted_damage_multiplier, "Her normal hit"
 	)
 
 
 func test_a_dash_needs_only_some_usable_mana() -> void:
 	_lit_guard()
-	body.spend_mana(100.0 - gs.balance.heroine_dash_mana_cost * 0.5)
-	assert_lt(body.mana_current, gs.balance.heroine_dash_mana_cost, "Less than a Dash costs")
+	body.spend_mana(100.0 - balance.heroine_dash_mana_cost * 0.5)
+	assert_lt(body.mana_current, balance.heroine_dash_mana_cost, "Less than a Dash costs")
 	assert_true(DashAction.is_ready(sim.world), "A mana cost never refuses it while she has some")
 
 
@@ -643,10 +643,10 @@ func test_a_prop_beside_the_straight_run_does_not_stop_the_dash() -> void:
 
 
 func test_a_strong_enemy_survives_the_strike_and_the_fight_goes_on() -> void:
-	var tough: Enemy = _lit_guard(type_with_hp(gs.balance.assassination_damage * 2.0))
+	var tough: Enemy = _lit_guard(type_with_hp(balance.assassination_damage * 2.0))
 	assert_true(dash_strike(), "[F] fires")
 	assert_true(tough.is_active(), "More HP than assassination_damage: it stands")
-	assert_approx(tough.hp, tough.type.max_hp - gs.balance.assassination_damage, "One strike that tick: the exchange adds none")
+	assert_approx(tough.hp, tough.type.max_hp - balance.assassination_damage, "One strike that tick: the exchange adds none")
 	assert_eq(map.manhattan_distance(sim.heroine.cell, tough.cell), 1, "She lands next to it")
 	assert_eq(sim.heroine.facing, Vector2(tough.cell - sim.heroine.cell), "Facing it")
 	assert_true(sim.fights.has(tough), "And they fight")
@@ -671,9 +671,9 @@ func test_after_a_self_unpin_she_dashes_to_where_every_enemy_is_in_front_of_her(
 	assert_false(sim.pins.is_held(sim.heroine), "She broke free")
 	assert_ne(sim.heroine.cell, held_on, "She is no longer between them")
 	assert_true(DashAction.reaches(sim.world, held_on, sim.heroine.cell), "Within Dash range and a clear run of where she was")
-	assert_eq(sim.condition.dash_cooldown, gs.balance.heroine_dash_cooldown_ticks, "A normal Dash: the cooldown starts")
+	assert_eq(sim.condition.dash_cooldown, balance.heroine_dash_cooldown_ticks, "A normal Dash: the cooldown starts")
 	assert_true(
-		body.mana_total <= mana_before - gs.balance.self_unpin_mana_cost - gs.balance.heroine_dash_mana_cost + 0.01,
+		body.mana_total <= mana_before - balance.self_unpin_mana_cost - balance.heroine_dash_mana_cost + 0.01,
 		"A normal Dash: its mana on top of the unpin"
 	)
 
@@ -746,13 +746,13 @@ func test_she_dashes_out_of_a_fight_that_would_take_her_from_behind() -> void:
 	assert_eq(stay.result, FightForecast.Result.BACK, "Staying, the second one reaches her back tile")
 	pass_tick()
 	assert_ne(sim.heroine.cell, hers, "She Dashes out")
-	assert_eq(sim.condition.dash_cooldown, gs.balance.heroine_dash_cooldown_ticks, "A normal Dash")
+	assert_eq(sim.condition.dash_cooldown, balance.heroine_dash_cooldown_ticks, "A normal Dash")
 
 
 func test_a_dash_strike_that_peaks_her_drops_the_strike() -> void:
 	var target: Enemy = _lit_guard()
-	body.mana_total = gs.balance.heroine_dash_mana_cost
-	body.mana_current = gs.balance.heroine_dash_mana_cost
+	body.mana_total = balance.heroine_dash_mana_cost
+	body.mana_current = balance.heroine_dash_mana_cost
 	assert_true(dash_strike(), "[F] fires")
 	assert_true(sim.condition.is_down, "Paying for the Dash Peaks her")
 	assert_eq(target.hp, target.type.max_hp, "And the strike is dropped")

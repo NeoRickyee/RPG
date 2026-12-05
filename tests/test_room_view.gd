@@ -5,13 +5,13 @@ extends GutTest
 
 const SANDBOX_ROOM: String = "res://scenes/rooms/SandboxRoom.tscn"
 
-var gs: GameStateBus
+var balance: BalanceConfig
+var body: HeroineBody
 
 
 func before_each() -> void:
-	gs = autofree(GameStateBus.new()) as GameStateBus
-	gs.apply_balance_config(gs.balance)
-	gs.reset_to_new_game()
+	balance = load(GameStateBus.DEFAULT_BALANCE_PATH) as BalanceConfig
+	body = HeroineBody.new(balance)
 
 
 ## The sandbox room, in the tree, not built yet.
@@ -47,7 +47,7 @@ func _is_behind(prop: RoomProp, anchor: Vector2i, cell: Vector2i) -> bool:
 
 func test_painted_sandbox_room_matches_the_test_fixture() -> void:
 	var room: RoomView = _sandbox_room()
-	assert_true(room.build(gs.balance), "The painted sandbox room builds")
+	assert_true(room.build(balance), "The painted sandbox room builds")
 	var reference: SimGridMap = SandboxRoomFixture.build_map()
 	assert_eq(Vector2i(room.map.width, room.map.height), Vector2i(reference.width, reference.height), "Same size")
 	var mismatches: Array[String] = []
@@ -263,8 +263,8 @@ func test_wall_camera_mounts_on_the_wall_and_lights_the_cell_in_front() -> void:
 
 func _sandbox_with_sim() -> RoomView:
 	var room: RoomView = _sandbox_room()
-	room.build(gs.balance)
-	var sim := CombatSim.new(room.map, gs.heroine, gs.balance)
+	room.build(balance)
+	var sim := CombatSim.new(room.map, body, balance)
 	room.add_lights_to(sim)
 	sim.place_units(Vector2i(3, 7), Vector2.RIGHT, Vector2i(2, 7), Vector2.RIGHT)
 	room.bind_sim(sim)
@@ -277,7 +277,7 @@ func _pawn_cell(pawn: PawnView) -> Vector2i:
 
 func test_room_view_shows_what_is_painted() -> void:
 	var room: RoomView = _sandbox_room()
-	room.build(gs.balance)
+	room.build(balance)
 	assert_eq(room.prop_anchors.size(), 14, "Every painted prop is shown")
 	var wall_cells: int = 0
 	for cell in room.map.get_all_cells():
@@ -380,8 +380,8 @@ func test_hold_close_leans_his_pawn_toward_her() -> void:
 
 func test_encounter_markers_fill_the_combat() -> void:
 	var room: RoomView = _sandbox_room()
-	room.build(gs.balance)
-	var sim := CombatSim.new(room.map, gs.heroine, gs.balance)
+	room.build(balance)
+	var sim := CombatSim.new(room.map, body, balance)
 	(room.get_node("Encounter") as Encounter).populate(sim)
 	assert_eq([sim.protagonist.cell, sim.heroine.cell], [Vector2i(3, 7), Vector2i(2, 7)], "The two of them start on their markers")
 	assert_eq(sim.protagonist.facing, Vector2.RIGHT, "Facing the way the marker says")
@@ -422,7 +422,7 @@ func test_events_play_without_changing_the_sim() -> void:
 	sim.perform(WaitAction.new()) # And raises the alarm
 	assert_eq(guard.state, Enemy.State.ALERT, "The guard in front of them is alerted")
 	assert_true(room.pawns[guard].visible, "And shown")
-	gs.heroine.trigger_peak()
+	body.trigger_peak()
 	sim.perform(WaitAction.new())
 	assert_eq(_blooms(room).size(), 1, "Her Peak shows as a bloom")
 	await wait_seconds(RoomOverlay.BLOOM_SEC + 0.1)

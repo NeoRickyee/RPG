@@ -10,21 +10,11 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| I. Her body, saves and balance | 37–38 | In this order: the saves before the fields they write are grouped |
-| J. Content and story | 39–40 | After the saves, which they write to; before Phase 5 |
+| I. Balance | 38 | Before content, whose files read it |
+| J. Content and story | 39–40 | Before Phase 5 |
 | K. Folders | 41 | Last, when files have stopped moving |
 
-## I. Her body, saves and balance
-
-### 37. Split `GameState`
-
-**Why.** It is the calendar, the campaign's variables, the balance holder and the save files (paths, versions, upgrades, atomic writes). Phase 5 grows all four.
-
-**Gain.** Each part can be read and tested alone, and `SimTest` no longer builds an autoload to get a balance.
-
-**Do.**
-- [ ] `Calendar` and `SaveStore` as plain classes it owns. `SaveStore` saves anything with `to_save_dictionary` and keeps upgrade steps as a list of callables, not `call("_upgrade_save_from_v%d")`.
-- [ ] `SimTest` takes a `BalanceConfig` and a `HeroineBody` directly.
+## I. Balance
 
 ### 38. Group `BalanceConfig`
 
@@ -45,7 +35,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 **Why.** Events are found by scanning `data/events/`, items are `static var`s loaded one by one, and enemy types are a `const preload`. Each explains its own load-order workaround.
 
-**Gain.** Adding a file is enough for it to exist in the game and in saves (`SaveStore`, step 37).
+**Gain.** Adding a file is enough for it to exist in the game and in saves (`SaveStore`).
 
 **Do.**
 - [ ] A `Catalog` that scans a folder and indexes by id, used for all three. Named constants stay only where code needs a specific one.

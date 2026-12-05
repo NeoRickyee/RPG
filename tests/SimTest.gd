@@ -1,6 +1,5 @@
 extends GutTest
-## Base for tests that run a combat: a campaign (`gs`), her body, and a `CombatSim` with a charged crystal in
-## his hands. A test draws the room it is about, with its units, by calling `scene`; a test that needs no
+## Base for tests that run a combat: a balance, her body, and a `CombatSim` with a charged crystal in his hands. A test draws the room it is about, with its units, by calling `scene`; a test that needs no
 ## particular room keeps the one it starts in, the sandbox room with the pair side by side.
 ## Tests set a combat up through the helpers here, not through the sim's fields, so a change to how the sim keeps
 ## its units is a change to this file only. Each test gets its own copy of the balance and may tune it freely.
@@ -11,7 +10,7 @@ const SCENE_HEROINE: String = "&"
 const SCENE_TRAP: String = "^"
 const SCENE_CAMERA: String = "*"
 
-var gs: GameStateBus
+var balance: BalanceConfig
 var body: HeroineBody
 var map: SimGridMap
 var sim: CombatSim
@@ -20,10 +19,8 @@ var tm: TickManager
 
 
 func before_each() -> void:
-	gs = autofree(GameStateBus.new()) as GameStateBus
-	gs.apply_balance_config(gs.balance.duplicate() as BalanceConfig)
-	gs.reset_to_new_game()
-	body = gs.heroine
+	balance = (load(GameStateBus.DEFAULT_BALANCE_PATH) as BalanceConfig).duplicate() as BalanceConfig
+	body = HeroineBody.new(balance)
 	use_room(SandboxRoomFixture.build_map())
 	add_camera(SandboxRoomFixture.CAMERA_CELL)
 
@@ -36,7 +33,7 @@ func after_each() -> void:
 ## Starts a fresh combat in `room`, both facing right.
 func use_room(room: SimGridMap, protagonist_cell := Vector2i(3, 7), heroine_cell := Vector2i(2, 7)) -> void:
 	map = room
-	sim = CombatSim.new(map, body, gs.balance)
+	sim = CombatSim.new(map, body, balance)
 	sim.place_units(protagonist_cell, Vector2.RIGHT, heroine_cell, Vector2.RIGHT)
 	inventory = sim.protagonist.inventory
 	inventory.add(Items.RESONANCE_CRYSTAL)
@@ -155,7 +152,7 @@ func use_item(item: Item, target_cell: Vector2i = Grid.NO_CELL) -> bool:
 
 ## A wall camera of `wall_camera_radius_tiles` hung on `cell` and lighting the combat.
 func add_camera(cell: Vector2i) -> WallCamera:
-	var camera := WallCamera.mount(map, cell, Vector2i.ZERO, gs.balance.wall_camera_radius_tiles, 360.0)
+	var camera := WallCamera.mount(map, cell, Vector2i.ZERO, balance.wall_camera_radius_tiles, 360.0)
 	sim.light.add(CameraLight.new(camera))
 	return camera
 
