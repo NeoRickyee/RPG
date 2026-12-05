@@ -70,3 +70,48 @@ func test_space_passes_a_tick_and_plays_on_while_held() -> void:
 	assert_true(tm.space_held, "Then it plays on")
 	input._unhandled_input(_release(&"wait_tick"))
 	assert_false(tm.space_held, "Until it is released")
+
+
+# ==============================================================================
+# Hold to move
+# ==============================================================================
+
+func _hold(action: StringName, seconds: float) -> void:
+	input._unhandled_input(_press(action))
+	input._process(seconds)
+
+
+func test_a_held_direction_key_keeps_him_walking() -> void:
+	var start: Vector2i = sim.protagonist.cell
+	_hold(&"move_up", gs.balance.move_repeat_delay_sec + 0.01)
+	assert_eq(sim.protagonist.cell, start + Vector2i.UP * 2, "The press, then a repeat")
+	input._unhandled_input(_release(&"move_up"))
+	input._process(5.0)
+	assert_eq(sim.protagonist.cell, start + Vector2i.UP * 2, "Released: he stops")
+
+
+func test_holding_a_key_while_he_is_held_does_not_fast_forward_the_pin() -> void:
+	hold_him()
+	var start_tick: int = sim.tick_count
+	_hold(&"move_up", 5.0)
+	assert_eq(sim.tick_count, start_tick + 1, "Only the press passes a tick")
+
+
+func test_a_visible_enemy_raising_a_mark_stops_the_walk_and_an_unseen_one_does_not() -> void:
+	scene([
+		"############",
+		"#..........#",
+		"#..&@...a..#",
+		"#..........#",
+		"#.....#....#",
+		"#.b...#....#",
+		"############",
+	], {"@": Vector2.RIGHT, "a": Vector2.DOWN, "b": Vector2.DOWN})
+	assert_true(sim.player_sight.sees(enemy(&"a")), "He sees a")
+	assert_false(sim.player_sight.sees(enemy(&"b")), "Not b, behind him")
+	var unseen: Array[CombatEvent] = [CombatEvents.AwarenessChanged.new(enemy(&"b"), Enemy.State.PATROL, Enemy.State.SUSPICIOUS)]
+	var seen: Array[CombatEvent] = [CombatEvents.AwarenessChanged.new(enemy(&"a"), Enemy.State.PATROL, Enemy.State.SUSPICIOUS)]
+	assert_false(CombatInput.stops_walk(sim, unseen), "An unseen ? is no stop: no free radar")
+	assert_true(CombatInput.stops_walk(sim, seen), "A ? he sees stops him")
+	var calmer: Array[CombatEvent] = [CombatEvents.AwarenessChanged.new(enemy(&"a"), Enemy.State.ALERT, Enemy.State.INVESTIGATE)]
+	assert_false(CombatInput.stops_walk(sim, calmer), "Calming down is no stop")

@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| G. Scene, input and views | 30–33 | Before a second room, the HUD and hold-to-move |
+| G. Scene, input and views | 31–33 | Before a second room and the HUD |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
 
@@ -18,44 +18,14 @@ G and H can be taken in any order.
 
 ## G. Scene, input and views
 
-### 30. Hold to move
-
-A feature, not a refactor: holding a direction key keeps him walking. It is a convenience and does not change how long a step takes. The plan is a draft to agree on before any code.
-
-**Why.** Crossing a room is one key press per tile.
-
-**Gain.** Comfortable movement with no change to any rule: each repeat is the same input as a tap, one `MoveAction` through `perform`, and the sim does not know the key is held.
-
-**What the player gets.** The first press steps at once. If the key stays down for `move_repeat_delay_sec` he steps again, then every `move_repeat_interval_sec` until release. The key pressed last wins, and releasing it falls back to an earlier key still down, so rolling from `W` to `D` turns a corner without a pause.
-
-**It stops by itself** when:
-- he is held or down (a direction key then passes a tick, and a held key must not fast-forward his own pin);
-- the combat is over, or a cutaway has paused the clock;
-- something the player should react to happened on the last tick: an enemy he can see went to `?` or `!`, she was pinned, he was grabbed, she Peaked. The key must be pressed again. Only what the player can see or already knows may stop him, or the stop itself becomes free radar.
-
-**Do.**
-- [ ] `MoveRepeater`, a small headless class: `press(dir)`, `release(dir)`, `cancel()`, and `advance(delta) -> Vector2i`, the step due now or zero. It knows nothing about the sim.
-- [ ] `CombatInput` feeds it from input and calls `advance` each frame.
-- [ ] The stop list is one function that reads the tick's events and names the kinds that stop him (the log is complete, and `PlayerSight.sees` says what he can see).
-- [ ] `move_repeat_delay_sec` and `move_repeat_interval_sec` in `BalanceConfig`, next to the auto-play intervals.
-- [ ] Tests (`tests/test_move_repeater.gd`): a tap gives no repeat; a hold repeats after the delay, then at the interval; a long frame gives one step, not a burst; the last key wins and release falls back; `cancel` needs a fresh press. One test at the input level that a visible enemy raising `?` stops the walk and an unseen one does not.
-- [ ] Write the rule into the Time section of stealth.md.
-
-**To decide.**
-- [ ] The pace. A pawn slides for 0.12 s, so the interval cannot be shorter. Suggested: delay 0.25 s, interval 0.18 s (about 5.5 tiles per second).
-- [ ] A blocked step. Keep trying while the key is down, so he walks on when a patrol clears the door, or stop and ask for a fresh press. Suggested: keep trying; a refused step costs no time.
-- [ ] Whether the stop list is right, and whether a scent pickup (`~` on a visible enemy) belongs on it.
-- [ ] Whether held `Space` should use the same repeater instead of its own timer in `TickManager`.
-- [ ] Whether `Alt` + a held direction repeats (suggested: no; a turn is a single decision).
-
 ### 31. One snapshot of what the player knows
 
-**Why.** `RoomOverlay.refresh` works out which enemies are visible, their cones, intent paths, her next steps and the dash target. `HeroinePawn` then reads `overlay.heroine_intent_cells`, the wall cutaway reads `overlay.get_intent_waypoints()`, and `RoomView.get_known_cells` works out the visible enemies again. The new rules add more of the same: striped cone tiles and side shields for low cover, a target pip beside `?` and `!`, an `[F]` mark on every enemy she could strike (not one target) in one of three looks, and the circle of an enemy holding him.
+**Why.** `RoomOverlay.refresh` works out which enemies are visible, their cones, intent paths, her next steps and the dash target. `HeroinePawn` then reads `overlay.heroine_intent_cells`, the wall cutaway reads `overlay.get_intent_waypoints()`, and `RoomView.get_known_cells` works out the visible enemies again. The new rules add more of the same: striped cone tiles and side shields for low cover, a target pip beside `?` and `!`, the `[F]` badge on the current Dash target and brackets on the others, each in one of three looks, and the circle of an enemy holding him.
 
 **Gain.** Views stop depending on each other, the snapshot is testable without a scene, and the Phase 3 HUD reads the same data as the room.
 
 **Do.**
-- [ ] `TacticalReadout`, built once per refresh from `PlayerSight`: visible enemies with their cones (or circles) and who each is after, watched tiles, the tiles in each cone that low cover hides (striped), his covered sides (shields), intent paths, the chase preview and chase ripples, her next steps, the enemies she could Dash-Strike with the look of each mark (a normal hit, surprise damage, or a Dash that would Peak her), known cells, and for the portrait whether she is in his sight and the grab tier and enemy kind of each hold on her.
+- [ ] `TacticalReadout`, built once per refresh from `PlayerSight`: visible enemies with their cones (or circles) and who each is after, watched tiles, the tiles in each cone that low cover hides (striped), his covered sides (shields), intent paths, the chase preview and chase ripples, her next steps, the enemies she could Dash-Strike, which one is the current target, and the look of each mark (a normal hit, surprise damage, or a Dash that would Peak her), known cells, and for the portrait whether she is in his sight and the grab tier and enemy kind of each hold on her.
 - [ ] The overlay, pawns, cutaway and HUD take it as their only input.
 
 ### 32. `RoomView` in three parts, refreshed on change

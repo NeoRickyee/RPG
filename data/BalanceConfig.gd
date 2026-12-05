@@ -82,6 +82,8 @@ extends Resource
 @export var base_tick_energy_threshold: int = 120 ## Energy every AI unit gains per tick; an action is paid from it. His key press is one tick
 @export var auto_tick_interval_sec: float = 1.0 ## Hold Space / Play: 1 tick per second
 @export var auto_tick_fast_interval_sec: float = 0.33 ## Fast: 3 ticks per second
+@export var move_repeat_delay_sec: float = 0.3 ## A held direction key steps again after this
+@export var move_repeat_interval_sec: float = 0.25 ## ...then every this, while it stays down
 @export var heroine_walk_energy_cost: int = 120 ## 1 tile per tick
 @export var heroine_run_energy_cost: int = 80 ## 1.5 tiles per tick: catching up with him, or coming to free him
 

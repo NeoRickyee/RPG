@@ -18,6 +18,8 @@ Every key press of his is exactly one tick. Each tick adds energy to the accumul
 
 The rates are `auto_tick_interval_sec` (1.0) and `auto_tick_fast_interval_sec` (0.33).
 
+**Holding a direction key** walks him. The press steps at once, the key steps again after `move_repeat_delay_sec` (0.3), then every `move_repeat_interval_sec` (0.25) while it stays down. Each step is still one key press and one tick. With several keys down, the last one pressed wins, and releasing it falls back to one still down. A step into a wall passes no time, and the walk keeps trying. The walk stops, and needs a fresh press, when he is held or down, the combat ends, a cutaway pauses the game, or on a tick that needs the player's attention: an enemy he can see raises its `?` or `!`, she is pinned, he is grabbed, or she Peaks. `Alt` + a direction turns him once per press, and held `Space` keeps its own rate.
+
 A tick adds 120 energy (`base_tick_energy_threshold`). The number is 120 so that every speed below repeats in a short, exact pattern.
 
 | Mover | Energy per tile | Tiles per tick |
