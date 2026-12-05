@@ -10,19 +10,10 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| J. Content and story | 39–40 | Before Phase 5 |
+| J. Content and story | 40 | Before Phase 5 |
 | K. Folders | 41 | Last, when files have stopped moving |
 
 ## J. Content and story
-
-### 39. One way to find content
-
-**Why.** Events are found by scanning `data/events/`, items are `static var`s loaded one by one, and enemy types are a `const preload`. Each explains its own load-order workaround.
-
-**Gain.** Adding a file is enough for it to exist in the game and in saves (`SaveStore`).
-
-**Do.**
-- [ ] A `Catalog` that scans a folder and indexes by id, used for all three. Named constants stay only where code needs a specific one.
 
 ### 40. Story events: a new name and separate sources
 
@@ -31,7 +22,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 **Gain.** The two can be told apart on sight, and Phase 5 adds a source without touching the picker.
 
 **Do.**
-- [ ] Rename the story side: `StoryEvent`, `StoryCondition`, `StoryEffect`, `StoryDirector`, in `scripts/story/`, found through the `Catalog` (step 39).
+- [ ] Rename the story side: `StoryEvent`, `StoryCondition`, `StoryEffect`, `StoryDirector`, in `scripts/story/`, found through the `Catalog`.
 - [ ] The director keeps picking, chance and limits. Small sources call `fire(trigger, context)`: `CombatStorySource` today; a calendar source and a location source (scenes only he can witness, events.md) come with Phase 5.
 - [ ] A `StoryCondition` that she is in his sight (`PlayerSight.sees(heroine)`), for full-screen art in combat (events.md).
 - [ ] An event whose only failed condition is her being in his sight is recorded instead of played. The records are saved with the campaign (`SaveStore`) and become the crystal replay at the next recharge.

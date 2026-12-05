@@ -101,7 +101,7 @@ Who is in the room is a set of marker nodes under the room's `Encounter` node. S
 it stands on is where the thing goes. Markers show only in the editor.
 
 - **`UnitStart`**: where the protagonist or the heroine starts (`who`, `facing`). An encounter needs one of each.
-- **`EnemySpawn`**: one enemy. The node's name is the enemy's id, `type` is its `EnemyType` file, and its `Marker2D`
+- **`EnemySpawn`**: one enemy. The node's name is the enemy's id, `type` is its `EnemyType` file (empty for the standard patrol), and its `Marker2D`
   children are the patrol route in order, after its own cell. No children means it stands guard.
 - **`RoomTrapMarker`**: a trap that pins the heroine once. The node's name is the trap id events match on.
 

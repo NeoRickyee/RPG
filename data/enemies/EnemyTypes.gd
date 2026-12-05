@@ -1,5 +1,6 @@
 class_name EnemyTypes
 extends RefCounted
-## Every kind of enemy, by name. An `Enemy` built without a type is the standard patrol.
+## The kinds of enemy code names by hand: the standard patrol, which an enemy built without a type is. Every kind is
+## in `Catalog.enemy_types()`. Treat this as a constant.
 
-const PATROL: EnemyType = preload("res://data/enemies/patrol.tres")
+static var PATROL: EnemyType = Catalog.enemy_types().find(&"patrol") as EnemyType

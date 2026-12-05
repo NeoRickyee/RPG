@@ -1,5 +1,6 @@
 class_name TrapTypes
 extends RefCounted
-## Every kind of room trap, by name. A room trap placed without a kind is the basic trap.
+## The kinds of room trap code names by hand: the basic trap, which a room trap placed without a kind is. Every kind
+## is in `Catalog.trap_types()`. Treat this as a constant.
 
-const BASIC: TrapType = preload("res://data/traps/basic_trap.tres")
+static var BASIC: TrapType = Catalog.trap_types().find(&"basic") as TrapType

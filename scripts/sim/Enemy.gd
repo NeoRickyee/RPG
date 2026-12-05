@@ -5,10 +5,6 @@ extends Unit
 ## its `senses` (what it notices, `PatrolSenses`), so kinds mix parts instead of copying code. Contact, fights and
 ## pins are applied by `CombatSim`.
 
-## The kind an enemy built without a type is (`EnemyTypes.PATROL`). Loaded when needed: the type file names scripts
-## that read this class, so this class cannot preload the file.
-const DEFAULT_TYPE_PATH: String = "res://data/enemies/patrol.tres"
-
 ## What it is doing. Who it knows about, and how alert it is to each, is its `awareness` (`Unit`). Whether it is
 ## holding someone or fighting her is not stored here: ask `PinSystem` and `FightSystem` (an enemy doing either stays
 ## `ALERT`).
@@ -63,7 +59,7 @@ func _init(
 	p_type: EnemyType = null
 ) -> void:
 	id = p_id
-	type = p_type if p_type != null else load(DEFAULT_TYPE_PATH) as EnemyType
+	type = p_type if p_type != null else EnemyTypes.PATROL
 	place(p_cell, p_facing.normalized() if p_facing.length_squared() > 0.01 else Vector2.LEFT)
 	patrol_waypoints = p_waypoints.duplicate()
 	if patrol_waypoints.is_empty():

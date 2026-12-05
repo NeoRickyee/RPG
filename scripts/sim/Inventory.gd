@@ -122,6 +122,6 @@ func from_save_dictionary(data: Dictionary, default_heavy_slots_max: int) -> voi
 	_counts.clear()
 	var items: Dictionary = data.get("items", {}) as Dictionary
 	for id: String in items:
-		var item: Item = Items.by_id(StringName(id))
+		var item := Catalog.items().find(StringName(id)) as Item
 		if item != null:
 			_counts[item] = int(items[id])

@@ -9,8 +9,6 @@ extends Node
 signal event_started(event: GameEvent, text_key: String)
 signal event_finished(event: GameEvent)
 
-const EVENTS_DIR: String = "res://data/events/"
-
 var events: Array[GameEvent] = []
 var sim: CombatSim = null
 ## Without a presentation UI, finish each event right away (effects still apply).
@@ -28,21 +26,10 @@ var _fired_without_campaign: Dictionary[StringName, bool] = {}
 var _last_fired_tick: Dictionary[StringName, int] = {}
 
 
+## Every event in the game (`Catalog.events()`); a test sets its own.
 func _ready() -> void:
 	if events.is_empty():
-		load_events_from_dir(EVENTS_DIR)
-
-
-func load_events_from_dir(dir_path: String) -> void:
-	var dir := DirAccess.open(dir_path)
-	if dir == null:
-		return
-	for file_name in dir.get_files():
-		var clean: String = file_name.trim_suffix(".remap")
-		if clean.ends_with(".tres"):
-			var ev := load(dir_path + clean) as GameEvent
-			if ev != null:
-				events.append(ev)
+		events.assign(Catalog.events().all)
 
 
 ## `campaign` gives conditions the calendar and effects the event flags (optional in tests).
