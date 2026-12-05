@@ -3,7 +3,7 @@ extends GutTest
 ## fades, `WallAutotile` (which wall piece stands on a cell), and `RoomView` (the room shown as nodes that
 ## follow the sim).
 
-const SANDBOX_SCENE: String = "res://scenes/combat/StealthSandbox.tscn"
+const SANDBOX_ROOM: String = "res://scenes/rooms/SandboxRoom.tscn"
 
 var gs: GameStateBus
 
@@ -14,12 +14,9 @@ func before_each() -> void:
 	gs.reset_to_new_game()
 
 
-## The `Room` of the sandbox scene, in the tree, not built yet.
+## The sandbox room, in the tree, not built yet.
 func _sandbox_room() -> RoomView:
-	var root: Node = (load(SANDBOX_SCENE) as PackedScene).instantiate()
-	var room := root.get_node("Room") as RoomView
-	root.remove_child(room)
-	root.free()
+	var room := (load(SANDBOX_ROOM) as PackedScene).instantiate() as RoomView
 	add_child_autofree(room)
 	return room
 

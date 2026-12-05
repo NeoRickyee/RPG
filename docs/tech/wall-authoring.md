@@ -59,7 +59,7 @@ Every wall piece configuration—including **standalone `1×1` pillars**, **1-th
 ## 3. Painting Walls & Placing Custom `WallPiece` Props in a Room
 
 ### Method A: Fast Brush Painting + Automatic Neighbor Selection (Recommended)
-1. Open [`res://scenes/combat/StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn) and select **`GroundLayer`** (`TileMapLayer`).
+1. Open the room scene ([`res://scenes/rooms/SandboxRoom.tscn`](../../scenes/rooms/SandboxRoom.tscn)) and select **`GroundLayer`** (`TileMapLayer`).
 2. In the **TileMap** bottom panel, select **`Office_Walls_32x32.png`** (Source ID `2`) and click the **wall brush at `(6, 7)`**.
 3. Paint the `1×1` floor cells where walls should stand:
    - Single isolated cell -> automatically selects [`WallPillar1x1.tscn`](../../scenes/combat/walls/WallPillar1x1.tscn).
@@ -69,7 +69,7 @@ Every wall piece configuration—including **standalone `1×1` pillars**, **1-th
 
 ### Method B: Drag-and-Drop `WallPiece` Prop Override (`Props` Container)
 If you want a specific cell to use a custom `WallPiece` `.tscn` scene (ignoring neighbor auto-selection for its art while still connecting to adjacent walls):
-1. Drag the `.tscn` file from `res://scenes/combat/walls/` onto the **`Props`** node in [`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn).
+1. Drag the `.tscn` file from `res://scenes/combat/walls/` onto the **`Props`** node in the room scene.
 2. Snap its `position` to `(cell_x * 32, cell_y * 32)`.
 3. At startup `RoomLoader` marks that cell as `TileType.WALL`, and `RoomView` shows your piece there instead of picking one.
 
@@ -77,7 +77,7 @@ If you want a specific cell to use a custom `WallPiece` `.tscn` scene (ignoring 
 
 ## 4. Mounting Wall Cameras onto Walls
 
-A wall camera is a `WallCameraMarker` node (`scenes/combat/room/WallCameraMarker.gd`), a child of the `Room` node like the props. Add a `Node2D`, attach the script, and snap it to the 32px grid on the wall cell it hangs on, or on the floor cell in front of a wall. In the Inspector:
+A wall camera is a `WallCameraMarker` node (`scenes/combat/room/WallCameraMarker.gd`), a child of the room's root node like the props. Add a `Node2D`, attach the script, and snap it to the 32px grid on the wall cell it hangs on, or on the floor cell in front of a wall. In the Inspector:
 - **`facing`**: which way it looks into the room. `AUTO` faces the free floor next to its wall.
 - **`radius_tiles`**: how far it lights; 0 uses `wall_camera_radius_tiles` from `BalanceConfig`.
 - **`cone_angle_deg`**: 360 lights all round it; less lights a cone along its facing.

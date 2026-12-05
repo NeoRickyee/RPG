@@ -1,6 +1,6 @@
 class_name SandboxRoomFixture
 extends RefCounted
-## The sandbox room as text, for sim tests: the same layout as the room painted in `StealthSandbox.tscn`
+## The sandbox room as text, for sim tests: the same layout as the room painted in `scenes/rooms/SandboxRoom.tscn`
 ## (`test_room_view.gd` checks that the two agree). `P` is a tall cabinet, `L` a low locker, `~` contaminated water.
 
 const CAMERA_CELL := Vector2i(14, 1)

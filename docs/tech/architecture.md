@@ -16,7 +16,6 @@ Godot 4.x Standard (GDScript, static typing). The game rules live in `docs/desig
 ## Autoloads
 
 - **`GameState`** (`GameStateBus`): campaign state only: the SLG calendar (`DailyPhase`), named story flags, the once-only events that have played, the protagonist's loadout and the rolling saves (JSON with a `version` field, written to a temp file and renamed; an older version is upgraded step by step on load). It keeps the heroine's `HeroineBody` across days in `GameState.heroine` and saves it, but never runs combat rules.
-- **`TickManager`** (`TickManagerBus`): the real-time clock for the bound `CombatSim`: hold `Space`, Play and Fast, and the pause during event cutaways. It holds no game state.
 - **`ContentGate`** (`ContentGateBus`): presentation ceilings per build. See [content-gating.md](content-gating.md).
 - **`EventDirector`** (`EventDirectorBus`): picks and plays `GameEvent` resources (`data/events/*.tres`) when something is logged in combat. An event's conditions and effects are lists of small resources (`EventCondition`, `EventEffect`, in `scripts/events/`). See [events.md](../design/events.md).
 
@@ -73,7 +72,9 @@ The room is shown as it is painted (`scenes/combat/`). Views read the sim and de
 | `Palette` | The colours of the tactical view that mean something (ally, threat, scent, intent). |
 | `VisionMask` | The player's light as a texture (below). |
 | `HeroinePresenter` | How her state looks: crystal glow, heartbeat and tint, the portrait shader parameters, and the escalation level a pin asks `ContentGate` for. Reads `HeroineBody` and `Inventory`; holds the look constants. |
-| `StealthSandboxController`, `SandboxHud` | The sandbox: creates the sim, fills it from the room's `Encounter` and maps input to the sim's `command_*` wrappers; draws the dock and the `F1` telemetry. |
+| `CombatScene` | One combat: instances its `room_scene` (a room scene under `scenes/rooms/`), creates the sim, fills it from the `Encounter` named `encounter_name`, and owns what follows that combat: the room view, the `TickManager`, the `Camera`, the `Hud` and the input, which goes to the sim's `command_*` wrappers. `StealthSandbox` is the combat scene with the sandbox room and its own loadout. |
+| `TickManager` | The real-time clock of one combat, a child of its `CombatScene`: hold `Space`, Play and Fast, and the pause during event cutaways (`EventDirector`). It holds no game state; tests create their own. |
+| `SandboxHud` | The dock: the `[F]` key and the `F1` telemetry. |
 
 Fog of war is a sim rule (`PlayerSight`); the pawns, the overlay, the light mask and the HUD ask it.
 

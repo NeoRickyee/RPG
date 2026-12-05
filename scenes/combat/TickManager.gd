@@ -1,6 +1,6 @@
-class_name TickManagerBus
+class_name TickManager
 extends Node
-## Real-time clock for the bound `CombatSim` (`TickManager` autoload). Holds no game state.
+## Real-time clock for one combat, a child of its `CombatScene`. Holds no game state.
 ## Time controls (`docs/design/stealth.md`): acting and `Space` advance ticks through the sim; holding `Space`
 ## or **Play** runs 1 tick every `auto_tick_interval_sec`, **Fast** every `auto_tick_fast_interval_sec`.
 ## Pressing the active button again, moving, or using an item stops auto-play. Event cutaways pause the clock.
@@ -18,18 +18,9 @@ var paused: bool = false
 var _timer_sec: float = 0.0
 
 
-func bind_sim(p_sim: CombatSim) -> void:
-	if sim == p_sim:
-		return
+func _init(p_sim: CombatSim) -> void:
 	sim = p_sim
-	reset_tick_manager()
-
-
-func reset_tick_manager() -> void:
-	auto_play = AutoPlay.OFF
-	space_held = false
-	paused = false
-	_timer_sec = 0.0
+	name = "TickManager"
 
 
 ## Seconds between automatic ticks right now, or 0 when time only moves on actions.

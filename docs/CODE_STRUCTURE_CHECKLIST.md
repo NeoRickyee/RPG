@@ -10,7 +10,7 @@ What works and stays: the sim is headless and takes its dependencies through `_i
 
 | Stage | Steps | Why here |
 |---|---|---|
-| G. Scene, input and views | 28–33 | Before a second room, the HUD and hold-to-move |
+| G. Scene, input and views | 29–33 | Before a second room, the HUD and hold-to-move |
 | H. Data and campaign | 34–39 | Independent of each other; before Phase 4 items and Phase 5 |
 | I. Folders | 40 | Last, when files have stopped moving |
 
@@ -18,25 +18,14 @@ G and H can be taken in any order.
 
 ## G. Scene, input and views
 
-### 28. A combat scene that loads a room
-
-**Why.** `StealthSandbox.tscn` is the room, the encounter, the camera and the HUD in one file, and `StealthSandboxController` finds autoloads by name and binds the sim to `TickManager`, `EventDirector`, the room, the camera and the HUD one by one. Chapters need many rooms.
-
-**Gain.** A second room is a new scene file and nothing else. The sandbox is the combat scene opened with a test room.
-
-**Do.**
-- [ ] Each room is its own scene under `scenes/rooms/` (tiles, props, encounters, camera markers).
-- [ ] `CombatScene` takes a room and an encounter, creates the sim, and owns everything that follows one combat.
-- [ ] `TickManager` becomes a child of it instead of an autoload: it holds no state, matters only during a combat, and tests already create their own. `bind_sim` and `reset_tick_manager` go.
-
 ### 29. Input in one place
 
-**Why.** Input is an `if` chain in the sandbox controller, and `CombatSim` has seven `command_*` wrappers, six of which are `perform(XAction.new())`. The seventh, `command_move`, hides a rule (a direction key while he is held passes a tick) that is input policy.
+**Why.** Input is an `if` chain in `CombatScene`, and `CombatSim` has seven `command_*` wrappers, six of which are `perform(XAction.new())`. The seventh, `command_move`, hides a rule (a direction key while he is held passes a tick) that is input policy.
 
 **Gain.** One table says which key does what. The sim's public surface is `perform`.
 
 **Do.**
-- [ ] `CombatInput` node: a table from input action to `Action` or `Order`, the held-passes-a-tick rule, "moving stops auto-play", and `Alt` + a direction as `TurnAction` (read as a modifier in `StealthSandboxController._handle_action_input` today).
+- [ ] `CombatInput` node: a table from input action to `Action` or `Order`, the held-passes-a-tick rule, "moving stops auto-play", and `Alt` + a direction as `TurnAction` (read as a modifier in `CombatScene._handle_action_input` today).
 - [ ] The crystal menu (ui.md) feeds the same table: each entry is an `Order` (the call) or an `Action` (hand-off, throw), and the replay entry opens outside combat only.
 - [ ] Delete the `command_*` wrappers; tests call `sim.perform(...)`.
 - [ ] The scene keeps the debug toggles.

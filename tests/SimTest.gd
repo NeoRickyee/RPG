@@ -16,7 +16,7 @@ var body: HeroineBody
 var map: SimGridMap
 var sim: CombatSim
 var inventory: Inventory
-var tm: TickManagerBus
+var tm: TickManager
 
 
 func before_each() -> void:
@@ -41,8 +41,7 @@ func use_room(room: SimGridMap, protagonist_cell := Vector2i(3, 7), heroine_cell
 	inventory = sim.protagonist.inventory
 	inventory.add(Items.RESONANCE_CRYSTAL)
 	inventory.set_crystal_charge(100.0)
-	tm = autofree(TickManagerBus.new()) as TickManagerBus
-	tm.bind_sim(sim)
+	tm = autofree(TickManager.new(sim)) as TickManager
 
 
 ## Starts a fresh combat drawn as text: the tiles of `SimGridMap.from_rows`, with the units standing on floor.

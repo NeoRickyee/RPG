@@ -19,7 +19,6 @@ config/icon="res://icon.svg"
 
 ContentGate="*res://autoload/ContentGate.gd"
 GameState="*res://autoload/GameState.gd"
-TickManager="*res://autoload/TickManager.gd"
 EventDirector="*res://autoload/EventDirector.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 

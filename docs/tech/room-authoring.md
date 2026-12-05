@@ -1,13 +1,17 @@
 # Room Authoring
 
-Rooms are painted in the Godot editor, not coded, and the game shows what is painted. A room is a `Room` node
-(`RoomView`) holding the painted layers and a `Props` node, as in
-[`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn). At startup `RoomLoader` reads it into the map the
-rules use, and `RoomView` puts a wall piece on every wall cell.
+Rooms are painted in the Godot editor, not coded, and the game shows what is painted. Each room is its own scene
+under `scenes/rooms/`, as [`SandboxRoom.tscn`](../../scenes/rooms/SandboxRoom.tscn): a root node with the `RoomView`
+script holding the painted layers, a `Props` node, its wall cameras and its encounters. A `CombatScene` plays one
+encounter in a room (`room_scene`, `encounter_name`); the sandbox
+([`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn)) is the combat scene with the sandbox room. At
+startup `RoomLoader` reads the room into the map the rules use, and `RoomView` puts a wall piece on every wall cell.
+
+A new room: duplicate `SandboxRoom.tscn`, repaint it, and set it as the `room_scene` of a combat scene. No code.
 
 ## Painting a room
 
-1. Open `res://scenes/combat/StealthSandbox.tscn` and select a layer node:
+1. Open the room scene (`res://scenes/rooms/SandboxRoom.tscn`) and select a layer node:
    - **`GroundLayer`** — floors, cracked floors, contaminated water, walls.
    - **`PropsLayer`** — tall cabinets (block movement + all sight), waist-high lockers (low cover: block movement, hide whoever stands right behind them), floor clutter (decals).
 2. Pick tiles from the **TileMap** bottom panel (palette: `res://assets/tilesets/stealth_room_tileset.tres`) and paint.
@@ -19,7 +23,7 @@ Rules the loader applies:
 - Unpainted cells inside the box are plain floor.
 - The layers and `Props` container are authoring-only: hidden at runtime. The grid redraws the room with night lighting, fog and Y-sorting.
 - All standing furniture (including 1x2 cabinets and lockers) is placed as `RoomProp` scenes under `Props`.
-- Wall cameras are not tiles: each is a `WallCameraMarker` node under the `Room` node (see [wall-authoring.md](wall-authoring.md)).
+- Wall cameras are not tiles: each is a `WallCameraMarker` node under the room's root node (see [wall-authoring.md](wall-authoring.md)).
 - For walls (auto-tiling, cutaway fading), see [wall-authoring.md](wall-authoring.md).
 - Who is in the room (the two starts, enemies and their routes, room traps) is the `Encounter` (see Placing an encounter below).
 
@@ -55,10 +59,10 @@ A prop is a small scene whose root is a `RoomProp` node. Ready-made props live i
    (for tall props the ones above the footprint are where a detected character fades the prop).
 6. **Save** (`Ctrl+S`). Keep the node's `position` at `(0, 0)` in the prop scene itself.
 
-### B. Put a prop into a room (e.g. `StealthSandbox.tscn`)
+### B. Put a prop into a room (e.g. `SandboxRoom.tscn`)
 
-1. **One-time setup — add the `Props` node.** Open `res://scenes/combat/StealthSandbox.tscn`. In the **Scene** dock
-   (top-left) right-click the root node `StealthSandbox` → **Add Child Node...** → choose **Node2D** → **Create**.
+1. **One-time setup — add the `Props` node.** Open the room scene. In the **Scene** dock
+   (top-left) right-click its root node → **Add Child Node...** → choose **Node2D** → **Create**.
    Select it, press `F2` and rename it exactly **`Props`** (the loader looks for this name). Leave its position at `(0, 0)`
    and scale at `(1, 1)`. It must be a direct child of the root, next to `GroundLayer` and `PropsLayer`.
 2. **Add the prop.** Drag the prop's `.tscn` from the **FileSystem** dock onto the `Props` node in the Scene dock
@@ -76,7 +80,7 @@ A prop is a small scene whose root is a `RoomProp` node. Ready-made props live i
 > [!NOTE]
 > A prop's footprint overrides any tile painted under it, so no need to erase tiles first.
 > Adding props changes the room layout, so `test_painted_room_layers_load_into_grid_with_tileset_art` (which compares the
-> painted room to the code-built reference room) must be updated once you add props to `StealthSandbox.tscn`.
+> painted room to the code-built reference room) must be updated once you add props to `SandboxRoom.tscn`.
 
 Behaviour: a character the player sees (his sight or camera and fire light) in any art cell north of a tall prop's footprint fades the whole prop
 to 45%. Undetected characters never fade anything. The tile palette (below) only holds 1-cell-wide tiles; it has no multi-tile stamps.

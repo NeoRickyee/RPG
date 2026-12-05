@@ -18,7 +18,7 @@ var auto_finish: bool = true
 var rng := RandomNumberGenerator.new()
 var current_event: GameEvent = null
 
-var _tick_manager: TickManagerBus = null
+var _tick_manager: TickManager = null
 var _content_gate: ContentGateBus = null
 var _game_state: GameStateBus = null
 var _current_context: GameEvent.Context = null
@@ -46,7 +46,7 @@ func load_events_from_dir(dir_path: String) -> void:
 
 
 ## `campaign` gives conditions the calendar and effects the event flags (optional in tests).
-func bind_sim(p_sim: CombatSim, tm: TickManagerBus = null, gate: ContentGateBus = null, campaign: GameStateBus = null) -> void:
+func bind_sim(p_sim: CombatSim, tm: TickManager = null, gate: ContentGateBus = null, campaign: GameStateBus = null) -> void:
 	if sim != null:
 		sim.log.logged.disconnect(_on_event_logged)
 		sim.tick_completed.disconnect(_on_tick_completed)

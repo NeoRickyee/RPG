@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/combat/CombatScene.gd" id="1_scene"]
+[ext_resource type="Script" path="res://scenes/combat/RoomCamera.gd" id="2_cam"]
+[ext_resource type="Script" path="res://scenes/combat/SandboxHud.gd" id="3_hud"]
+
+[node name="CombatScene" type="Node2D"]
+script = ExtResource("1_scene")
+
+[node name="Camera" type="Camera2D" parent="."]
+script = ExtResource("2_cam")
+position = Vector2(0, -42)
+anchor_mode = 0
+zoom = Vector2(2, 2)
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Dock" type="Control" parent="Hud"]
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+script = ExtResource("3_hud")

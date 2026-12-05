@@ -56,7 +56,7 @@ func test_stopping_auto_play_turns_it_off() -> void:
 	tm.stop_auto_play()
 	tm._process(5.0)
 	assert_eq(sim.tick_count, before, "No more ticks")
-	assert_eq(tm.auto_play, TickManagerBus.AutoPlay.OFF, "Auto-play is off")
+	assert_eq(tm.auto_play, TickManager.AutoPlay.OFF, "Auto-play is off")
 
 
 func test_every_change_of_auto_play_is_signalled_for_the_buttons() -> void:
@@ -68,8 +68,8 @@ func test_every_change_of_auto_play_is_signalled_for_the_buttons() -> void:
 	tm.toggle_play()
 	tm.stop_auto_play()
 	assert_eq(modes, [
-		TickManagerBus.AutoPlay.PLAY, TickManagerBus.AutoPlay.FAST, TickManagerBus.AutoPlay.OFF,
-		TickManagerBus.AutoPlay.PLAY, TickManagerBus.AutoPlay.OFF,
+		TickManager.AutoPlay.PLAY, TickManager.AutoPlay.FAST, TickManager.AutoPlay.OFF,
+		TickManager.AutoPlay.PLAY, TickManager.AutoPlay.OFF,
 	], "Toggles and switches, in order")
 
 

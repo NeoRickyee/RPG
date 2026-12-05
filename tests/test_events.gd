@@ -149,8 +149,7 @@ func test_the_daily_phase_follows_the_tick() -> void:
 
 
 func test_a_sprung_trap_plays_its_event_once_and_the_clock_resumes() -> void:
-	var tm := autofree(TickManagerBus.new()) as TickManagerBus
-	tm.bind_sim(sim)
+	var tm := autofree(TickManager.new(sim)) as TickManager
 	director.bind_sim(sim, tm, null, gs)
 	director.events.append(load("res://data/events/room_trap_basic.tres") as GameEvent)
 	var keys: Array[String] = []
