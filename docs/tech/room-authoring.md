@@ -1,31 +1,52 @@
 # Room Authoring
 
-Rooms are painted in the Godot editor, not coded, and the game shows what is painted. Each room is its own scene
-under `scenes/rooms/`, as [`SandboxRoom.tscn`](../../scenes/rooms/SandboxRoom.tscn): a root node with the `RoomView`
-script holding the painted layers, a `Props` node, its wall cameras and its encounters. A `CombatScene` plays one
-encounter in a room (`room_scene`, `encounter_name`); the sandbox
-([`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn)) is the combat scene with the sandbox room. At
-startup `RoomLoader` reads the room into the map the rules use, and `RoomBuilder` puts a wall piece on every wall cell.
+Rooms are painted in the Godot editor, not coded, and the game shows what is painted. A combat area is two scenes:
 
-A new room: duplicate `SandboxRoom.tscn`, repaint it, and set it as the `room_scene` of a combat scene. No code.
+- **A room scene** under `scenes/rooms/`, as [`SandboxRoom.tscn`](../../scenes/rooms/SandboxRoom.tscn): a `Node2D`
+  root with the `RoomView` script, holding the painted `TileMapLayer`s, a `Props` node with the furniture, its wall
+  cameras and one or more `Encounter` nodes (who is in the room).
+- **A combat scene** that plays one encounter in that room: a scene inherited from
+  [`CombatScene.tscn`](../../scenes/combat/CombatScene.tscn) with `room_scene` and `encounter_name` set. The sandbox,
+  [`StealthSandbox.tscn`](../../scenes/combat/StealthSandbox.tscn), is one, with a loadout of its own.
+
+At startup `RoomLoader` reads the room into the map the rules use, and `RoomBuilder` sets it up for the game. No code.
+
+## A new combat area, step by step
+
+1. **The room.** In the **FileSystem** dock right-click `SandboxRoom.tscn` → **Duplicate...** and name the copy
+   (`scenes/rooms/Archive.tscn`, say). Open it. Or make one from scratch: a `Node2D` root with
+   `scenes/rooms/RoomView.gd` attached, two `TileMapLayer` children (any names; the sandbox calls them `GroundLayer` and `PropsLayer`) using
+   `res://assets/tilesets/stealth_room_tileset.tres`, and a `Node2D` child named `Props`.
+2. **Paint it** (Painting a room, below): floor and a full wall border on `GroundLayer`, clutter on `PropsLayer`.
+3. **Furniture** under `Props` (Furniture props, below) and **wall cameras** ([wall-authoring.md](wall-authoring.md)).
+4. **Who is in it**: an `Encounter` node with its markers (Placing an encounter, below).
+5. **The combat scene.** **Scene → New Inherited Scene...** → `scenes/combat/CombatScene.tscn` (or inherit
+   `StealthSandbox.tscn` to keep its test loadout). Select the root and set **`Room Scene`** to your room and
+   **`Encounter Name`** to the `Encounter` node to play. Save it under `scenes/combat/`.
+6. **Play it**: open the combat scene and press **F6** (Run Current Scene). **F5** runs the project's main scene,
+   which is `StealthSandbox.tscn`.
+
+What he carries in is not part of the room: a plain `CombatScene` takes it from the campaign (`GameState.inventory`,
+empty on a new game); `StealthSandbox` packs a crystal and Molotovs itself (`start_crystal_charge`,
+`start_molotovs` in its Inspector).
 
 ## Painting a room
 
-1. Open the room scene (`res://scenes/rooms/SandboxRoom.tscn`) and select a layer node:
-   - **`GroundLayer`** — floors, cracked floors, contaminated water, walls.
-   - **`PropsLayer`** — tall cabinets (block movement + all sight), waist-high lockers (low cover: block movement, hide whoever stands right behind them), floor clutter (decals).
+1. Open the room scene and select a layer node:
+   - **`GroundLayer`**: floors, contaminated water, and the wall brush (walls get their own piece scenes, see
+     [wall-authoring.md](wall-authoring.md)).
+   - **`PropsLayer`**: floor clutter, art only (walkable, blocks nothing).
 2. Pick tiles from the **TileMap** bottom panel (palette: `res://assets/tilesets/stealth_room_tileset.tres`) and paint.
-3. Tall props are 2 cells tall in the palette: **paint the bottom cell** — that is the cell that blocks movement.
-4. Save (`Ctrl+S`) and press **F5**. No code changes needed.
+3. Save (`Ctrl+S`).
 
 Rules the loader applies:
-- Room size = bounding box of everything painted on both layers and placed under `Props` (top-left cell becomes grid `(0, 0)`). Paint a full wall border.
+- Room size = bounding box of everything painted on the layers and placed under `Props` (its top-left cell becomes
+  grid `(0, 0)`). Paint a full wall border.
 - Unpainted cells inside the box are plain floor.
-- The layers and `Props` container are authoring-only: hidden at runtime. The grid redraws the room with night lighting, fog and Y-sorting.
-- All standing furniture (including 1x2 cabinets and lockers) is placed as `RoomProp` scenes under `Props`.
-- Wall cameras are not tiles: each is a `WallCameraMarker` node under the room's root node (see [wall-authoring.md](wall-authoring.md)).
-- For walls (auto-tiling, cutaway fading), see [wall-authoring.md](wall-authoring.md).
-- Who is in the room (the two starts, enemies and their routes, room traps) is the `Encounter` (see Placing an encounter below).
+- The layers are drawn in the game as painted, lit by the player's light. A cell painted with the wall brush is
+  cleared and a wall piece scene stands on it instead.
+- Everything that stands up (cabinets, lockers, tables, chair rows) is a `RoomProp` scene under `Props`, not a tile.
+- Wall cameras are not tiles: each is a `WallCameraMarker` node in the room (see [wall-authoring.md](wall-authoring.md)).
 
 ## Furniture props (`RoomProp` scenes) — for all standing furniture
 
@@ -35,8 +56,8 @@ A prop is a small scene whose root is a `RoomProp` node. Ready-made props live i
 
 ### A. Create a new prop
 
-1. **Pick the art.** Open `res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png`
-   in an image viewer. The sheet is a 32px grid. Note the top-left cell `(col, row)` and the size in cells `(w, h)` of the item.
+1. **Pick the art.** A prop's `Texture` defaults to `res://assets/tilesets/post_apoc_office/Post Apoc - Office 32x32 Grid/Office_Furniture_32x32_Shadow.png`;
+   open it in an image viewer. The sheet is a 32px grid. Note the top-left cell `(col, row)` and the size in cells `(w, h)` of the item.
    Example: a 1-wide, 3-tall cabinet at col 9, row 0 → `Rect2(9, 0, 1, 3)`.
 2. **Start from a copy (easiest).** In Godot's **FileSystem** dock open `res://scenes/rooms/props/`, right-click the closest
    existing prop (e.g. `TallCabinet1x3.tscn`) → **Duplicate...** → give it a new name → OK. Double-click the copy to open it.
@@ -74,13 +95,9 @@ A prop is a small scene whose root is a `RoomProp` node. Ready-made props live i
    - Or drag it in the 2D view with snapping on: toolbar **Use Snap** (magnet) + **Configure Snap...** → Grid Step `32 x 32`, Offset `0, 0`.
    Do not rotate or scale the prop.
 4. **Repeat** for more furniture (duplicate a placed prop with `Ctrl+D`, then change its position).
-5. **Save** (`Ctrl+S`) and press **F5**. Props are hidden in game as authoring previews and are drawn Y-sorted with characters.
-   Keep the whole footprint (and art) inside the room walls; props also expand the room bounds if they stick out.
-
-> [!NOTE]
-> A prop's footprint overrides any tile painted under it, so no need to erase tiles first.
-> Adding props changes the room layout, so `test_painted_room_layers_load_into_grid_with_tileset_art` (which compares the
-> painted room to the code-built reference room) must be updated once you add props to `SandboxRoom.tscn`.
+5. **Save** (`Ctrl+S`). In the game the prop itself is drawn, Y-sorted with the characters. Keep the whole footprint
+   (and art) inside the room walls; props also expand the room bounds if they stick out. A prop's footprint
+   overrides any tile painted under it, so there is no need to erase tiles first.
 
 Behaviour: a character the player sees (his sight or camera and fire light) in any art cell north of a tall prop's footprint fades the whole prop
 to 45%. Undetected characters never fade anything. The tile palette (below) only holds 1-cell-wide tiles; it has no multi-tile stamps.
@@ -101,15 +118,20 @@ Who is in the room is a set of marker nodes under the room's `Encounter` node. S
 it stands on is where the thing goes. Markers show only in the editor.
 
 - **`UnitStart`**: where the protagonist or the heroine starts (`who`, `facing`). An encounter needs one of each.
-- **`EnemySpawn`**: one enemy. The node's name is the enemy's id, `type` is its `EnemyType` file (empty for the standard patrol), and its `Marker2D`
-  children are the patrol route in order, after its own cell. No children means it stands guard.
-- **`RoomTrapMarker`**: a trap that pins the heroine once. The node's name is the trap id events match on.
+To add one, right-click the `Encounter` node → **Add Child Node...** → `Node2D`, then attach the marker's script
+from `scenes/rooms/encounter/` (or duplicate a marker that is already there with `Ctrl+D`).
 
-What he carries in is not part of the encounter: it comes from the campaign (`GameState.inventory`). The sandbox
-packs a loadout itself.
+- **`Encounter`** (`Encounter.gd` on a `Node2D` under the room's root): holds the markers. A room can have several,
+  each a different night in the same room; the combat scene's `encounter_name` picks one.
+- **`UnitStart`**: where the protagonist or the heroine starts (`who`, `facing`). An encounter needs one of each.
+- **`EnemySpawn`**: one enemy, starting on its cell with its `facing`. The node's name is the enemy's id, `type` is
+  its `EnemyType` file from `data/enemies/` (empty for the standard patrol), and its `Marker2D` children are the
+  patrol route in order, after its own cell. No children means it stands guard.
+- **`RoomTrapMarker`**: a basic trap (`data/traps/basic_trap.tres`) that pins the heroine once. The node's name is
+  the trap id story events match on (`TrapCondition`).
 
 ## The room in tests
 
-Sim tests use the same layout as text (`tests/SandboxRoomFixture.gd`, built with `SimGridMap.from_rows`).
-`test_painted_sandbox_room_matches_the_test_fixture` checks that the painted room and the text agree, so change both
-together.
+Sim tests use the sandbox room's layout as text (`tests/SandboxRoomFixture.gd`, built with `SimGridMap.from_rows`).
+`test_painted_sandbox_room_matches_the_test_fixture` checks that the painted `SandboxRoom.tscn` and the text agree, so
+change both together. A new room needs no test of its own.

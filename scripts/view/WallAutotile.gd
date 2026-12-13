@@ -2,7 +2,7 @@ class_name WallAutotile
 extends RefCounted
 ## Picks the wall piece scene for a wall cell from its neighbours. Every wall shape (runs, ends, corners,
 ## T-junctions, pillars, the outer perimeter) is an editable scene in `res://scenes/rooms/walls/`; this only
-## chooses which one stands on a cell. `RoomView` asks once per wall cell when the room is built.
+## chooses which one stands on a cell. `RoomBuilder` asks once per wall cell when the room is built.
 
 enum Kind {
 	HORIZONTAL_MIDDLE,

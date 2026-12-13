@@ -77,9 +77,9 @@ If you want a specific cell to use a custom `WallPiece` `.tscn` scene (ignoring 
 
 ## 4. Mounting Wall Cameras onto Walls
 
-A wall camera is a `WallCameraMarker` node (`scenes/rooms/WallCameraMarker.gd`), a child of the room's root node like the props. Add a `Node2D`, attach the script, and snap it to the 32px grid on the wall cell it hangs on, or on the floor cell in front of a wall. In the Inspector:
+A wall camera is a `WallCameraMarker` node (`scenes/rooms/WallCameraMarker.gd`), placed anywhere in the room scene (the sandbox's is a direct child of the root). Add a `Node2D`, attach the script, and snap it to the 32px grid on the wall cell it hangs on, or on the floor cell in front of a wall. In the Inspector:
 - **`facing`**: which way it looks into the room. `AUTO` faces the free floor next to its wall.
-- **`radius_tiles`**: how far it lights; 0 uses `wall_camera_radius_tiles` from `BalanceConfig`.
+- **`radius_tiles`**: how far it lights; 0 uses `wall_camera_radius_tiles` from `BalanceConfig` (`balance.vision`).
 - **`cone_angle_deg`**: 360 lights all round it; less lights a cone along its facing.
 
 In the editor it draws its cell, its facing and the reach of its light; walls do not cut that guide, the game's light does. It is not shown in the game. `RoomLoader` hangs a `WallCamera` on each marker, and the room adds them to a combat (`RoomView.add_lights_to`).
